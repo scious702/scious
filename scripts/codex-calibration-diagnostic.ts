@@ -1,0 +1,4 @@
+import { writeFileSync } from 'node:fs';
+import { createHumanPlayCandidateWorld,currentFactionId,proposeSeededCommandForForce,executeProposedCommand,advanceFactionPhase,resolveRoundStartStrategicEvent } from '../src/regional/index.ts';
+const w=createHumanPlayCandidateWorld(5);
+while(w.round<=12){if(w.activeFactionIndex===0)resolveRoundStartStrategicEvent(w);let n=0;for(const id of Object.values(w.forces).filter(f=>f.factionId===currentFactionId(w)).map(f=>f.id).sort()){if(w.factions[currentFactionId(w)].commandBudget<=0)break; if(!w.forces[id])continue;const p=proposeSeededCommandForForce(w,id,n++);const before=structuredClone(w);try{executeProposedCommand(w,p);}catch(e){writeFileSync('artifacts/codex-smoke/calibration-failure-state.json',JSON.stringify({proposal:p,before,after:w,error:String(e)},null,2));console.log(w.round,p,e);process.exit(1);}}advanceFactionPhase(w);}

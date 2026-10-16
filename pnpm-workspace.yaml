@@ -1,0 +1,5 @@
+# Keep this standalone game independent of the parent Traveler workspace.
+packages:
+  - '.'
+allowBuilds:
+  esbuild: true

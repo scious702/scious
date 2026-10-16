@@ -1,0 +1,21 @@
+{
+  "seed": 42,
+  "round": 446,
+  "playerFactionId": "cardora",
+  "lastCommand": {
+    "kind": "ATTACK",
+    "forceId": "cardora_vanguard",
+    "targetTerritoryId": "scholeria_sector_01",
+    "description": "cardora_vanguard 공격 → scholeria_sector_01",
+    "battleTactics": {
+      "strategy": "frontal_pressure",
+      "clashes": [
+        "assault",
+        "assault",
+        "assault"
+      ]
+    }
+  },
+  "expectedCanonicalSha256": "bebebebbcc42675b6d87a06c453c56adb6a29f004ceb927965a53c5ae3fd2559",
+  "source": "Exact legal command replay from initial R1; no fixture world mutation"
+}

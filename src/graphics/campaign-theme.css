@@ -1,0 +1,355 @@
+/* Borderland art direction: pixel terrain, brass, ink and parchment.
+   This file changes presentation only; command/state wiring stays in main.ts. */
+:root {
+  color-scheme: dark;
+  --ink: #302d25;
+  --ink-soft: #655e4d;
+  --paper: #eee4c9;
+  --paper-edge: #c6b38b;
+  --brass: #b79758;
+  --night: #17252a;
+  --night-deep: #101b20;
+  --kingdom: #527f9b;
+  --empire: #a05b4d;
+  --league: #65815c;
+  font-family: "Malgun Gothic", "Noto Sans KR", system-ui, sans-serif;
+}
+body { min-width: 0; background: var(--night-deep); color: #e9e1cc; }
+button, select, input { font: inherit; }
+button { transition: background .15s, border-color .15s, box-shadow .15s; }
+button:focus-visible, [tabindex]:focus-visible { outline: 3px solid #edc66e; outline-offset: 3px; }
+button:disabled { cursor: not-allowed; opacity: .5; filter: saturate(.4); }
+h1, h2, h3, .territory-node > strong { font-family: "Batang", "Noto Serif KR", Georgia, serif; }
+.eyebrow { color: #b8a77f; font-size: 10px; letter-spacing: .12em; }
+.muted { color: #817762 !important; }
+.primary, button.primary {
+  color: #fff2cc; border: 1px solid #b99a60; border-radius: 3px;
+  background: linear-gradient(#596c61, #30443b); box-shadow: inset 0 1px #c8c49b45, 0 3px 0 #13251c;
+}
+.primary:hover { background: linear-gradient(#6b7d6b, #41584a); border-color: #e7c887; }
+
+/* Opening screen */
+.setup-shell { min-height: 100dvh; padding: 46px; position: relative; isolation: isolate; overflow: hidden; }
+.setup-shell::before { content: ""; position: absolute; z-index: -2; inset: 0; background: url('/assets/ui/borderland-terrain.png') center / cover; image-rendering: pixelated; }
+.setup-shell::after { content: ""; position: absolute; z-index: -1; inset: 0; background: linear-gradient(90deg, #0b171fe8, #10222984 58%, #1723259c); }
+.setup-card { width: min(1080px, 100%); padding: 0; border: 1px solid var(--brass); border-radius: 4px; display: grid; grid-template-columns: 1.1fr 1fr; overflow: hidden; background: #172a2be8; box-shadow: 0 28px 90px #0007; }
+.setup-introduction { display: flex; flex-direction: column; justify-content: center; padding: 50px 42px; border-right: 1px solid #b7975870; background: linear-gradient(180deg, #17282db0, #17282df0); }
+.setup-introduction h1 { font-size: clamp(32px, 3.4vw, 49px); line-height: 1.35; letter-spacing: -.05em; margin: 13px 0 23px; }
+.setup-introduction .setup-lead { color: #c9c9b3; font-size: 14px; line-height: 1.9; margin: 0 0 34px; }
+.setup-crest-row { display: flex; gap: 17px; margin-bottom: 12px; }
+.setup-crest-row .visual-emblem { width: 46px; height: 46px; padding: 5px; background: #213335; border: 1px solid #867754; border-radius: 2px; }
+.setup-edition { color: #aaa887; font-size: 11px; letter-spacing: .12em; }
+.setup-options { padding: 35px; color: var(--ink); background: linear-gradient(135deg, #f2e9d1, #ded0ab); }
+.setup-options h2 { margin: 0 0 12px; font-size: 22px; }
+.setup-card label { color: #514936; font-size: 12px; margin-top: 17px; gap: 7px; }
+.setup-card select, .setup-card input { color: #34352b; background: #faf4e4; border: 1px solid #b9a884; border-radius: 3px; padding: 12px; }
+.setup-card select { text-overflow: ellipsis; }
+.setup-faction-emblems { margin: 12px 0; }
+.setup-faction-emblems > span { color: #655b43; }
+.setup-actions { flex-direction: column; gap: 10px; margin-top: 22px; }
+.setup-actions button { min-height: 44px; }
+.setup-actions button:not(.primary) { color: #514b3c; background: transparent; border: 1px solid #b8a780; border-radius: 3px; }
+.design-note { margin-top: 24px; color: #776d55; background: transparent; padding: 10px 0 0; border: 0; border-top: 1px solid #bfaf8d; font-size: 11px; }
+
+/* Campaign chrome */
+.game-shell { min-height: 100dvh; background: var(--night-deep); }
+.topbar { grid-template-columns: minmax(200px, 1fr) 90px 136px auto; min-height: 72px; padding: 12px 22px; background: linear-gradient(#243338, #17262c); border-bottom: 2px solid #9a8050; box-shadow: none; }
+.topbar h1 { font-size: 23px; color: #f1e6c7; }
+.topbar .eyebrow { margin-bottom: 4px; }
+.round-box, .budget-box { border-left-color: #89795170; padding: 4px 13px; }
+.round-box span, .budget-box span { color: #a8b3a8; font-size: 10px; letter-spacing: .06em; }
+.round-box strong, .budget-box strong { color: #edddb3; font-size: 21px; }
+.budget-pips i { border-radius: 0; height: 6px; width: 24px; }
+.budget-pips i.available { background: #e4bd66; border-color: #ffe3a3; box-shadow: none; }
+.toolbar { gap: 6px; }
+.toolbar button { border-color: #53605a; background: #203137; color: #c7ccbc; padding: 8px 11px; border-radius: 3px; font-size: 11px; }
+.toolbar button:hover { background: #304346; border-color: #b59b60; }
+.scorebar { min-height: 38px; padding: 5px 20px; background: #1b292c; border-bottom-color: #445049; gap: 10px; }
+.score { padding: 4px 9px; border-radius: 2px; font-size: 11px; background: transparent; }
+.score b { font-size: 14px; }
+.score.faction-kingdom { border-color: #527f9b80; background: #29465755; }
+.score.faction-empire { border-color: #a05b4d80; background: #603b3455; }
+.score.faction-league { border-color: #65815c80; background: #3a533855; }
+.victory-rule { color: #c4c3a9; font-size: 11px; }
+.victory-progress { color: #dabf83; font-size: 11px; }
+.initiative-bar { padding: 6px 20px; background: #152428; border-bottom: 1px solid #3d4944; min-height: 37px; }
+.initiative-label, .initiative-next { font-size: 10px; color: #a3b0a5; }
+.initiative-chip { border-radius: 2px; padding: 4px 9px; color: #a8b3a8; opacity: .8; }
+.initiative-chip.current { color: #ffe4a6; border-color: #c1a164; background: #5f4e2d; box-shadow: none; }
+.message-banner { padding: 10px 20px; background: #eee3c3; color: #443c29; border-bottom: 1px solid #b9a378; font-size: 12px; line-height: 1.4; }
+.workspace { grid-template-columns: minmax(0, 1fr) 326px; min-height: 510px; height: calc(100dvh - 201px); flex: none; }
+.map-column { padding: 13px; grid-template-rows: auto minmax(430px, 1fr) auto; background: #23332e; }
+.map-board { min-height: 430px; border: 2px solid #b29a67; border-radius: 3px; background: linear-gradient(#10272010, #17382a40), url('/assets/ui/borderland-terrain.png') center / cover; box-shadow: inset 0 0 60px #0b25144d, 0 3px 0 #101c16; }
+.map-board::before { inset: 7px; border: 1px solid #e7d1a350; z-index: 1; }
+.territory-map { inset: 10px; width: calc(100% - 20px); height: calc(100% - 20px); }
+.territory-region { stroke-width: 2; opacity: .85; }
+.territory-region.faction-kingdom { fill: #597f9d2b; stroke: #a0b7b4; }
+.territory-region.faction-empire { fill: #ac61592f; stroke: #bda391; }
+.territory-region.faction-league { fill: #6388522b; stroke: #b2be8f; }
+.territory-region.selected, .territory-region.legal-target { stroke-width: 4; }
+.territory-region.attack-target { stroke: #ffb494; fill: #ac615949; }
+.territory-region.scout-target:not(.attack-target) { stroke: #b8e3ef; }
+.territory-region.front-active { stroke-width: 4; stroke-dasharray: 7 5; }
+.map-links line { stroke: #f3e4b2; stroke-width: 1.1; stroke-dasharray: 2 1.3; opacity: .52; }
+.map-command-guide { position: static; border: 0; border-bottom: 1px solid #a8956480; background: #172c29; color: #c4c6aa; transform: none; width: 100%; flex-wrap: wrap; white-space: normal; gap: 5px; padding: 6px 9px; border-radius: 2px; font-size: 9px; z-index: 15; box-shadow: none; }
+.map-command-guide strong { color: #e2cf96; font-size: 10px; }
+.map-center { top: 49%; padding: 13px 10px; border: 1px solid #d5c49450; color: #ddd0a1; background: #15382b90; width: 190px; border-radius: 2px; }
+.map-center strong { color: #e6dcbc; font-size: 12px; }
+.map-center span { font-size: 10px; }
+.map-board:not(.map-density-nine) .map-center { top: 59%; }
+.territory-node, .map-board.map-density-nine .territory-node { width: 172px; padding: 9px 9px 9px 34px; border-radius: 2px; border-width: 1px; min-height: 103px; box-shadow: 0 4px 0 #14292160, 0 6px 14px #13201c50; }
+.territory-node.faction-kingdom { color: #f0e9d5; border-color: #a2b4bd; background: linear-gradient(135deg, #405f70f5, #253f4afa); }
+.territory-node.faction-empire { color: #f0e9d5; border-color: #bfa396; background: linear-gradient(135deg, #825c4ff5, #4c3631fa); }
+.territory-node.faction-league { color: #f0e9d5; border-color: #b5bea0; background: linear-gradient(135deg, #5d7250f5, #324a37fa); }
+.territory-node > strong, .map-board.map-density-nine .territory-node > strong { font-size: 15px; line-height: 1.35; }
+.territory-node > small, .map-board.map-density-nine .territory-node > small { font-size: 9px; color: #c4c9b6; }
+.territory-owner { color: #d1d5c7; font-size: 9px; line-height: 1.1; }
+.territory-node > small { line-height: 1.2; }
+.territory-sigil, .map-board.map-density-nine .territory-sigil { left: 9px; top: 10px; }
+.territory-metrics { gap: 3px; }
+.territory-defense, .territory-depth, .map-board.map-density-nine .territory-defense, .map-board.map-density-nine .territory-depth { color: #d1d5c5; border-color: #a5ad9255; padding: 2px 4px; font-size: 8px; background: #111f2350; }
+.territory-defense.fortified { color: #ffe3a5; border-color: #c6ac70; }
+.territory-tokens { margin-top: 6px; margin-left: -25px; }
+.front-badge { position: static; display: inline-block; margin-top: 5px; font-size: 9px; padding: 3px 5px; }
+.front-badge::before { content: "⚑ "; }
+.force-token, .map-board.map-density-nine .force-token { min-height: 38px; padding: 5px; gap: 4px; grid-template-columns: 20px 1fr auto; background: #152a27c9; border-color: #c1bc9c; border-radius: 2px; }
+.force-token:hover { background: #34504a; }
+.force-token.selected { background: #6a5732; border-color: #ffe1a0; }
+.force-token-copy b, .map-board.map-density-nine .force-token-copy b { font-size: 11px; color: #f1ead6; }
+.force-token-copy small, .map-board.map-density-nine .force-token-copy small { font-size: 8px; color: #bdc8b7; }
+.force-token > strong, .map-board.map-density-nine .force-token > strong { font-size: 11px; color: #f1e5c5; }
+.force-token-icon { border: 0; background: transparent; }
+.intel-card { background: #121c1c55; border-color: #c7b99c70; color: #e3d6b7; }
+.intel-copy b { font-size: 10px; color: #e6ddc8; white-space: normal; overflow: visible; }
+.intel-copy small { font-size: 9px; color: #c2bda5; }
+.intel-card.unknown { color: #afbaa9; border-color: #a6b6a450; }
+.intel-card.empty { border-color: #a1b995; background: #28483370; }
+.territory-tokens:has(.force-token) .intel-card.empty { min-height: 25px; padding: 2px 5px; }
+.territory-tokens:has(.force-token) .intel-card.empty .intel-copy { grid-template-columns: 1fr auto; align-items: center; gap: 3px; }
+.territory-tokens:has(.force-token) .intel-card.empty .intel-copy b { font-size: 9px; }
+.intel-card.freshness-current { background: #8b4b3540; border-color: #e3b08c; }
+.map-quick-actions { background: #ece0bc; border-color: #957b4c; border-radius: 2px; padding: 4px; gap: 4px; }
+.map-command { border-radius: 2px; min-height: 37px; padding: 6px 8px; }
+.map-command b { font-size: 10px; }
+.map-command small { font-size: 8px; }
+.map-command-attack { background: #7d493b; border-color: #b67558; color: #fff0d2; }
+.map-command-scout { background: #315b67; border-color: #6c9ba2; color: #e4f1e5; }
+.map-command-redeploy { background: #626442; border-color: #8d9067; color: #f3edcf; }
+.map-command-withdraw { background: #565b50; border-color: #929987; color: #e6e4d2; }
+.territory-node[data-territory-id="league_empire_frontier"] .map-quick-actions { top: auto; bottom: calc(100% + 5px); }
+.map-board.map-density-nine .territory-node[data-territory-id="league_frontier"] { left: 11% !important; }
+.map-board.command-mode .territory-node:not(.legal-target) { opacity: .72; filter: saturate(.7); }
+.map-board.command-mode .territory-region:not(.legal-target) { opacity: .52; filter: none; }
+.recent-change-stack { position: absolute; top: calc(100% + 4px); left: 0; right: 0; margin: 0; justify-content: center; pointer-events: none; }
+.has-map-actions .recent-change-stack { top: auto; bottom: calc(100% + 4px); }
+.recent-change-stack span { font-size: 9px; color: #ffe1a5; background: #70552df5; border-color: #cfb36c; }
+.map-feedback-badge { border-radius: 2px; font-size: 10px; }
+
+/* Orders and reports sit on parchment, separate from the live map. */
+.side-panel { padding: 13px; gap: 10px; min-height: 0; background: linear-gradient(#e8ddbd, #d9caa2); border-left: 2px solid #978153; color: var(--ink); }
+.side-panel > * { flex-shrink: 0; }
+.panel-block { color: var(--ink); border-color: #b7a77f; background: #f7efd9c9; padding: 14px; border-radius: 2px; box-shadow: 0 2px 0 #9c885d30; }
+.panel-block h2, .panel-block h3 { color: #38392b; }
+.panel-block p { color: #6a634f; font-size: 12px; line-height: 1.75; }
+.panel-block .eyebrow { color: #827451; font-size: 9px; }
+.faction-context { border-top: 3px solid #9b804c; }
+.faction-subtitle { color: #846332 !important; font-size: 15px !important; }
+.context-hint { color: #73674d; border-color: #b59a64; background: #ded0a650; font-size: 11px; }
+.section-heading { color: #6f5d35; font-size: 11px; }
+.section-heading small { color: #abaf9b; font-size: 10px; }
+.commander-hero { grid-template-columns: 78px 1fr; gap: 11px; }
+.commander-copy h2 { font-size: 21px; }
+.commander-copy p { font-size: 11px; line-height: 1.6; }
+.commander-portrait { border: 1px solid #b1945f; border-radius: 2px; box-shadow: inset 0 0 0 2px #192c26; }
+.commander-portrait.large { width: 74px; height: 74px; }
+.commander-stats { gap: 5px; }
+.commander-stats span { border-color: #c7b58b; background: #e8dcbb; padding: 8px 5px; }
+.commander-stats small { color: #8c7855; font-size: 9px; }
+.commander-stats b { color: #3d3e2e; font-size: 11px; }
+.commander-stats span { min-width: 0; }
+.commander-stats span:last-child { white-space: nowrap; }
+.commander-stats .visual-icon { width: 12px; height: 12px; margin-right: 2px; }
+.commander-target, .command-target-hint { background: #e4d4a8; border-color: #b29960; color: #4f4d35; }
+.command-target-hint span, .command-target-hint small { color: #73664c; font-size: 10px; }
+.command-target-hint b { color: #5c4725; font-size: 12px; }
+.command-target-hint.unavailable { border-color: #c0b48f; background: #dfd7bd; }
+.command-summary-chip { background: #e5dbbf; border-color: #c1af83; border-radius: 2px; color: #5d553f; }
+.command-summary-chip.kind-attack { color: #814330; border-color: #b48a70; }
+.command-summary-chip.kind-scout { color: #335965; border-color: #93a5a3; }
+.command-summary-chip.kind-redeploy { color: #5d643a; border-color: #a6ac7e; }
+.command-summary-chip.kind-withdraw { color: #64685b; }
+.command-summary-chip small { color: #66532c; background: #d6c8a4; }
+.map-command-primary-hint { color: #695e46 !important; background: #e7d7b4; border-color: #ad8a49; font-size: 11px !important; }
+.map-command-primary-hint b { color: #5b4721; }
+.developments ul { padding-left: 16px; }
+.developments li { color: #655b42; font-size: 11px; line-height: 1.6; padding: 6px 0; border-bottom: 1px solid #d3c5a2; }
+.control-points li { background: #e6ddc3; border-color: #c6b38e; color: #564c35; }
+.control-points li b { color: #615338; }
+.end-turn, .end-turn.secondary { color: #f0e5c4; border: 1px solid #967945; background: linear-gradient(#4b6657, #2c4436); box-shadow: 0 3px 0 #14271a; min-height: 54px; }
+.end-turn.secondary:hover { background: #526e5b; border-color: #b89956; }
+.end-turn strong { font-size: 12px; }
+.end-turn small { font-size: 10px; }
+.force-strip { padding-top: 10px; }
+.force-card { background: #213a30; color: #ece7d0; border-color: #778971; padding: 10px; }
+.force-card-copy strong { color: #f0e5c7; font-size: 15px; }
+.force-card-copy small { color: #b2c4ad; font-size: 10px; }
+.force-card.selected { background: #4c5538; border-color: #d0b775; }
+.force-strip-empty { color: #b8c5ac; border-color: #647760; background: #244333; }
+
+/* Battle preparation, command, playback, result and short character reactions. */
+.prebattle-overlay, .tactical-overlay, .battle-overlay, .winner-overlay, .strategic-reaction-overlay { padding: 20px; background: #0b1b20e8; backdrop-filter: blur(3px); }
+.prebattle-screen, .tactical-screen, .battle-screen, .encounter-screen, .winner-card {
+  border: 1px solid #af955f; border-radius: 3px; color: #e9e1ca;
+  background: linear-gradient(135deg, #24383a, #172a2c); box-shadow: 0 20px 75px #0008;
+  max-height: calc(100dvh - 40px); overflow: auto;
+}
+.prebattle-screen, .tactical-screen, .battle-screen, .encounter-screen { padding: 20px; }
+.prebattle-heading h2, .tactical-heading h2, .battle-heading h2 { color: #f0e2bc; font-size: 28px; }
+.prebattle-heading p, .tactical-heading p:last-child, .battle-heading p { color: #b8c4b3; font-size: 12px; line-height: 1.65; }
+.prebattle-side, .battle-side, .encounter-character { background: #e9dfc1; color: #343829; border-color: #b7a47a; border-radius: 2px; }
+.prebattle-side h3, .battle-side h3, .encounter-character h3 { color: #3b3c2e; font-size: 21px; }
+.prebattle-side p, .battle-side p, .encounter-character p { color: #7c6c4f; font-size: 11px; }
+.prebattle-side strong, .battle-side strong { color: #554a2e; }
+.prebattle-intel-grid > div { background: #203a34; border-color: #5e7566; }
+.prebattle-intel-grid span { color: #b4c4af; }
+.prebattle-commit-note, .battle-contact-commit { color: #dac899; background: #48482f; border-color: #8c7e4e; font-size: 11px; }
+.prebattle-actions button, .encounter-screen > button, .battle-return { min-height: 44px; border-radius: 2px; }
+.battle-hud { grid-template-columns: minmax(190px, .9fr) minmax(300px, 1.35fr) minmax(190px, .9fr); margin: 0 0 14px; padding: 8px; background: #182a2b; border: 1px solid #8f7b50; box-shadow: none; }
+.battle-hud-commander, .battle-hud-commander.enemy { padding: 6px; background: #223a36; border: 0; }
+.battle-hud-copy strong { color: #f1e3bb; }
+.battle-hud-copy span { color: #a9bca6; font-size: 9px; }
+.battle-hud-copy small { color: #bac9b2; font-size: 10px; }
+.battle-hud-title strong { font-size: 22px; color: #f4e4b6; }
+.battle-hud-title span, .battle-hud-title em { color: #c2b58b; font-size: 10px; }
+.battle-hud-clash { border-radius: 2px; background: #213330; }
+.battle-hud-clash.current { background: #685634; border-color: #c3a468; }
+.battle-hud-intel { color: #b7c2aa; font-size: 10px; }
+.strategist-brief { margin: 17px auto; border-color: #93835b; background: #e5d9b7; color: #3e422e; }
+.strategist-brief h3 { color: #47412c; }
+.strategist-brief p, .strategist-brief span { color: #7a6843; }
+.strategist-portrait { background: #485b45; border-color: #b5a16a; }
+.strategy-choice, .clash-choice { border-radius: 2px; background: #ece2c4; border-color: #b4a177; padding: 18px; min-height: 125px; }
+.strategy-choice b, .clash-choice b { color: #524629; font-size: 21px; }
+.strategy-choice span, .clash-choice span { color: #786b50; font-size: 12px; line-height: 1.65; }
+.strategy-choice:hover, .clash-choice:hover { background: #fff0c9; border-color: #e6c47c; transform: translateY(-2px); }
+.tactical-log, .tactical-choice-panel { background: #1b312e; border-color: #6c795e; padding: 15px; }
+.tactical-log h3, .tactical-choice-panel h3 { color: #d7c18a; font-size: 12px; }
+.clash-history-item { background: #2a4138; font-size: 11px; padding: 9px; }
+.clash-history-item em { color: #edcb7d; }
+.clash-narration { background: #2f4236; border-color: #8f9165; font-size: 12px; }
+.clash-narration span { color: #c9d0b9; }
+.clash-playback-screen { width: min(1280px, 96vw); max-height: calc(100dvh - 36px); border: 1px solid #b29861; border-radius: 3px; background: #162a2a; box-shadow: 0 24px 90px #0009; }
+.clash-playback-screen .battle-hud { margin: 0; border: 0; border-bottom: 1px solid #88784f; padding: 10px; }
+.playback-heading { padding: 12px 20px; background: #203532; border-bottom: 1px solid #7b8057; }
+.playback-heading .eyebrow { font-size: 9px; margin-bottom: 4px; }
+.playback-heading h2 { font-size: 24px; color: #f0e1b9; }
+.playback-heading p:last-child { color: #bac6ad; font-size: 11px; }
+.clash-playback-field { height: clamp(260px, calc(100dvh - 380px), 510px); background: #425743; }
+.clash-playback-field::before { display: none; }
+.playback-side-label { top: 13px; min-width: 100px; background: #102923c9; border-color: #9ca78260; padding: 8px 10px; }
+.playback-side-label.own { left: 15px; }
+.playback-side-label.enemy { right: 15px; }
+.playback-side-label b { color: #ede6c7; }
+.playback-side-label span { color: #b7c9a9; font-size: 10px; }
+.playback-renderer-badge { font-size: 9px; color: #e7ddbd; letter-spacing: 0; padding: 4px 8px; background: #11291ca6; border: 0; }
+.playback-result-line { padding: 13px 18px; background: #e9dfbf; color: #45462c; border-color: #9c8c5d; }
+.playback-result-line strong { color: #5b4d29; font-size: 13px; }
+.playback-result-line span { color: #7d6840; font-size: 11px; }
+.playback-auto-progress { margin: 0; padding: 8px; color: #bac8b0; font-size: 10px; }
+.playback-battle-callout { top: 24%; font-size: 17px; background: linear-gradient(90deg, transparent, #173324dd 18% 82%, transparent); border-color: #b8bd86; }
+.battlefield-strip { min-height: 72px; background: url('/assets/battle/borderland-field.png') center 65% / cover; border-color: #948962; }
+.battlefield-army span, .battlefield-army span::before, .battlefield-army span::after { display: none; }
+.battlefield-clash b { border-radius: 2px; background: #233c2dcc; box-shadow: none; }
+.battle-strength b { color: #5e643e; }
+.battle-strength.uncertain b { color: #7b6c51; }
+.battle-side small { color: #8c643b; }
+.battle-side.attacker[class*="faction-"], .battle-side.defender[class*="faction-"] { background: #e9dfc1; }
+.battle-stage { margin: 16px 0 0; }
+.battle-side { grid-template-columns: 74px 1fr; align-items: center; gap: 4px 12px; padding: 16px; min-height: 0; }
+.battle-side-label { grid-column: 1 / -1; }
+.battle-side .commander-portrait { grid-column: 1; grid-row: 2 / 5; margin: 5px 0; }
+.battle-side h3 { grid-column: 2; grid-row: 2; margin: 0; }
+.battle-side > strong { grid-column: 2; grid-row: 3; font-size: 17px; }
+.battle-side > span { grid-column: 2; grid-row: 4; color: #75674d; font-size: 11px; }
+.battle-side .battle-strength { grid-column: 1 / -1; margin: 0; padding-top: 15px; }
+.battle-side small { grid-column: 1 / -1; font-size: 11px; }
+.battle-strength b { font-size: 25px; }
+.battle-strength.uncertain b { font-size: 22px; }
+.battle-return { margin-top: 16px; }
+.battle-result-strip { border-color: #738064; color: #bbc7ac; }
+.battle-result-strip b { color: #ecdfb9; }
+.encounter-character { min-height: 240px; }
+.encounter-character strong { color: #796039; text-shadow: none; }
+.encounter-skill-flare { display: none; }
+.encounter-slash i, .encounter-slash b { filter: none; height: 3px; background: #e9d79a; }
+.encounter-character { box-shadow: none; }
+.encounter-slash span { background: #8a7443; border-radius: 2px; box-shadow: none; }
+.encounter-result { border-color: #9b8555; color: #d7c397; }
+.strategic-reaction-card { border-radius: 3px; border-color: #b9a16c; background: #ecdfbd; color: #3f402b; box-shadow: 0 20px 70px #0007; }
+.strategic-reaction-copy h2 { color: #4a4229; }
+.strategic-reaction-copy .eyebrow, .strategic-reaction-location, .strategic-reaction-speaker span, .strategic-reaction-copy small { color: #84704d; }
+.strategic-reaction-copy blockquote { color: #544b32; border-color: #ac955f; background: #dfd0a440; font-size: 18px; }
+.strategic-reaction-portrait { background: #243b31; }
+.strategic-reaction-portrait .commander-portrait.large { width: 160px; height: 190px; }
+.strategic-reaction-speaker strong { color: #65502c; }
+.winner-card h2 { color: #f2dfae; }
+.winner-card p, .winner-summary { color: #bccaad; }
+.winner-summary, .winner-chronicle, .campaign-summary { background: #223a30; border-color: #6f805f; }
+
+@media (min-width: 1600px) {
+  .workspace { grid-template-columns: minmax(0, 1fr) 362px; }
+  .map-column { padding: 18px; }
+  .map-board { min-height: 0; }
+  .territory-node, .map-board.map-density-nine .territory-node { width: 192px; padding: 11px 11px 11px 36px; }
+  .territory-node > strong, .map-board.map-density-nine .territory-node > strong { font-size: 17px; }
+  .side-panel { padding: 18px; }
+  .panel-block { padding: 18px; }
+}
+@media (max-width: 1350px) {
+  .topbar { padding: 10px 15px; grid-template-columns: minmax(180px, 1fr) 74px 110px auto; }
+  .workspace { grid-template-columns: minmax(0, 1fr) 302px; }
+  .map-column { padding: 10px; }
+  .map-board.map-density-nine .territory-node { width: 158px; padding: 8px 7px 8px 29px; }
+  .map-board.map-density-nine .territory-sigil { left: 7px; }
+  .map-board.map-density-nine .territory-node > strong { font-size: 14px; }
+  .victory-rule, .victory-progress { font-size: 10px; }
+}
+@media (max-width: 1080px) {
+  .setup-shell { padding: 25px; }
+  .setup-introduction { padding: 34px; }
+  .setup-options { padding: 28px; }
+  .workspace { grid-template-columns: minmax(650px, 1fr) 290px; overflow-x: auto; }
+  .toolbar button { padding: 7px; }
+  .victory-progress { display: none; }
+  .topbar h1 { font-size: 18px; }
+}
+@media (max-height: 800px) {
+  .topbar { min-height: 66px; padding-top: 7px; padding-bottom: 7px; }
+  .scorebar { min-height: 32px; padding-top: 3px; padding-bottom: 3px; }
+  .initiative-bar { min-height: 30px; padding-top: 3px; padding-bottom: 3px; }
+  .message-banner { min-height: 30px; padding-top: 6px; padding-bottom: 6px; }
+  .workspace { height: calc(100dvh - 173px); }
+  .map-board { min-height: 430px; }
+  .map-column { grid-template-rows: auto minmax(430px, 1fr) auto; }
+  .territory-node, .map-board.map-density-nine .territory-node { min-height: 82px; padding-top: 6px; padding-bottom: 6px; }
+  .territory-node > small, .map-board.map-density-nine .territory-node > small { margin-top: 0; font-size: 8px; }
+  .territory-metrics { margin-top: 3px; }
+  .territory-tokens { margin-top: 4px; }
+  .intel-card { padding: 3px 5px; min-height: 31px; }
+  .intel-copy small { font-size: 8px; }
+  .force-token, .map-board.map-density-nine .force-token { padding: 3px 5px; min-height: 31px; }
+  .map-board.map-density-nine .territory-node[data-territory-id="kingdom_frontier"] { top: 14% !important; }
+  .force-card { min-height: 54px; padding: 6px 9px; }
+  .force-card .commander-portrait { width: 40px; height: 40px; }
+  .force-card-copy strong { font-size: 13px; }
+  .battle-hud { padding: 6px; }
+  .battle-hud-commander .commander-portrait.large { width: 54px; height: 54px; }
+  .battle-hud-commander { grid-template-columns: 58px 1fr; }
+  .battle-hud-commander.enemy { grid-template-columns: 1fr 58px; }
+  .battle-hud-title strong { font-size: 19px; }
+  .strategy-choice, .clash-choice { min-height: 106px; padding: 14px; }
+  .prebattle-screen, .tactical-screen, .battle-screen, .encounter-screen { padding: 16px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .territory-node.legal-target, .territory-node.map-feedback, .territory-region.map-feedback { animation: none; }
+}

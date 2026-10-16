@@ -1,0 +1,1368 @@
+import type {
+  FactionId,
+  ForceState,
+  ForceStatus,
+  RegionalWorldState,
+  TerritoryId,
+} from './types.ts';
+import { attackForce } from './battle.ts';
+import type { BattlePowerModifiers } from './battle.ts';
+import {
+  PROTOTYPE_COMMANDER_DOCTRINES,
+  PROTOTYPE_COMMANDER_TACTICS,
+  PROTOTYPE_STRATEGISTS,
+  chooseDoctrineStrategy,
+  chooseDoctrineTactic,
+  createTacticalBattleState,
+  finalizeTacticalBattle,
+  isClashTactic,
+  isGrandStrategy,
+  maybeResolveEncounter,
+  resolveTacticalClash,
+  tacticalBattleSeed,
+  commanderTacticalProfile,
+  factionStrategistProfile,
+} from './battle-tactics.ts';
+import type {
+  ClashTactic,
+  GrandStrategy,
+  TacticalBattlePresentationState,
+  TacticalStrategyCue,
+} from './battle-tactics.ts';
+import {
+  HUMAN_PLAY_CANDIDATE_ROTATE_FACTION_ORDER_EACH_ROUND,
+  createHumanPlayCandidateWorld,
+} from './human-candidate.ts';
+import {
+  PROTOTYPE_HOME_TERRITORIES,
+  scenarioAiContext,
+  scenarioWinner,
+  type HumanScenarioId,
+} from './human-scenarios.ts';
+import {
+  estimateObservedStrength,
+  observeTerritoryForFaction,
+  reportAgeRounds,
+  reportFreshness,
+  scoutTerritory,
+} from './knowledge.ts';
+import { resolveRoundStartStrategicEvent } from './events.ts';
+import { executeProposedCommand, proposeWesternRecruitment } from './ai.ts';
+import { proposeSeededCommandForForce } from './seeded-ai.ts';
+import {
+  advanceFactionPhase,
+  appendRegionalHistory,
+  currentFactionId,
+  ownerReadyForceAt,
+  redeployForce,
+  RegionalCommandError,
+  withdrawFrontAttacker,
+  canRestForce,
+  restForce,
+} from './transitions.ts';
+import { validateRegionalWorldState } from './validation.ts';
+import { westernPlayerDefeatReason, isWesternFactionEliminated, isCampaignRoundStartPhase } from './campaign-rules.ts';
+import { buildWesternRecruitmentView, listWesternRecruitmentCandidates, type WesternRecruitmentMode } from './western-recruitment.ts';
+import { recruitWesternForce } from './transitions.ts';
+import { createWesternCampaignWorld } from './western-campaign.ts';
+
+export interface HumanPlaySession {
+  world: RegionalWorldState;
+  playerFactionId: FactionId;
+  rotateFactionOrderEachRound: boolean;
+  scenarioId?: HumanScenarioId;
+  pendingBattleContact?: HumanBattleContact;
+}
+
+export interface HumanBattleContact {
+  kind: 'battle_contact';
+  round: number;
+  attackerForceId: string;
+  attackerCommanderId: string;
+  attackerStatus: ForceStatus;
+  targetTerritoryId: TerritoryId;
+  defenderForceId: string;
+  defenderFactionId: FactionId;
+  defenderCommanderId: string;
+  defenderStatus: ForceStatus;
+  estimatedStrength: number;
+}
+
+export interface HumanUnopposedContact {
+  kind: 'unopposed';
+  round: number;
+  attackerForceId: string;
+  targetTerritoryId: TerritoryId;
+}
+
+export type HumanAttackContact = HumanBattleContact | HumanUnopposedContact;
+
+export interface HumanTerritoryView {
+  id: TerritoryId;
+  name: string;
+  ownerFactionId: FactionId;
+  defense: number;
+  adjacentTerritoryIds: TerritoryId[];
+  controlPoints: { id: string; name: string; kind: 'fort' | 'castle' }[];
+  activeFront: null | {
+    attackerFactionId: FactionId;
+    depth: number;
+    totalControlPoints: number;
+  };
+}
+
+export interface HumanOwnForceView {
+  id: string;
+  commanderId: string;
+  doctrine: 'aggressive' | 'balanced' | 'cautious';
+  territoryId: TerritoryId;
+  strength: number;
+  maxStrength?: number;
+  status: ForceStatus;
+  routedAtRound: number | null;
+  actedThisRound: boolean;
+}
+
+export interface HumanEnemyReportView {
+  forceId: string;
+  believedTerritoryId: TerritoryId;
+  estimatedStrength: number;
+  believedStatus: ForceStatus;
+  observedAtRound: number;
+  ageRounds: number;
+  freshness: 'CURRENT' | 'RECENT' | 'STALE';
+}
+
+export interface HumanEmptyTerritoryObservationView {
+  territoryId: TerritoryId;
+  observedAtRound: number;
+  ageRounds: number;
+  freshness: 'CURRENT' | 'RECENT' | 'STALE';
+}
+
+export interface HumanPlayView {
+  round: number;
+  activeFactionId: FactionId;
+  factionOrder: FactionId[];
+  playerFactionId: FactionId;
+  commandBudget: number;
+  maxCommandBudget: number;
+  territories: HumanTerritoryView[];
+  ownForces: HumanOwnForceView[];
+  enemyReports: HumanEnemyReportView[];
+  emptyTerritoryObservations: HumanEmptyTerritoryObservationView[];
+  winnerFactionId?: FactionId;
+  defeatReason?: 'country_eliminated' | 'no_forces';
+}
+
+export type HumanCommandKind = 'ATTACK' | 'SCOUT' | 'REDEPLOY' | 'WITHDRAW' | 'REST' | 'RECRUIT';
+
+export interface HumanCommand {
+  kind: HumanCommandKind;
+  forceId: string;
+  targetTerritoryId: TerritoryId;
+  recruitmentMode?:WesternRecruitmentMode;
+  battleTactics?: {
+    strategy: GrandStrategy;
+    clashes: [ClashTactic, ClashTactic, ClashTactic];
+  };
+}
+
+export interface HumanLegalCommand extends HumanCommand {
+  description: string;
+}
+
+export interface HumanCommandResult {
+  kind: HumanCommandKind;
+  forceId: string;
+  targetTerritoryId: TerritoryId;
+  outcome:
+    | 'battle_win_or_advance'
+    | 'battle_hold'
+    | 'unopposed_advance'
+    | 'scout_resolved'
+    | 'redeployed'
+    | 'withdrawn'
+    | 'rested'
+    | 'recruited';
+  ownStrengthAfter: number;
+  commandBudgetAfter: number;
+  territoryOwnerAfter: FactionId;
+  activeFrontDepthAfter: number | null;
+  opponentObservationAfter?: {
+    forceId: string;
+    estimatedStrength: number;
+    status: ForceStatus | 'destroyed';
+  };
+  scoutObservation?: {
+    territoryId: TerritoryId;
+    observedAtRound: number;
+    observedForces: {
+      forceId: string;
+      estimatedStrength: number;
+      believedStatus: ForceStatus;
+    }[];
+    clearedForceIds: string[];
+  };
+}
+
+const tacticalModifiersForHumanAttack = (
+  session: HumanPlaySession,
+  command: HumanCommand,
+): BattlePowerModifiers | undefined => {
+  if (!command.battleTactics) return undefined;
+  if (command.kind !== 'ATTACK') {
+    throw new RegionalCommandError('battle tactics are only valid for ATTACK');
+  }
+  const { strategy, clashes } = command.battleTactics;
+  if (!isGrandStrategy(strategy)) throw new RegionalCommandError('invalid grand strategy');
+  if (!Array.isArray(clashes) || clashes.length !== 3 || !clashes.every(isClashTactic)) {
+    throw new RegionalCommandError('battle tactics require exactly three valid clashes');
+  }
+  const outcome = finalizeTacticalBattle(resolveHumanBattleTactics(session, command, strategy, clashes));
+  return {
+    attackerMultiplier: outcome.attackerPowerMultiplier,
+    defenderMultiplier: outcome.defenderPowerMultiplier,
+  };
+};
+
+/**
+ * Resolve only an already committed contact. The renderer receives resolved
+ * clashes and the existing strategy cues, never the defender's World doctrine.
+ * Final command settlement uses the same replay, including encounter timing.
+ */
+export function resolveHumanBattleTactics(
+  session: HumanPlaySession,
+  command: HumanCommand,
+  strategy: GrandStrategy,
+  clashes: readonly ClashTactic[],
+): TacticalBattlePresentationState {
+  const { world, playerFactionId } = session;
+  if (command.kind !== 'ATTACK') {
+    throw new RegionalCommandError('battle tactics are only valid for ATTACK');
+  }
+  if (!isGrandStrategy(strategy)) throw new RegionalCommandError('invalid grand strategy');
+  if (!Array.isArray(clashes) || clashes.length > 3 || !clashes.every(isClashTactic)) {
+    throw new RegionalCommandError('battle contact requires up to three valid clashes');
+  }
+
+  const attacker = world.forces[command.forceId];
+  const target = world.territories[command.targetTerritoryId];
+  if (!attacker || !target) {
+    throw new RegionalCommandError('committed battle contact no longer matches attacker or target');
+  }
+  const defender = target.ownerFactionId === playerFactionId
+    ? target.activeFront ? world.forces[target.activeFront.attackerForceId] : undefined
+    : ownerReadyForceAt(world, target.id);
+  if (!defender || defender.status !== 'ready') {
+    throw new RegionalCommandError('committed battle contact no longer matches a battle-ready defender');
+  }
+
+  const attackerCommander = commanderTacticalProfile(world,attacker.commanderId);
+  const defenderCommander = commanderTacticalProfile(world,defender.commanderId);
+  if (!attackerCommander || !defenderCommander) {
+    throw new RegionalCommandError('committed battle contact lost a tactical commander profile');
+  }
+  const contact = session.pendingBattleContact;
+  const contactMatches = Boolean(
+    contact &&
+    contact.round === world.round &&
+    contact.attackerForceId === attacker.id &&
+    contact.attackerCommanderId === attacker.commanderId &&
+    contact.attackerStatus === attacker.status &&
+    contact.targetTerritoryId === target.id &&
+    contact.defenderForceId === defender.id &&
+    contact.defenderFactionId === defender.factionId &&
+    contact.defenderCommanderId === defender.commanderId &&
+    contact.defenderStatus === defender.status,
+  );
+  if (!contactMatches) {
+    throw new RegionalCommandError('battle tactics require a matching committed battle contact');
+  }
+  const attackerDoctrine = world.commanders[attacker.commanderId]?.doctrine ?? 'balanced';
+  const defenderDoctrine = world.commanders[defender.commanderId]?.doctrine
+    ?? PROTOTYPE_COMMANDER_DOCTRINES[defender.commanderId]
+    ?? 'balanced';
+  const seed = tacticalBattleSeed(world.round, attacker.id, command.targetTerritoryId);
+  const defenderStrategy = chooseDoctrineStrategy(defenderDoctrine, seed, defender.commanderId);
+  // Presentation gets an intentionally ambiguous observation, not a 1:1 alias
+  // of the hidden exact strategy. Frontal and flanking preparations both read
+  // as forward activity before the first clash; only a reserved posture is
+  // distinguishable at this stage.
+  const defenderStrategyCue: TacticalStrategyCue = defenderStrategy === 'feigned_counter'
+    ? 'reserved_posture'
+    : 'forward_activity';
+  let state = createTacticalBattleState({
+    seed,
+    attacker: {
+      factionId: attacker.factionId,
+      commanderId: attacker.commanderId,
+      doctrine: attackerDoctrine,
+      commander: attackerCommander,
+      strategist: factionStrategistProfile(world,attacker.factionId),
+      strategy,
+    },
+    defender: {
+      factionId: defender.factionId,
+      commanderId: defender.commanderId,
+      doctrine: defenderDoctrine,
+      commander: defenderCommander,
+      strategist: factionStrategistProfile(world,defender.factionId),
+      strategy: defenderStrategy,
+    },
+  });
+  for (let index = 0; index < clashes.length; index += 1) {
+    const clash = (index + 1) as 1 | 2 | 3;
+    const defenderTactic = chooseDoctrineTactic(
+      defenderDoctrine,
+      clash,
+      seed,
+      defender.commanderId,
+      state.momentum,
+    );
+    state = resolveTacticalClash(state, clashes[index], defenderTactic);
+    state = maybeResolveEncounter(state);
+  }
+  // Copy only public profiles so callers cannot mutate shared tactical content
+  // or inspect the defender's exact authored strategy/doctrine.
+  const publicAttacker = (side: typeof state.spec.attacker) => ({
+    factionId: side.factionId,
+    commanderId: side.commanderId,
+    commander: { ...side.commander },
+    strategist: { ...side.strategist },
+    strategy: side.strategy,
+  });
+  const publicDefender = (side: typeof state.spec.defender) => ({
+    factionId: side.factionId,
+    commanderId: side.commanderId,
+    commander: { ...side.commander },
+    strategist: { ...side.strategist },
+  });
+  return {
+    ...state,
+    spec: {
+      seed: state.spec.seed,
+      attacker: publicAttacker(state.spec.attacker),
+      defender: publicDefender(state.spec.defender),
+    },
+    defenderStrategyCue,
+  };
+}
+
+export interface HumanAdvanceResult {
+  winnerFactionId?: FactionId;
+  defeatReason?: 'country_eliminated' | 'no_forces';
+  playerTurnReady: boolean;
+  aiPhasesResolved: number;
+  publicDevelopments: HumanPublicDevelopment[];
+}
+
+export interface HumanFunSessionSummary {
+  totalPlayerActions: number;
+  playerActionRounds: number;
+  attacks: number;
+  distinctAttackTerritories: number;
+  scouts: number;
+  repeatedScoutActions: number;
+  repeatedScoutTerritories: number;
+  redeploys: number;
+  homeRedeploys: number;
+  withdrawals: number;
+  roundsWithTwoActions: number;
+  playerCaptures: number;
+  playerTerritoriesLost: number;
+  rivalFactionsEngaged: number;
+  aiVsAiBattles: number;
+  aiVsAiCaptures: number;
+}
+
+export type HumanPublicDevelopment =
+  | { kind:'own_force_recruited';round:number;ownForceId:string;territoryId:TerritoryId;mode:WesternRecruitmentMode;ownStrengthBefore:number;ownStrengthAfter:number }
+  | { kind:'own_force_rested';round:number;ownForceId:string;territoryId:TerritoryId;ownStrengthBefore:number;ownStrengthAfter:number }
+  | {
+      kind: 'territory_captured';
+      round: number;
+      territoryId: TerritoryId;
+      previousOwnerFactionId: FactionId;
+      newOwnerFactionId: FactionId;
+      capturingForceId?: string;
+    }
+  | {
+      kind: 'front_changed';
+      round: number;
+      territoryId: TerritoryId;
+      attackerFactionId: FactionId;
+      depth: number;
+      direction: 'advanced' | 'countered' | 'withdrawn';
+    }
+  | {
+      kind: 'own_battle';
+      round: number;
+      territoryId: TerritoryId;
+      ownForceId: string;
+      result: 'won' | 'held' | 'lost';
+      ownRole: 'attacker' | 'defender';
+      opponentFactionId: FactionId;
+      opponentForceId: string;
+      opponentEstimatedStrengthBefore: number;
+      opponentEstimatedStrengthAfter: number;
+      opponentStatusAfter: ForceStatus | 'destroyed';
+      ownStrengthBefore: number;
+      ownStrengthAfter: number;
+    }
+  | {
+      kind: 'own_force_routed';
+      round: number;
+      ownForceId: string;
+      toTerritoryId: TerritoryId;
+    }
+  | {
+      kind: 'own_force_recovered';
+      round: number;
+      ownForceId: string;
+      territoryId: TerritoryId;
+    }
+  | {
+      kind: 'own_force_destroyed';
+      round: number;
+      ownForceId: string;
+      fromTerritoryId: TerritoryId;
+    }
+  | {
+      kind: 'player_event';
+      round: number;
+      eventId: string;
+      territoryId: TerritoryId;
+    };
+
+const sessionScenarioId = (session: HumanPlaySession): HumanScenarioId =>
+  session.scenarioId ?? 'three_banners_border_war';
+
+const winnerForSession = (session: HumanPlaySession): FactionId | undefined =>
+  scenarioWinner(sessionScenarioId(session), session.world);
+
+const ensureRoundStartEvent = (session: HumanPlaySession) => {
+  const { world } = session;
+  if (!isCampaignRoundStartPhase(world)) return;
+  resolveRoundStartStrategicEvent(world);
+};
+
+const historyDataString = (
+  value: unknown,
+): string | undefined => typeof value === 'string' ? value : undefined;
+
+const historyDataNumber = (
+  value: unknown,
+): number | undefined => typeof value === 'number' ? value : undefined;
+
+export function buildHumanFunSessionSummary(
+  session: HumanPlaySession,
+): HumanFunSessionSummary {
+  const { world, playerFactionId } = session;
+  const actionCountsByRound = new Map<number, number>();
+  const scoutCountsByTerritory = new Map<TerritoryId, number>();
+  const attackedTerritories = new Set<TerritoryId>();
+  const engagedRivalFactions = new Set<FactionId>();
+  let attacks = 0;
+  let scouts = 0;
+  let redeploys = 0;
+  let homeRedeploys = 0;
+  let withdrawals = 0;
+  let playerCaptures = 0;
+  let playerTerritoriesLost = 0;
+  let aiVsAiBattles = 0;
+  let aiVsAiCaptures = 0;
+
+  const recordPlayerAction = (round: number) => {
+    actionCountsByRound.set(round, (actionCountsByRound.get(round) ?? 0) + 1);
+  };
+
+  for (const entry of world.history) {
+    const data = entry.data ?? {};
+
+    if(entry.kind==='force_rested' || entry.kind==='force_recruited') {
+      if(data.factionId===playerFactionId)recordPlayerAction(entry.round);
+      continue;
+    }
+
+    if (entry.kind === 'scout_resolved') {
+      const factionId = historyDataString(data.factionId) as FactionId | undefined;
+      if (factionId === playerFactionId) {
+        const territoryId = historyDataString(data.territoryId) as TerritoryId | undefined;
+        scouts += 1;
+        recordPlayerAction(entry.round);
+        if (territoryId) {
+          scoutCountsByTerritory.set(territoryId, (scoutCountsByTerritory.get(territoryId) ?? 0) + 1);
+        }
+      }
+      continue;
+    }
+
+    if (entry.kind === 'force_redeployed') {
+      const factionId = historyDataString(data.factionId) as FactionId | undefined;
+      if (factionId === playerFactionId) {
+        redeploys += 1;
+        recordPlayerAction(entry.round);
+        if (world.campaignId !== 'western_campaign_v0_1' && historyDataString(data.toTerritoryId) === PROTOTYPE_HOME_TERRITORIES[playerFactionId]) {
+          homeRedeploys += 1;
+        }
+      }
+      continue;
+    }
+
+    if (entry.kind === 'front_withdrawn') {
+      const factionId = historyDataString(data.factionId) as FactionId | undefined;
+      if (factionId === playerFactionId) {
+        withdrawals += 1;
+        recordPlayerAction(entry.round);
+      }
+      continue;
+    }
+
+    if (entry.kind === 'battle_resolved') {
+      const attackerFactionId = historyDataString(data.attackerFactionId) as FactionId | undefined;
+      const defenderFactionId = historyDataString(data.defenderFactionId) as FactionId | undefined;
+      if (attackerFactionId === playerFactionId) {
+        attacks += 1;
+        recordPlayerAction(entry.round);
+        const territoryId = historyDataString(data.territoryId) as TerritoryId | undefined;
+        if (territoryId) attackedTerritories.add(territoryId);
+        if (defenderFactionId && defenderFactionId !== playerFactionId) {
+          engagedRivalFactions.add(defenderFactionId);
+        }
+      } else if (defenderFactionId === playerFactionId && attackerFactionId) {
+        engagedRivalFactions.add(attackerFactionId);
+      } else if (
+        attackerFactionId &&
+        defenderFactionId &&
+        defenderFactionId !== playerFactionId
+      ) {
+        aiVsAiBattles += 1;
+      }
+      continue;
+    }
+
+    if (entry.kind === 'front_advanced_unopposed') {
+      const attackerFactionId = historyDataString(data.attackerFactionId) as FactionId | undefined;
+      if (attackerFactionId === playerFactionId) {
+        attacks += 1;
+        recordPlayerAction(entry.round);
+        const territoryId = historyDataString(data.territoryId) as TerritoryId | undefined;
+        if (territoryId) attackedTerritories.add(territoryId);
+      }
+      continue;
+    }
+
+    if (entry.kind === 'territory_captured' || entry.kind === 'territory_captured_unopposed') {
+      const previousOwnerFactionId = historyDataString(data.previousOwnerFactionId) as FactionId | undefined;
+      const newOwnerFactionId = historyDataString(data.newOwnerFactionId) as FactionId | undefined;
+      if (newOwnerFactionId === playerFactionId) playerCaptures += 1;
+      if (previousOwnerFactionId === playerFactionId && newOwnerFactionId && newOwnerFactionId !== playerFactionId) {
+        playerTerritoriesLost += 1;
+      }
+      if (
+        previousOwnerFactionId &&
+        newOwnerFactionId &&
+        previousOwnerFactionId !== playerFactionId &&
+        newOwnerFactionId !== playerFactionId
+      ) {
+        aiVsAiCaptures += 1;
+      }
+      if (entry.kind === 'territory_captured_unopposed' && newOwnerFactionId === playerFactionId) {
+        attacks += 1;
+        recordPlayerAction(entry.round);
+        const territoryId = historyDataString(data.territoryId) as TerritoryId | undefined;
+        if (territoryId) attackedTerritories.add(territoryId);
+      }
+    }
+  }
+
+  const scoutCounts = [...scoutCountsByTerritory.values()];
+  const repeatedScoutActions = scoutCounts.reduce((sum, count) => sum + Math.max(0, count - 1), 0);
+  const repeatedScoutTerritories = scoutCounts.filter(count => count > 1).length;
+
+  return {
+    totalPlayerActions: attacks + scouts + redeploys + withdrawals,
+    playerActionRounds: actionCountsByRound.size,
+    attacks,
+    distinctAttackTerritories: attackedTerritories.size,
+    scouts,
+    repeatedScoutActions,
+    repeatedScoutTerritories,
+    redeploys,
+    homeRedeploys,
+    withdrawals,
+    roundsWithTwoActions: [...actionCountsByRound.values()].filter(count => count >= 2).length,
+    playerCaptures,
+    playerTerritoriesLost,
+    rivalFactionsEngaged: engagedRivalFactions.size,
+    aiVsAiBattles,
+    aiVsAiCaptures,
+  };
+}
+
+export function buildHumanPublicDevelopments(
+  session: HumanPlaySession,
+  historyStartIndex: number,
+): HumanPublicDevelopment[] {
+  const { world, playerFactionId } = session;
+  const result: HumanPublicDevelopment[] = [];
+  const opponentStatusAfterBattle = (
+    battleHistoryId: string,
+    opponentForceId: string,
+  ): ForceStatus | 'destroyed' => {
+    const descendantIds = new Set<string>([battleHistoryId]);
+    for (const candidate of world.history) {
+      if (!candidate.causedBy || !descendantIds.has(candidate.causedBy)) continue;
+      descendantIds.add(candidate.id);
+      if (historyDataString(candidate.data?.forceId) !== opponentForceId) continue;
+      if (candidate.kind === 'force_destroyed_no_retreat') return 'destroyed';
+      if (candidate.kind === 'force_routed' || candidate.kind === 'force_displaced') return 'routed';
+    }
+    return 'ready';
+  };
+
+  for (const entry of world.history.slice(Math.max(0, historyStartIndex))) {
+    const data = entry.data ?? {};
+    if (entry.kind === 'force_recruited') {
+      if (data.factionId === playerFactionId && typeof data.forceId === 'string' && typeof data.territoryId === 'string' &&
+        (data.mode === 'reinforce' || data.mode === 'recreate') && typeof data.strengthBefore === 'number' && typeof data.strengthAfter === 'number')
+        result.push({kind:'own_force_recruited',round:entry.round,ownForceId:data.forceId,territoryId:data.territoryId,
+          mode:data.mode,ownStrengthBefore:data.strengthBefore,ownStrengthAfter:data.strengthAfter});
+      continue;
+    }
+    if(entry.kind==='force_rested') {
+      if(data.factionId===playerFactionId && typeof data.forceId==='string' && typeof data.territoryId==='string' &&
+        typeof data.strengthBefore==='number' && typeof data.strengthAfter==='number')
+        result.push({kind:'own_force_rested',round:entry.round,ownForceId:data.forceId,territoryId:data.territoryId,
+          ownStrengthBefore:data.strengthBefore,ownStrengthAfter:data.strengthAfter});
+      continue;
+    }
+
+    if (entry.kind === 'territory_captured' || entry.kind === 'territory_captured_unopposed') {
+      const territoryId = historyDataString(data.territoryId) as TerritoryId | undefined;
+      const previousOwnerFactionId = historyDataString(data.previousOwnerFactionId) as FactionId | undefined;
+      const newOwnerFactionId = historyDataString(data.newOwnerFactionId) as FactionId | undefined;
+      const capturingForceId = historyDataString(data.attackerForceId) ?? historyDataString(data.forceId);
+      if (territoryId && previousOwnerFactionId && newOwnerFactionId) {
+        result.push({
+          kind: 'territory_captured',
+          round: entry.round,
+          territoryId,
+          previousOwnerFactionId,
+          newOwnerFactionId,
+          ...(capturingForceId && newOwnerFactionId === playerFactionId ? { capturingForceId } : {}),
+        });
+      }
+      continue;
+    }
+
+    if (entry.kind === 'front_advanced' || entry.kind === 'front_advanced_unopposed') {
+      const territoryId = historyDataString(data.territoryId) as TerritoryId | undefined;
+      const depth = historyDataNumber(data.depth);
+      const attackerFactionId = historyDataString(data.attackerFactionId) as FactionId | undefined;
+      if (territoryId && typeof depth === 'number' && attackerFactionId) {
+        result.push({
+          kind: 'front_changed',
+          round: entry.round,
+          territoryId,
+          attackerFactionId,
+          depth,
+          direction: 'advanced',
+        });
+      }
+      continue;
+    }
+
+    if (entry.kind === 'front_counteradvanced') {
+      const territoryId = historyDataString(data.territoryId) as TerritoryId | undefined;
+      const depth = historyDataNumber(data.depthAfter);
+      const attackerFactionId = historyDataString(data.attackerFactionId) as FactionId | undefined;
+      if (territoryId && typeof depth === 'number' && attackerFactionId) {
+        result.push({
+          kind: 'front_changed',
+          round: entry.round,
+          territoryId,
+          attackerFactionId,
+          depth,
+          direction: 'countered',
+        });
+      }
+      continue;
+    }
+
+    if (entry.kind === 'front_withdrawn') {
+      const territoryId = historyDataString(data.fromTerritoryId) as TerritoryId | undefined;
+      const attackerFactionId = historyDataString(data.factionId) as FactionId | undefined;
+      if (territoryId && attackerFactionId) {
+        result.push({
+          kind: 'front_changed',
+          round: entry.round,
+          territoryId,
+          attackerFactionId,
+          depth: 0,
+          direction: 'withdrawn',
+        });
+      }
+      continue;
+    }
+
+    if (entry.kind === 'battle_resolved') {
+      const territoryId = historyDataString(data.territoryId) as TerritoryId | undefined;
+      const attackerForceId = historyDataString(data.attackerForceId);
+      const defenderForceId = historyDataString(data.defenderForceId);
+      const attackerFactionId = historyDataString(data.attackerFactionId) as FactionId | undefined;
+      const defenderFactionId = historyDataString(data.defenderFactionId) as FactionId | undefined;
+      const winner = historyDataString(data.winner);
+      const attackerLoss = historyDataNumber(data.attackerLoss);
+      const defenderLoss = historyDataNumber(data.defenderLoss);
+      const attackerAfter = historyDataNumber(data.attackerStrengthAfter);
+      const defenderAfter = historyDataNumber(data.defenderStrengthAfter);
+
+      if (
+        territoryId &&
+        attackerForceId &&
+        defenderForceId &&
+        attackerFactionId === playerFactionId &&
+        defenderFactionId &&
+        typeof attackerLoss === 'number' &&
+        typeof defenderLoss === 'number' &&
+        typeof attackerAfter === 'number' &&
+        typeof defenderAfter === 'number'
+      ) {
+        result.push({
+          kind: 'own_battle',
+          round: entry.round,
+          territoryId,
+          ownForceId: attackerForceId,
+          result: winner === 'attacker' ? 'won' : 'lost',
+          ownRole: 'attacker',
+          opponentFactionId: defenderFactionId,
+          opponentForceId: defenderForceId,
+          opponentEstimatedStrengthBefore: estimateObservedStrength(defenderAfter + defenderLoss),
+          opponentEstimatedStrengthAfter: estimateObservedStrength(defenderAfter),
+          opponentStatusAfter: opponentStatusAfterBattle(entry.id, defenderForceId),
+          ownStrengthBefore: attackerAfter + attackerLoss,
+          ownStrengthAfter: attackerAfter,
+        });
+      } else if (
+        territoryId &&
+        defenderForceId &&
+        attackerForceId &&
+        defenderFactionId === playerFactionId &&
+        attackerFactionId &&
+        typeof attackerLoss === 'number' &&
+        typeof defenderLoss === 'number' &&
+        typeof defenderAfter === 'number' &&
+        typeof attackerAfter === 'number'
+      ) {
+        result.push({
+          kind: 'own_battle',
+          round: entry.round,
+          territoryId,
+          ownForceId: defenderForceId,
+          result: winner === 'defender' ? 'held' : 'lost',
+          ownRole: 'defender',
+          opponentFactionId: attackerFactionId,
+          opponentForceId: attackerForceId,
+          opponentEstimatedStrengthBefore: estimateObservedStrength(attackerAfter + attackerLoss),
+          opponentEstimatedStrengthAfter: estimateObservedStrength(attackerAfter),
+          opponentStatusAfter: opponentStatusAfterBattle(entry.id, attackerForceId),
+          ownStrengthBefore: defenderAfter + defenderLoss,
+          ownStrengthAfter: defenderAfter,
+        });
+      }
+      continue;
+    }
+
+    if (entry.kind === 'force_routed' || entry.kind === 'force_displaced') {
+      const forceId = historyDataString(data.forceId);
+      const factionId = historyDataString(data.factionId) as FactionId | undefined;
+      const toTerritoryId = historyDataString(data.toTerritoryId) as TerritoryId | undefined;
+      if (forceId && toTerritoryId && factionId === playerFactionId) {
+        result.push({
+          kind: 'own_force_routed',
+          round: entry.round,
+          ownForceId: forceId,
+          toTerritoryId,
+        });
+      }
+      continue;
+    }
+
+    if (entry.kind === 'force_recovered') {
+      const forceId = historyDataString(data.forceId);
+      const factionId = historyDataString(data.factionId) as FactionId | undefined;
+      const territoryId = historyDataString(data.territoryId) as TerritoryId | undefined;
+      if (forceId && territoryId && factionId === playerFactionId) {
+        result.push({
+          kind: 'own_force_recovered',
+          round: entry.round,
+          ownForceId: forceId,
+          territoryId,
+        });
+      }
+      continue;
+    }
+
+    if (entry.kind === 'force_destroyed_no_retreat') {
+      const forceId = historyDataString(data.forceId);
+      const factionId = historyDataString(data.factionId) as FactionId | undefined;
+      const fromTerritoryId = historyDataString(data.fromTerritoryId) as TerritoryId | undefined;
+      if (forceId && fromTerritoryId && factionId === playerFactionId) {
+        result.push({
+          kind: 'own_force_destroyed',
+          round: entry.round,
+          ownForceId: forceId,
+          fromTerritoryId,
+        });
+      }
+      continue;
+    }
+
+    if (entry.kind === 'event_triggered') {
+      const factionId = historyDataString(data.factionId) as FactionId | undefined;
+      const eventId = historyDataString(data.eventId);
+      const territoryId = historyDataString(data.territoryId) as TerritoryId | undefined;
+      if (factionId === playerFactionId && eventId && territoryId) {
+        result.push({
+          kind: 'player_event',
+          round: entry.round,
+          eventId,
+          territoryId,
+        });
+      }
+    }
+  }
+
+  return result;
+}
+
+export function createHumanPlaySession(
+  seed = 42,
+  playerFactionId: FactionId = 'kingdom',
+): HumanPlaySession {
+  const world = createHumanPlayCandidateWorld(seed);
+  return {
+    world,
+    playerFactionId,
+    rotateFactionOrderEachRound: HUMAN_PLAY_CANDIDATE_ROTATE_FACTION_ORDER_EACH_ROUND,
+    scenarioId: 'three_banners_border_war',
+  };
+}
+
+export function buildHumanPlayView(session: HumanPlaySession): HumanPlayView {
+  const { world, playerFactionId } = session;
+  validateRegionalWorldState(world);
+  const knowledge = world.knowledge[playerFactionId];
+  const winnerFactionId = winnerForSession(session);
+  const defeatReason = westernPlayerDefeatReason(world, playerFactionId);
+
+  return {
+    round: world.round,
+    activeFactionId: currentFactionId(world),
+    factionOrder: [...world.factionOrder],
+    playerFactionId,
+    commandBudget: world.factions[playerFactionId].commandBudget,
+    maxCommandBudget: world.factions[playerFactionId].maxCommandBudget,
+    territories: Object.values(world.territories)
+      .map(territory => ({
+        id: territory.id,
+        name: territory.name,
+        ownerFactionId: territory.ownerFactionId,
+        defense: territory.defense,
+        adjacentTerritoryIds: [...territory.adjacentTerritoryIds],
+        controlPoints: territory.controlPoints.map(point => ({ ...point })),
+        activeFront: territory.activeFront
+          ? {
+              attackerFactionId: territory.activeFront.attackerFactionId,
+              depth: territory.activeFront.depth,
+              totalControlPoints: territory.controlPoints.length,
+            }
+          : null,
+      }))
+      .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)),
+    ownForces: Object.values(world.forces)
+      .filter(force => force.factionId === playerFactionId)
+      .map(force => ({
+        id: force.id,
+        commanderId: force.commanderId,
+        doctrine: world.commanders[force.commanderId].doctrine,
+        territoryId: force.territoryId,
+        strength: force.strength,
+        ...(force.maxStrength!==undefined?{maxStrength:force.maxStrength}:{}),
+        status: force.status,
+        routedAtRound: force.routedAtRound,
+        actedThisRound: force.actedThisRound,
+      }))
+      .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)),
+    enemyReports: Object.values(knowledge.enemyForceReports)
+      .map(report => ({
+        forceId: report.forceId,
+        believedTerritoryId: report.believedTerritoryId,
+        estimatedStrength: report.estimatedStrength,
+        believedStatus: report.believedStatus,
+        observedAtRound: report.observedAtRound,
+        ageRounds: reportAgeRounds(report, world.round),
+        freshness: reportFreshness(report, world.round),
+      }))
+      .sort((a, b) => (a.forceId < b.forceId ? -1 : a.forceId > b.forceId ? 1 : 0)),
+    emptyTerritoryObservations: Object.entries(knowledge.territoryObservations)
+      .filter(([, observation]) => observation?.observedEmpty === true)
+      .map(([territoryId, observation]) => ({
+        territoryId: territoryId as TerritoryId,
+        observedAtRound: observation!.observedAtRound,
+        ageRounds: reportAgeRounds(observation!, world.round),
+        freshness: reportFreshness(observation!, world.round),
+      }))
+      .sort((a, b) =>
+        a.territoryId < b.territoryId ? -1 : a.territoryId > b.territoryId ? 1 : 0,
+      ),
+    ...(winnerFactionId ? { winnerFactionId } : {}),
+    ...(defeatReason ? { defeatReason } : {}),
+  };
+}
+
+export function createWesternHumanPlaySession(seed:number,playerFactionId:FactionId):HumanPlaySession {
+  const world=createWesternCampaignWorld(seed);
+  if(!world.factions[playerFactionId])throw new RegionalCommandError(`unknown western player faction ${playerFactionId}`);
+  return {world,playerFactionId,scenarioId:'western_campaign',rotateFactionOrderEachRound:true};
+}
+
+export function previewNextPlayerPhases(session: HumanPlaySession): FactionId[] {
+  if (!session.world.factionOrder.includes(session.playerFactionId)) throw new RegionalCommandError('unknown player faction');
+  if (winnerForSession(session) || westernPlayerDefeatReason(session.world,session.playerFactionId)) return [];
+  const order = [...session.world.factionOrder];
+  let activeIndex = session.world.activeFactionIndex;
+  const result: FactionId[] = [];
+
+  for (let guard = 0; guard < order.length * 2 + 1; guard += 1) {
+    activeIndex += 1;
+    if (activeIndex >= order.length) {
+      activeIndex = 0;
+      if (session.rotateFactionOrderEachRound) {
+        order.push(order.shift()!);
+      }
+    }
+    const factionId = order[activeIndex];
+    if (factionId === session.playerFactionId) return result;
+    if (isWesternFactionEliminated(session.world,factionId)) continue;
+    result.push(factionId);
+  }
+
+  throw new RegionalCommandError('previewNextPlayerPhases exceeded phase guard');
+}
+
+const canIssueHumanCommand = (session: HumanPlaySession): void => {
+  const { world, playerFactionId } = session;
+  if (winnerForSession(session)) throw new RegionalCommandError('campaign already has a winner');
+  if (westernPlayerDefeatReason(world, playerFactionId)) throw new RegionalCommandError('player campaign has ended in defeat');
+  if (currentFactionId(world) !== playerFactionId) {
+    throw new RegionalCommandError('it is not the player faction phase');
+  }
+};
+
+export function listHumanLegalCommands(session: HumanPlaySession): HumanLegalCommand[] {
+  const { world, playerFactionId } = session;
+  if (winnerForSession(session)) return [];
+  if (westernPlayerDefeatReason(world, playerFactionId)) return [];
+  if (currentFactionId(world) !== playerFactionId) return [];
+  if (session.pendingBattleContact) return [];
+  if (world.factions[playerFactionId].commandBudget <= 0) return [];
+
+  const result: HumanLegalCommand[] = [];
+  for(const candidate of listWesternRecruitmentCandidates(buildWesternRecruitmentView(world,playerFactionId))){
+    result.push({kind:'RECRUIT',forceId:candidate.forceId,targetTerritoryId:candidate.targetTerritoryId,recruitmentMode:candidate.mode,description:`${candidate.forceId} ${candidate.mode==='recreate'?'재창설':'충원'} → ${candidate.targetTerritoryId}`});
+  }
+  const ownReadyForceAt = (territoryId: TerritoryId, excludeForceId?: string): boolean =>
+    Object.values(world.forces).some(
+      force =>
+        force.id !== excludeForceId &&
+        force.factionId === playerFactionId &&
+        force.status === 'ready' &&
+        force.territoryId === territoryId,
+    );
+
+  for (const force of Object.values(world.forces)
+    .filter(force => force.factionId === playerFactionId)
+    .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))) {
+    if (force.status !== 'ready' || force.actedThisRound) continue;
+    const current = world.territories[force.territoryId];
+    if(canRestForce(world,force.id)) result.push({kind:'REST',forceId:force.id,targetTerritoryId:current.id,description:`${force.id} 재정비 → ${current.id}`});
+    const defendingActiveFront =
+      current.ownerFactionId === playerFactionId &&
+      current.activeFront &&
+      current.activeFront.attackerFactionId !== playerFactionId;
+
+    const scoutTargets = [force.territoryId, ...current.adjacentTerritoryIds].sort();
+    for (const targetTerritoryId of scoutTargets) {
+      result.push({
+        kind: 'SCOUT',
+        forceId: force.id,
+        targetTerritoryId,
+        description: `${force.id} 정찰 → ${targetTerritoryId}`,
+      });
+    }
+
+    if (defendingActiveFront) {
+      result.push({
+        kind: 'ATTACK',
+        forceId: force.id,
+        targetTerritoryId: current.id,
+        description: `${force.id} 반격 → ${current.id}`,
+      });
+      continue;
+    }
+
+    if (
+      current.ownerFactionId !== playerFactionId &&
+      current.activeFront?.attackerFactionId === playerFactionId &&
+      current.activeFront.attackerForceId === force.id
+    ) {
+      result.push({
+        kind: 'ATTACK',
+        forceId: force.id,
+        targetTerritoryId: current.id,
+        description: `${force.id} 전선 계속 공격 → ${current.id}`,
+      });
+
+      const entryTerritoryId = current.activeFront.entryTerritoryId;
+      if (
+        world.territories[entryTerritoryId].ownerFactionId === playerFactionId &&
+        !ownReadyForceAt(entryTerritoryId, force.id)
+      ) {
+        result.push({
+          kind: 'WITHDRAW',
+          forceId: force.id,
+          targetTerritoryId: entryTerritoryId,
+          description: `${force.id} 전선 철수 → ${entryTerritoryId}`,
+        });
+      }
+    }
+
+    for (const targetTerritoryId of [...current.adjacentTerritoryIds].sort()) {
+      const target = world.territories[targetTerritoryId];
+      if (
+        target.ownerFactionId !== playerFactionId && !target.activeFront &&
+        current.activeFront?.attackerForceId !== force.id
+      ) {
+        result.push({
+          kind: 'ATTACK',
+          forceId: force.id,
+          targetTerritoryId,
+          description: `${force.id} 공격 → ${targetTerritoryId}`,
+        });
+      }
+
+      if (
+        target.ownerFactionId === playerFactionId &&
+        !ownReadyForceAt(targetTerritoryId, force.id) &&
+        !Object.values(world.territories).some(
+          territory => territory.activeFront?.attackerForceId === force.id,
+        )
+      ) {
+        result.push({
+          kind: 'REDEPLOY',
+          forceId: force.id,
+          targetTerritoryId,
+          description: `${force.id} 재배치 → ${targetTerritoryId}`,
+        });
+      }
+    }
+  }
+
+  return result;
+}
+
+export function beginHumanBattleContact(
+  session: HumanPlaySession,
+  command: HumanCommand,
+): HumanAttackContact {
+  canIssueHumanCommand(session);
+  if (session.pendingBattleContact) {
+    throw new RegionalCommandError('another battle contact is already pending');
+  }
+  if (command.kind !== 'ATTACK') {
+    throw new RegionalCommandError('battle contact requires ATTACK');
+  }
+  if (command.battleTactics) {
+    throw new RegionalCommandError('battle contact must begin before tactical choices');
+  }
+
+  const legal = listHumanLegalCommands(session).some(candidate =>
+    candidate.kind === 'ATTACK' &&
+    candidate.forceId === command.forceId &&
+    candidate.targetTerritoryId === command.targetTerritoryId,
+  );
+  if (!legal) throw new RegionalCommandError('battle contact requires a legal ATTACK');
+
+  const { world, playerFactionId } = session;
+  const attacker = world.forces[command.forceId];
+  const target = world.territories[command.targetTerritoryId];
+  if (!attacker || !target) throw new RegionalCommandError('battle contact target is missing');
+
+  let defender: ForceState | undefined;
+  if (target.ownerFactionId === playerFactionId) {
+    const front = target.activeFront;
+    if (!front) throw new RegionalCommandError('friendly battle contact requires activeFront counterattack');
+    defender = world.forces[front.attackerForceId];
+    if (!defender || defender.status !== 'ready') {
+      throw new RegionalCommandError('activeFront attacker is not battle-ready');
+    }
+  } else {
+    defender = ownerReadyForceAt(world, target.id);
+  }
+
+  if (!defender) {
+    return {
+      kind: 'unopposed',
+      round: world.round,
+      attackerForceId: attacker.id,
+      targetTerritoryId: target.id,
+    };
+  }
+
+  try { commanderTacticalProfile(world,attacker.commanderId); }
+  catch { throw new RegionalCommandError('battle contact requires tactical profile for attacker commander'); }
+  try { commanderTacticalProfile(world,defender.commanderId); }
+  catch { throw new RegionalCommandError('battle contact requires tactical profile for defender commander'); }
+
+  const contact: HumanBattleContact = {
+    kind: 'battle_contact',
+    round: world.round,
+    attackerForceId: attacker.id,
+    attackerCommanderId: attacker.commanderId,
+    attackerStatus: attacker.status,
+    targetTerritoryId: target.id,
+    defenderForceId: defender.id,
+    defenderFactionId: defender.factionId,
+    defenderCommanderId: defender.commanderId,
+    defenderStatus: defender.status,
+    estimatedStrength: estimateObservedStrength(defender.strength),
+  };
+  session.pendingBattleContact = contact;
+  return contact;
+}
+
+export function executeHumanCommand(
+  session: HumanPlaySession,
+  command: HumanCommand,
+): HumanCommandResult {
+  canIssueHumanCommand(session);
+  if (command.battleTactics && command.kind !== 'ATTACK') {
+    throw new RegionalCommandError('battle tactics are only valid for ATTACK');
+  }
+  if (session.pendingBattleContact) {
+    const contact = session.pendingBattleContact;
+    if (
+      command.kind !== 'ATTACK' ||
+      command.forceId !== contact.attackerForceId ||
+      command.targetTerritoryId !== contact.targetTerritoryId
+    ) {
+      throw new RegionalCommandError('pending battle contact must be resolved before another command');
+    }
+    if (!command.battleTactics) {
+      throw new RegionalCommandError('pending battle contact requires three-clash battle tactics');
+    }
+  } else if (command.battleTactics) {
+    throw new RegionalCommandError('battle tactics require committed battle contact');
+  }
+  const { world, playerFactionId } = session;
+  const force = world.forces[command.forceId];
+  if (command.kind!=='RECRUIT'&&(!force || force.factionId !== playerFactionId)) {
+    throw new RegionalCommandError('human command Force is missing or not owned by player');
+  }
+
+  let outcome: HumanCommandResult['outcome'];
+  let scoutObservation: HumanCommandResult['scoutObservation'];
+  let opponentObservationAfter: HumanCommandResult['opponentObservationAfter'];
+  if(command.kind==='RECRUIT'){
+    if(!command.recruitmentMode)throw new RegionalCommandError('RECRUIT requires recruitment mode');
+    recruitWesternForce(world,command.forceId,command.targetTerritoryId,command.recruitmentMode);outcome='recruited';
+  }else if (command.kind === 'ATTACK') {
+    const tacticalModifiers = tacticalModifiersForHumanAttack(session, command);
+    const result = attackForce(
+      world,
+      command.forceId,
+      command.targetTerritoryId,
+      tacticalModifiers,
+    );
+    session.pendingBattleContact = undefined;
+    if ('battle' in result) {
+      outcome = result.battle.winner === 'attacker'
+        ? 'battle_win_or_advance'
+        : 'battle_hold';
+      const opponentAfter = world.forces[result.battle.defenderForceId];
+      opponentObservationAfter = {
+        forceId: result.battle.defenderForceId,
+        estimatedStrength: opponentAfter ? estimateObservedStrength(opponentAfter.strength) : 0,
+        status: opponentAfter?.status ?? 'destroyed',
+      };
+      observeTerritoryForFaction(world, playerFactionId, command.targetTerritoryId);
+    } else {
+      outcome = 'unopposed_advance';
+      observeTerritoryForFaction(world, playerFactionId, command.targetTerritoryId);
+    }
+  } else if (command.kind === 'SCOUT') {
+    const scout = scoutTerritory(world, command.forceId, command.targetTerritoryId);
+    scoutObservation = {
+      territoryId: command.targetTerritoryId,
+      observedAtRound: world.round,
+      observedForces: scout.observedForceIds.map(forceId => {
+        const report = world.knowledge[playerFactionId].enemyForceReports[forceId];
+        return {
+          forceId,
+          estimatedStrength: report.estimatedStrength,
+          believedStatus: report.believedStatus,
+        };
+      }),
+      clearedForceIds: [...scout.clearedForceIds],
+    };
+    outcome = 'scout_resolved';
+  } else if (command.kind === 'REDEPLOY') {
+    redeployForce(world, command.forceId, command.targetTerritoryId);
+    outcome = 'redeployed';
+  } else if(command.kind==='REST') {
+    if(command.targetTerritoryId!==force.territoryId)throw new RegionalCommandError('REST target must be current Territory');
+    restForce(world,command.forceId);outcome='rested';
+  } else {
+    const current = world.territories[force.territoryId];
+    const front = current?.activeFront;
+    if (!front || front.attackerForceId !== force.id) {
+      throw new RegionalCommandError('WITHDRAW requires current activeFront attacker');
+    }
+    if (front.entryTerritoryId !== command.targetTerritoryId) {
+      throw new RegionalCommandError('WITHDRAW target must be the activeFront entry Territory');
+    }
+    withdrawFrontAttacker(world, command.forceId);
+    outcome = 'withdrawn';
+  }
+
+  const target = world.territories[command.targetTerritoryId];
+  return {
+    kind: command.kind,
+    forceId: command.forceId,
+    targetTerritoryId: command.targetTerritoryId,
+    outcome,
+    ownStrengthAfter: world.forces[command.forceId]?.strength ?? 0,
+    commandBudgetAfter: world.factions[playerFactionId].commandBudget,
+    territoryOwnerAfter: target.ownerFactionId,
+    activeFrontDepthAfter: target.activeFront?.depth ?? null,
+    ...(opponentObservationAfter ? { opponentObservationAfter } : {}),
+    ...(scoutObservation ? { scoutObservation } : {}),
+  };
+}
+
+const runCurrentAiPhase = (session: HumanPlaySession): FactionId | undefined => {
+  const { world, playerFactionId } = session;
+  const factionId = currentFactionId(world);
+  const recruitment = proposeWesternRecruitment(world);
+  if (recruitment) {
+    appendRegionalHistory(world, 'ai_choice', { factionId, forceId: recruitment.forceId, kind: recruitment.kind,
+      targetTerritoryId: recruitment.targetTerritoryId, priorityBand: recruitment.priorityBand, rationale: recruitment.rationale, decisionOrdinal: 0 });
+    executeProposedCommand(world, recruitment);
+    return winnerForSession(session);
+  }
+  const forceIds = Object.values(world.forces)
+    .filter(force => force.factionId === factionId)
+    .map(force => force.id)
+    .sort();
+  let decisionOrdinal = 0;
+
+  for (const forceId of forceIds) {
+    if (world.factions[factionId].commandBudget <= 0) break;
+    if (!world.forces[forceId]) continue;
+    const proposal = proposeSeededCommandForForce(
+      world,
+      forceId,
+      decisionOrdinal,
+      scenarioAiContext(sessionScenarioId(session), world, factionId),
+    );
+    decisionOrdinal += 1;
+    appendRegionalHistory(world, 'ai_choice', {
+      factionId,
+      forceId,
+      kind: proposal.kind,
+      targetTerritoryId: proposal.targetTerritoryId,
+      priorityBand: proposal.priorityBand,
+      rationale: proposal.rationale,
+      decisionOrdinal: decisionOrdinal - 1,
+    });
+    const historyBeforeCommand = world.history.length;
+    executeProposedCommand(world, proposal);
+    const playerBattle = world.history.slice(historyBeforeCommand).find(entry => {
+      if (entry.kind !== 'battle_resolved') return false;
+      const data = entry.data ?? {};
+      return historyDataString(data.attackerFactionId) === playerFactionId ||
+        historyDataString(data.defenderFactionId) === playerFactionId;
+    });
+    if (playerBattle) {
+      const territoryId = historyDataString(playerBattle.data?.territoryId) as TerritoryId | undefined;
+      if (territoryId) observeTerritoryForFaction(world, playerFactionId, territoryId);
+    }
+    const winnerFactionId = winnerForSession(session);
+    if (winnerFactionId) return winnerFactionId;
+  }
+  return undefined;
+};
+
+export function advanceToPlayerPhase(session: HumanPlaySession): HumanAdvanceResult {
+  if (!session.world.factionOrder.includes(session.playerFactionId)) throw new RegionalCommandError('unknown player faction');
+  if (session.pendingBattleContact) {
+    throw new RegionalCommandError('pending battle contact must be resolved before phase advancement');
+  }
+  const historyStartIndex = session.world.history.length;
+  let aiPhasesResolved = 0;
+  for (let guard = 0; guard < session.world.factionOrder.length * 2 + 2; guard += 1) {
+    const winnerFactionId = winnerForSession(session);
+    if (winnerFactionId) {
+      return {
+        winnerFactionId,
+        playerTurnReady: false,
+        aiPhasesResolved,
+        publicDevelopments: buildHumanPublicDevelopments(session, historyStartIndex),
+      };
+    }
+
+    const defeatReason=westernPlayerDefeatReason(session.world,session.playerFactionId);
+    if(defeatReason)return {defeatReason,playerTurnReady:false,aiPhasesResolved,publicDevelopments:buildHumanPublicDevelopments(session,historyStartIndex)};
+    if(isWesternFactionEliminated(session.world,currentFactionId(session.world))) {
+      advanceFactionPhase(session.world,{rotateFactionOrderOnNewRound:session.rotateFactionOrderEachRound});continue;
+    }
+
+    ensureRoundStartEvent(session);
+    if (currentFactionId(session.world) === session.playerFactionId) {
+      return {
+        playerTurnReady: true,
+        aiPhasesResolved,
+        publicDevelopments: buildHumanPublicDevelopments(session, historyStartIndex),
+      };
+    }
+
+    const aiWinner = runCurrentAiPhase(session);
+    aiPhasesResolved += 1;
+    if (aiWinner) {
+      return {
+        winnerFactionId: aiWinner,
+        playerTurnReady: false,
+        aiPhasesResolved,
+        publicDevelopments: buildHumanPublicDevelopments(session, historyStartIndex),
+      };
+    }
+    advanceFactionPhase(session.world, {
+      rotateFactionOrderOnNewRound: session.rotateFactionOrderEachRound,
+    });
+  }
+  throw new RegionalCommandError('advanceToPlayerPhase exceeded phase guard');
+}
+
+export function endHumanPlayerPhase(session: HumanPlaySession): HumanAdvanceResult {
+  canIssueHumanCommand(session);
+  if (session.pendingBattleContact) {
+    throw new RegionalCommandError('pending battle contact must be resolved before ending the player phase');
+  }
+  advanceFactionPhase(session.world, {
+    rotateFactionOrderOnNewRound: session.rotateFactionOrderEachRound,
+  });
+  return advanceToPlayerPhase(session);
+}

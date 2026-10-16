@@ -1,0 +1,3901 @@
+{
+  "id": "western_campaign_space",
+  "version": "0.1",
+  "status": "geographic_candidate",
+  "baseMap": "../world-map-skeleton-v0.8/world-map-geography-v08.png",
+  "baseMapSha256": "CB04E651A26B7EC1CB3B3253236BCD7A126B1D514339ABC8B99FE4717BF27408",
+  "coordinateSpace": {
+    "width": 1536,
+    "height": 1024,
+    "viewBox": [
+      0,
+      0,
+      915,
+      975
+    ]
+  },
+  "countries": [
+    {
+      "id": "cardora",
+      "name": "카르도라 광산연방",
+      "color": "#89bac5",
+      "sourceReferences": [
+        "C:\\doc\\code\\src\\world\\definitions.ts",
+        "C:/doc/code1/artifacts/western-political-v0.2/authoring-data.json"
+      ]
+    },
+    {
+      "id": "varken",
+      "name": "바르켄 왕국",
+      "color": "#a6aaba",
+      "sourceReferences": [
+        "C:\\doc\\code\\src\\world\\definitions.ts",
+        "C:/doc/code1/artifacts/western-political-v0.2/authoring-data.json"
+      ]
+    },
+    {
+      "id": "erbaine",
+      "name": "에르바인 선거왕국",
+      "color": "#b093bd",
+      "sourceReferences": [
+        "C:\\doc\\code\\src\\world\\definitions.ts",
+        "C:/doc/code1/artifacts/western-political-v0.2/authoring-data.json"
+      ]
+    },
+    {
+      "id": "kassel",
+      "name": "카셀 자유제후연맹",
+      "color": "#7eaa9d",
+      "sourceReferences": [
+        "C:\\doc\\code\\src\\world\\definitions.ts",
+        "C:/doc/code1/artifacts/western-political-v0.2/authoring-data.json"
+      ]
+    },
+    {
+      "id": "rovain",
+      "name": "로바인 공국",
+      "color": "#9fb8d0",
+      "sourceReferences": [
+        "C:\\doc\\code\\src\\world\\definitions.ts",
+        "C:/doc/code1/artifacts/western-political-v0.2/authoring-data.json"
+      ]
+    },
+    {
+      "id": "scholeria",
+      "name": "숄레리아 왕국",
+      "color": "#87a6cd",
+      "sourceReferences": [
+        "C:\\doc\\code\\src\\world\\definitions.ts",
+        "C:/doc/code1/artifacts/western-political-v0.2/authoring-data.json"
+      ]
+    },
+    {
+      "id": "harzen",
+      "name": "하르젠 백작연맹",
+      "color": "#b8a084",
+      "sourceReferences": [
+        "C:\\doc\\code\\src\\world\\definitions.ts",
+        "C:/doc/code1/artifacts/western-political-v0.2/authoring-data.json"
+      ]
+    },
+    {
+      "id": "rosen_dual_crown",
+      "name": "로젠 쌍왕관국",
+      "color": "#c18d8b",
+      "sourceReferences": [
+        "C:\\doc\\code\\src\\world\\definitions.ts",
+        "C:/doc/code1/artifacts/western-political-v0.2/authoring-data.json"
+      ]
+    },
+    {
+      "id": "westwind_march",
+      "name": "서풍 변경공국",
+      "color": "#97b48d",
+      "sourceReferences": [
+        "C:\\doc\\code\\src\\world\\definitions.ts",
+        "C:/doc/code1/artifacts/western-political-v0.2/authoring-data.json"
+      ]
+    },
+    {
+      "id": "arkel_holy_city",
+      "name": "성도 아르켈",
+      "color": "#d2c997",
+      "sourceReferences": [
+        "C:\\doc\\code\\src\\world\\definitions.ts",
+        "C:/doc/code1/artifacts/western-political-v0.2/authoring-data.json"
+      ]
+    },
+    {
+      "id": "nerva",
+      "name": "네르바 곡창공국",
+      "color": "#c9b777",
+      "sourceReferences": [
+        "C:\\doc\\code\\src\\world\\definitions.ts",
+        "C:/doc/code1/artifacts/western-political-v0.2/authoring-data.json"
+      ]
+    },
+    {
+      "id": "landed_principality",
+      "name": "대토지공국",
+      "color": "#caa27f",
+      "sourceReferences": [
+        "C:\\doc\\code\\src\\world\\definitions.ts",
+        "C:/doc/code1/artifacts/western-political-v0.2/authoring-data.json"
+      ]
+    },
+    {
+      "id": "serat",
+      "name": "세라트 칠도시 연맹",
+      "color": "#83b9b0",
+      "sourceReferences": [
+        "C:\\doc\\code\\src\\world\\definitions.ts",
+        "C:/doc/code1/artifacts/western-political-v0.2/authoring-data.json"
+      ]
+    },
+    {
+      "id": "seven_houses",
+      "name": "칠가문 공화국",
+      "color": "#b9a46c",
+      "sourceReferences": [
+        "C:\\doc\\code\\src\\world\\definitions.ts",
+        "C:/doc/code1/artifacts/western-political-v0.2/authoring-data.json"
+      ]
+    },
+    {
+      "id": "velasie",
+      "name": "벨라시에 해양공화국",
+      "color": "#76afbf",
+      "sourceReferences": [
+        "C:\\doc\\code\\src\\world\\definitions.ts",
+        "C:/doc/code1/artifacts/western-political-v0.2/authoring-data.json"
+      ]
+    }
+  ],
+  "territories": [
+    {
+      "id": "cardora_sector_01",
+      "initialFactionId": "cardora",
+      "displayName": "카르도라 광산연방 · 서북 광산권",
+      "polygon": [
+        [
+          95,
+          112
+        ],
+        [
+          147,
+          79
+        ],
+        [
+          235,
+          93
+        ],
+        [
+          216,
+          155
+        ],
+        [
+          176,
+          186
+        ],
+        [
+          104,
+          194
+        ]
+      ],
+      "labelPoint": [
+        166,
+        140
+      ],
+      "divisionReason": "북서 사면의 접근을 북동 산록과 분리한다.",
+      "sourceReferences": [
+        "C:\\doc\\code\\src\\world\\definitions.ts",
+        "C:/doc/code1/artifacts/western-political-v0.2/authoring-data.json",
+        "C:/doc/code1/artifacts/world-map-skeleton-v0.8/world-map-geography-v08.png"
+      ],
+      "settingStatus": "geographic_candidate"
+    },
+    {
+      "id": "cardora_sector_02",
+      "initialFactionId": "cardora",
+      "displayName": "카르도라 광산연방 · 동부 산록",
+      "polygon": [
+        [
+          235,
+          93
+        ],
+        [
+          296,
+          141
+        ],
+        [
+          307,
+          211
+        ],
+        [
+          237,
+          204
+        ],
+        [
+          216,
+          155
+        ]
+      ],
+      "labelPoint": [
+        269,
+        160
+      ],
+      "divisionReason": "바르켄을 향한 동쪽 접경과 남부 분지 연결이 만나는 구역이다.",
+      "sourceReferences": [
+        "C:\\doc\\code\\src\\world\\definitions.ts",
+        "C:/doc/code1/artifacts/western-political-v0.2/authoring-data.json",
+        "C:/doc/code1/artifacts/world-map-skeleton-v0.8/world-map-geography-v08.png"
+      ],
+      "settingStatus": "geographic_candidate"
+    },
+    {
+      "id": "cardora_sector_03",
+      "initialFactionId": "cardora",
+      "displayName": "카르도라 광산연방 · 남부 분지",
+      "polygon": [
+        [
+          104,
+          194
+        ],
+        [
+          176,
+          186
+        ],
+        [
+          216,
+          155
+        ],
+        [
+          237,
+          204
+        ],
+        [
+          307,
+          211
+        ],
+        [
+          269,
+          258
+        ],
+        [
+          161,
+          240
+        ]
+      ],
+      "labelPoint": [
+        202,
+        218
+      ],
+      "divisionReason": "산악권 뒤의 남쪽 분지를 별도 후방 공간으로 둔다.",
+      "sourceReferences": [
+        "C:\\doc\\code\\src\\world\\definitions.ts",
+        "C:/doc/code1/artifacts/western-political-v0.2/authoring-data.json",
+        "C:/doc/code1/artifacts/world-map-skeleton-v0.8/world-map-geography-v08.png"
+      ],
+      "settingStatus": "geographic_candidate"
+    },
+    {
+      "id": "varken_sector_01",
+      "initialFactionId": "varken",
+      "displayName": "바르켄 왕국 · 서부 협곡권",
+      "polygon": [
+        [
+          302,
+          93
+        ],
+        [
+          372,
+          77
+        ],
+        [
+          403,
+          118
+        ],
+        [
+          377,
+          168
+        ],
+        [
+          336,
+          192
+        ],
+        [
+          307,
+          211
+        ],
+        [
+          296,
+          141
+        ]
+      ],
+      "labelPoint": [
+        343,
+        137
+      ],
+      "divisionReason": "카르도라 방향의 서측 접근을 북쪽 산록과 분리한다.",
+      "sourceReferences": [
+        "C:\\doc\\code\\src\\world\\definitions.ts",
+        "C:/doc/code1/artifacts/western-political-v0.2/authoring-data.json",
+        "C:/doc/code1/artifacts/world-map-skeleton-v0.8/world-map-geography-v08.png"
+      ],
+      "settingStatus": "geographic_candidate"
+    },
+    {
+      "id": "varken_sector_02",
+      "initialFactionId": "varken",
+      "displayName": "바르켄 왕국 · 북부 산록",
+      "polygon": [
+        [
+          372,
+          77
+        ],
+        [
+          468,
+          93
+        ],
+        [
+          547,
+          147
+        ],
+        [
+          487,
+          174
+        ],
+        [
+          428,
+          157
+        ],
+        [
+          403,
+          118
+        ]
+      ],
+      "labelPoint": [
+        455,
+        126
+      ],
+      "divisionReason": "북방 산록을 남쪽 두 접경의 뒤에 두는 후방 권역이다.",
+      "sourceReferences": [
+        "C:\\doc\\code\\src\\world\\definitions.ts",
+        "C:/doc/code1/artifacts/western-political-v0.2/authoring-data.json",
+        "C:/doc/code1/artifacts/world-map-skeleton-v0.8/world-map-geography-v08.png"
+      ],
+      "settingStatus": "geographic_candidate"
+    },
+    {
+      "id": "varken_sector_03",
+      "initialFactionId": "varken",
+      "displayName": "바르켄 왕국 · 남서 변경",
+      "polygon": [
+        [
+          307,
+          211
+        ],
+        [
+          336,
+          192
+        ],
+        [
+          377,
+          168
+        ],
+        [
+          428,
+          157
+        ],
+        [
+          430,
+          210
+        ],
+        [
+          406,
+          242
+        ],
+        [
+          371,
+          239
+        ]
+      ],
+      "labelPoint": [
+        379,
+        211
+      ],
+      "divisionReason": "카셀 북서권으로 내려가는 접근을 동쪽 전선과 나눈다.",
+      "sourceReferences": [
+        "C:\\doc\\code\\src\\world\\definitions.ts",
+        "C:/doc/code1/artifacts/western-political-v0.2/authoring-data.json",
+        "C:/doc/code1/artifacts/world-map-skeleton-v0.8/world-map-geography-v08.png"
+      ],
+      "settingStatus": "geographic_candidate"
+    },
+    {
+      "id": "varken_sector_04",
+      "initialFactionId": "varken",
+      "displayName": "바르켄 왕국 · 남동 변경",
+      "polygon": [
+        [
+          428,
+          157
+        ],
+        [
+          487,
+          174
+        ],
+        [
+          547,
+          147
+        ],
+        [
+          532,
+          211
+        ],
+        [
+          463,
+          247
+        ],
+        [
+          406,
+          242
+        ],
+        [
+          430,
+          210
+        ]
+      ],
+      "labelPoint": [
+        479,
+        209
+      ],
+      "divisionReason": "카셀과 숄레리아 두 방향의 접경 판단이 만나는 변경이다.",
+      "sourceReferences": [
+        "C:\\doc\\code\\src\\world\\definitions.ts",
+        "C:/doc/code1/artifacts/western-political-v0.2/authoring-data.json",
+        "C:/doc/code1/artifacts/world-map-skeleton-v0.8/world-map-geography-v08.png"
+      ],
+      "settingStatus": "geographic_candidate"
+    },
+    {
+      "id": "erbaine_sector_01",
+      "initialFactionId": "erbaine",
+      "displayName": "에르바인 선거왕국 · 북부 내륙",
+      "polygon": [
+        [
+          139,
+          252
+        ],
+        [
+          269,
+          258
+        ],
+        [
+          326,
+          294
+        ],
+        [
+          259,
+          310
+        ],
+        [
+          215,
+          298
+        ],
+        [
+          158,
+          306
+        ],
+        [
+          109,
+          291
+        ]
+      ],
+      "labelPoint": [
+        216,
+        280
+      ],
+      "divisionReason": "중앙권 접근 뒤의 넓은 북부 내륙을 보존한다.",
+      "sourceReferences": [
+        "C:\\doc\\code\\src\\world\\definitions.ts",
+        "C:/doc/code1/artifacts/western-political-v0.2/authoring-data.json",
+        "C:/doc/code1/artifacts/world-map-skeleton-v0.8/world-map-geography-v08.png"
+      ],
+      "settingStatus": "geographic_candidate"
+    },
+    {
+      "id": "erbaine_sector_02",
+      "initialFactionId": "erbaine",
+      "displayName": "에르바인 선거왕국 · 서부 구릉",
+      "polygon": [
+        [
+          109,
+          291
+        ],
+        [
+          158,
+          306
+        ],
+        [
+          174,
+          349
+        ],
+        [
+          165,
+          376.96774193548384
+        ],
+        [
+          131,
+          349
+        ]
+      ],
+      "labelPoint": [
+        140,
+        338
+      ],
+      "divisionReason": "서해안 구릉 방향과 내부 분지를 나눈다.",
+      "sourceReferences": [
+        "C:\\doc\\code\\src\\world\\definitions.ts",
+        "C:/doc/code1/artifacts/western-political-v0.2/authoring-data.json",
+        "C:/doc/code1/artifacts/world-map-skeleton-v0.8/world-map-geography-v08.png"
+      ],
+      "settingStatus": "geographic_candidate"
+    },
+    {
+      "id": "erbaine_sector_03",
+      "initialFactionId": "erbaine",
+      "displayName": "에르바인 선거왕국 · 동부 통과권",
+      "polygon": [
+        [
+          158,
+          306
+        ],
+        [
+          215,
+          298
+        ],
+        [
+          259,
+          310
+        ],
+        [
+          326,
+          294
+        ],
+        [
+          323,
+          354
+        ],
+        [
+          267,
+          354
+        ],
+        [
+          224,
+          377
+        ],
+        [
+          174,
+          349
+        ]
+      ],
+      "labelPoint": [
+        240,
+        334
+      ],
+      "divisionReason": "로바인 접경을 따라 중앙권으로 향하는 동쪽 접근이다.",
+      "sourceReferences": [
+        "C:\\doc\\code\\src\\world\\definitions.ts",
+        "C:/doc/code1/artifacts/western-political-v0.2/authoring-data.json",
+        "C:/doc/code1/artifacts/world-map-skeleton-v0.8/world-map-geography-v08.png"
+      ],
+      "settingStatus": "geographic_candidate"
+    },
+    {
+      "id": "erbaine_sector_04",
+      "initialFactionId": "erbaine",
+      "displayName": "에르바인 선거왕국 · 남부 분지",
+      "polygon": [
+        [
+          174,
+          349
+        ],
+        [
+          224,
+          377
+        ],
+        [
+          267,
+          354
+        ],
+        [
+          323,
+          354
+        ],
+        [
+          280,
+          389
+        ],
+        [
+          193,
+          400
+        ],
+        [
+          165,
+          376.96774193548384
+        ]
+      ],
+      "labelPoint": [
+        248,
+        378
+      ],
+      "divisionReason": "하르젠 방향 남쪽 접경을 북쪽 내륙과 분리한다.",
+      "sourceReferences": [
+        "C:\\doc\\code\\src\\world\\definitions.ts",
+        "C:/doc/code1/artifacts/western-political-v0.2/authoring-data.json",
+        "C:/doc/code1/artifacts/world-map-skeleton-v0.8/world-map-geography-v08.png"
+      ],
+      "settingStatus": "geographic_candidate"
+    },
+    {
+      "id": "kassel_sector_01",
+      "initialFactionId": "kassel",
+      "displayName": "카셀 자유제후연맹 · 북서 산록",
+      "polygon": [
+        [
+          371,
+          239
+        ],
+        [
+          463,
+          247
+        ],
+        [
+          492,
+          275
+        ],
+        [
+          454,
+          306
+        ],
+        [
+          377,
+          307
+        ]
+      ],
+      "labelPoint": [
+        421,
+        272
+      ],
+      "divisionReason": "바르켄 남서 변경과 만나는 산록의 접근이다.",
+      "sourceReferences": [
+        "C:\\doc\\code\\src\\world\\definitions.ts",
+        "C:/doc/code1/artifacts/western-political-v0.2/authoring-data.json",
+        "C:/doc/code1/artifacts/world-map-skeleton-v0.8/world-map-geography-v08.png"
+      ],
+      "settingStatus": "geographic_candidate"
+    },
+    {
+      "id": "kassel_sector_02",
+      "initialFactionId": "kassel",
+      "displayName": "카셀 자유제후연맹 · 북동 산록",
+      "polygon": [
+        [
+          463,
+          247
+        ],
+        [
+          532,
+          211
+        ],
+        [
+          591,
+          250
+        ],
+        [
+          605,
+          315
+        ],
+        [
+          541,
+          325
+        ],
+        [
+          492,
+          275
+        ]
+      ],
+      "labelPoint": [
+        551,
+        278
+      ],
+      "divisionReason": "바르켄과 숄레리아 사이의 북동 접경을 분리한다.",
+      "sourceReferences": [
+        "C:\\doc\\code\\src\\world\\definitions.ts",
+        "C:/doc/code1/artifacts/western-political-v0.2/authoring-data.json",
+        "C:/doc/code1/artifacts/world-map-skeleton-v0.8/world-map-geography-v08.png"
+      ],
+      "settingStatus": "geographic_candidate"
+    },
+    {
+      "id": "kassel_sector_03",
+      "initialFactionId": "kassel",
+      "displayName": "카셀 자유제후연맹 · 남부 외곽",
+      "polygon": [
+        [
+          377,
+          307
+        ],
+        [
+          454,
+          306
+        ],
+        [
+          492,
+          275
+        ],
+        [
+          541,
+          325
+        ],
+        [
+          605,
+          315
+        ],
+        [
+          565,
+          352
+        ],
+        [
+          468,
+          349
+        ],
+        [
+          421,
+          332
+        ]
+      ],
+      "labelPoint": [
+        488,
+        327
+      ],
+      "divisionReason": "대미궁 북쪽 외곽과 로바인 방향의 연결 공간이다.",
+      "sourceReferences": [
+        "C:\\doc\\code\\src\\world\\definitions.ts",
+        "C:/doc/code1/artifacts/western-political-v0.2/authoring-data.json",
+        "C:/doc/code1/artifacts/world-map-skeleton-v0.8/world-map-geography-v08.png"
+      ],
+      "settingStatus": "geographic_candidate"
+    },
+    {
+      "id": "rovain_sector_01",
+      "initialFactionId": "rovain",
+      "displayName": "로바인 공국 · 북부 통과권",
+      "polygon": [
+        [
+          326,
+          294
+        ],
+        [
+          377,
+          307
+        ],
+        [
+          421,
+          332
+        ],
+        [
+          434,
+          366
+        ],
+        [
+          384,
+          363
+        ],
+        [
+          348,
+          347
+        ],
+        [
+          323,
+          354
+        ]
+      ],
+      "labelPoint": [
+        369,
+        333
+      ],
+      "divisionReason": "에르바인과 카셀을 향한 북쪽 진입을 나눈다.",
+      "sourceReferences": [
+        "C:\\doc\\code\\src\\world\\definitions.ts",
+        "C:/doc/code1/artifacts/western-political-v0.2/authoring-data.json",
+        "C:/doc/code1/artifacts/world-map-skeleton-v0.8/world-map-geography-v08.png"
+      ],
+      "settingStatus": "geographic_candidate"
+    },
+    {
+      "id": "rovain_sector_02",
+      "initialFactionId": "rovain",
+      "displayName": "로바인 공국 · 남부 통과권",
+      "polygon": [
+        [
+          323,
+          354
+        ],
+        [
+          348,
+          347
+        ],
+        [
+          384,
+          363
+        ],
+        [
+          434,
+          366
+        ],
+        [
+          411,
+          401
+        ],
+        [
+          369,
+          417
+        ],
+        [
+          321,
+          391
+        ]
+      ],
+      "labelPoint": [
+        370,
+        388
+      ],
+      "divisionReason": "서풍 변경으로 이어지는 남쪽 통과 공간이다.",
+      "sourceReferences": [
+        "C:\\doc\\code\\src\\world\\definitions.ts",
+        "C:/doc/code1/artifacts/western-political-v0.2/authoring-data.json",
+        "C:/doc/code1/artifacts/world-map-skeleton-v0.8/world-map-geography-v08.png"
+      ],
+      "settingStatus": "geographic_candidate"
+    },
+    {
+      "id": "scholeria_sector_01",
+      "initialFactionId": "scholeria",
+      "displayName": "숄레리아 왕국 · 북방 산록",
+      "polygon": [
+        [
+          532,
+          211
+        ],
+        [
+          547,
+          147
+        ],
+        [
+          586,
+          160
+        ],
+        [
+          615,
+          190
+        ],
+        [
+          633,
+          225
+        ],
+        [
+          601,
+          246
+        ],
+        [
+          591,
+          250
+        ]
+      ],
+      "labelPoint": [
+        577,
+        202
+      ],
+      "divisionReason": "바르켄 남동 변경을 향한 북쪽 산록이다.",
+      "sourceReferences": [
+        "C:\\doc\\code\\src\\world\\definitions.ts",
+        "C:/doc/code1/artifacts/western-political-v0.2/authoring-data.json",
+        "C:/doc/code1/artifacts/world-map-skeleton-v0.8/world-map-geography-v08.png"
+      ],
+      "settingStatus": "geographic_candidate"
+    },
+    {
+      "id": "scholeria_sector_02",
+      "initialFactionId": "scholeria",
+      "displayName": "숄레리아 왕국 · 북서 접경",
+      "polygon": [
+        [
+          591,
+          250
+        ],
+        [
+          601,
+          246
+        ],
+        [
+          633,
+          225
+        ],
+        [
+          664,
+          282
+        ],
+        [
+          654,
+          319
+        ],
+        [
+          625,
+          333
+        ],
+        [
+          605,
+          315
+        ]
+      ],
+      "labelPoint": [
+        630,
+        290
+      ],
+      "divisionReason": "카셀 접경과 북부 산록을 잇는 서쪽 접근이다.",
+      "sourceReferences": [
+        "C:\\doc\\code\\src\\world\\definitions.ts",
+        "C:/doc/code1/artifacts/western-political-v0.2/authoring-data.json",
+        "C:/doc/code1/artifacts/world-map-skeleton-v0.8/world-map-geography-v08.png"
+      ],
+      "settingStatus": "geographic_candidate"
+    },
+    {
+      "id": "scholeria_sector_03",
+      "initialFactionId": "scholeria",
+      "displayName": "숄레리아 왕국 · 중앙 분지",
+      "polygon": [
+        [
+          605,
+          315
+        ],
+        [
+          625,
+          333
+        ],
+        [
+          654,
+          319
+        ],
+        [
+          664,
+          282
+        ],
+        [
+          708,
+          345
+        ],
+        [
+          735,
+          396
+        ],
+        [
+          694,
+          396
+        ],
+        [
+          656,
+          382
+        ],
+        [
+          616,
+          370
+        ]
+      ],
+      "labelPoint": [
+        671,
+        353
+      ],
+      "divisionReason": "북부 접근과 남부 도시권 사이의 내륙 깊이를 둔다.",
+      "sourceReferences": [
+        "C:\\doc\\code\\src\\world\\definitions.ts",
+        "C:/doc/code1/artifacts/western-political-v0.2/authoring-data.json",
+        "C:/doc/code1/artifacts/world-map-skeleton-v0.8/world-map-geography-v08.png"
+      ],
+      "settingStatus": "geographic_candidate"
+    },
+    {
+      "id": "scholeria_sector_04",
+      "initialFactionId": "scholeria",
+      "displayName": "숄레리아 왕국 · 남부 산록",
+      "polygon": [
+        [
+          616,
+          370
+        ],
+        [
+          656,
+          382
+        ],
+        [
+          694,
+          396
+        ],
+        [
+          735,
+          396
+        ],
+        [
+          713,
+          430
+        ],
+        [
+          688,
+          451
+        ],
+        [
+          676,
+          431
+        ],
+        [
+          656,
+          423
+        ],
+        [
+          643,
+          435
+        ],
+        [
+          620,
+          407
+        ]
+      ],
+      "labelPoint": [
+        657,
+        405
+      ],
+      "divisionReason": "아르켈 도시권을 침범하지 않게 경계를 맞춘 남쪽 산록이다.",
+      "sourceReferences": [
+        "C:\\doc\\code\\src\\world\\definitions.ts",
+        "C:/doc/code1/artifacts/western-political-v0.2/authoring-data.json",
+        "C:/doc/code1/artifacts/world-map-skeleton-v0.8/world-map-geography-v08.png"
+      ],
+      "settingStatus": "geographic_candidate"
+    },
+    {
+      "id": "harzen_sector_01",
+      "initialFactionId": "harzen",
+      "displayName": "하르젠 백작연맹 · 북부 구릉",
+      "polygon": [
+        [
+          93,
+          402
+        ],
+        [
+          131,
+          349
+        ],
+        [
+          193,
+          400
+        ],
+        [
+          188,
+          443
+        ],
+        [
+          145,
+          454
+        ],
+        [
+          106,
+          439
+        ]
+      ],
+      "labelPoint": [
+        142,
+        411
+      ],
+      "divisionReason": "에르바인 방향의 북쪽 귀족가 권역을 분리한다.",
+      "sourceReferences": [
+        "C:\\doc\\code\\src\\world\\definitions.ts",
+        "C:/doc/code1/artifacts/western-political-v0.2/authoring-data.json",
+        "C:/doc/code1/artifacts/world-map-skeleton-v0.8/world-map-geography-v08.png"
+      ],
+      "settingStatus": "geographic_candidate"
+    },
+    {
+      "id": "harzen_sector_02",
+      "initialFactionId": "harzen",
+      "displayName": "하르젠 백작연맹 · 동부 내륙",
+      "polygon": [
+        [
+          193,
+          400
+        ],
+        [
+          256,
+          421
+        ],
+        [
+          259,
+          471
+        ],
+        [
+          215,
+          517
+        ],
+        [
+          177,
+          491
+        ],
+        [
+          188,
+          443
+        ]
+      ],
+      "labelPoint": [
+        225,
+        462
+      ],
+      "divisionReason": "서풍과 로젠으로 향하는 동쪽 두 접근이 만나는 구릉이다.",
+      "sourceReferences": [
+        "C:\\doc\\code\\src\\world\\definitions.ts",
+        "C:/doc/code1/artifacts/western-political-v0.2/authoring-data.json",
+        "C:/doc/code1/artifacts/world-map-skeleton-v0.8/world-map-geography-v08.png"
+      ],
+      "settingStatus": "geographic_candidate"
+    },
+    {
+      "id": "harzen_sector_03",
+      "initialFactionId": "harzen",
+      "displayName": "하르젠 백작연맹 · 서해안 구릉",
+      "polygon": [
+        [
+          106,
+          439
+        ],
+        [
+          145,
+          454
+        ],
+        [
+          188,
+          443
+        ],
+        [
+          177,
+          491
+        ],
+        [
+          215,
+          517
+        ],
+        [
+          126,
+          534
+        ],
+        [
+          114,
+          497
+        ],
+        [
+          107,
+          485
+        ]
+      ],
+      "labelPoint": [
+        146,
+        489
+      ],
+      "divisionReason": "해안 바깥 색면을 줄이고 실제 서부 육상 접근을 따른다.",
+      "sourceReferences": [
+        "C:\\doc\\code\\src\\world\\definitions.ts",
+        "C:/doc/code1/artifacts/western-political-v0.2/authoring-data.json",
+        "C:/doc/code1/artifacts/world-map-skeleton-v0.8/world-map-geography-v08.png"
+      ],
+      "settingStatus": "geographic_candidate"
+    },
+    {
+      "id": "rosen_dual_crown_sector_01",
+      "initialFactionId": "rosen_dual_crown",
+      "displayName": "로젠 쌍왕관국 · 북동 분지",
+      "polygon": [
+        [
+          259,
+          471
+        ],
+        [
+          308,
+          488
+        ],
+        [
+          327,
+          543
+        ],
+        [
+          280,
+          556
+        ],
+        [
+          237,
+          536
+        ],
+        [
+          215,
+          517
+        ]
+      ],
+      "labelPoint": [
+        270,
+        515
+      ],
+      "divisionReason": "서풍 접경에 놓인 동쪽 분지를 별도 권역으로 읽는다.",
+      "sourceReferences": [
+        "C:\\doc\\code\\src\\world\\definitions.ts",
+        "C:/doc/code1/artifacts/western-political-v0.2/authoring-data.json",
+        "C:/doc/code1/artifacts/world-map-skeleton-v0.8/world-map-geography-v08.png"
+      ],
+      "settingStatus": "geographic_candidate"
+    },
+    {
+      "id": "rosen_dual_crown_sector_02",
+      "initialFactionId": "rosen_dual_crown",
+      "displayName": "로젠 쌍왕관국 · 서부 분지",
+      "polygon": [
+        [
+          126,
+          534
+        ],
+        [
+          215,
+          517
+        ],
+        [
+          237,
+          536
+        ],
+        [
+          233,
+          578
+        ],
+        [
+          181,
+          601
+        ],
+        [
+          149,
+          605
+        ]
+      ],
+      "labelPoint": [
+        178,
+        560
+      ],
+      "divisionReason": "하르젠 아래 서쪽 분지를 동부 권역과 분리한다.",
+      "sourceReferences": [
+        "C:\\doc\\code\\src\\world\\definitions.ts",
+        "C:/doc/code1/artifacts/western-political-v0.2/authoring-data.json",
+        "C:/doc/code1/artifacts/world-map-skeleton-v0.8/world-map-geography-v08.png"
+      ],
+      "settingStatus": "geographic_candidate"
+    },
+    {
+      "id": "rosen_dual_crown_sector_03",
+      "initialFactionId": "rosen_dual_crown",
+      "displayName": "로젠 쌍왕관국 · 분지 접속권",
+      "polygon": [
+        [
+          237,
+          536
+        ],
+        [
+          280,
+          556
+        ],
+        [
+          327,
+          543
+        ],
+        [
+          367,
+          586
+        ],
+        [
+          331,
+          628
+        ],
+        [
+          285,
+          619
+        ],
+        [
+          233,
+          578
+        ]
+      ],
+      "labelPoint": [
+        295,
+        586
+      ],
+      "divisionReason": "두 분지와 서풍 남부 사이의 접속 공간이다.",
+      "sourceReferences": [
+        "C:\\doc\\code\\src\\world\\definitions.ts",
+        "C:/doc/code1/artifacts/western-political-v0.2/authoring-data.json",
+        "C:/doc/code1/artifacts/world-map-skeleton-v0.8/world-map-geography-v08.png"
+      ],
+      "settingStatus": "geographic_candidate"
+    },
+    {
+      "id": "rosen_dual_crown_sector_04",
+      "initialFactionId": "rosen_dual_crown",
+      "displayName": "로젠 쌍왕관국 · 남부 구릉",
+      "polygon": [
+        [
+          149,
+          605
+        ],
+        [
+          181,
+          601
+        ],
+        [
+          233,
+          578
+        ],
+        [
+          285,
+          619
+        ],
+        [
+          331,
+          628
+        ],
+        [
+          234,
+          654
+        ]
+      ],
+      "labelPoint": [
+        241,
+        624
+      ],
+      "divisionReason": "벨라시에 반도 진입부를 향한 남쪽 깊이를 둔다.",
+      "sourceReferences": [
+        "C:\\doc\\code\\src\\world\\definitions.ts",
+        "C:/doc/code1/artifacts/western-political-v0.2/authoring-data.json",
+        "C:/doc/code1/artifacts/world-map-skeleton-v0.8/world-map-geography-v08.png"
+      ],
+      "settingStatus": "geographic_candidate"
+    },
+    {
+      "id": "westwind_march_sector_01",
+      "initialFactionId": "westwind_march",
+      "displayName": "서풍 변경공국 · 북부 변경",
+      "polygon": [
+        [
+          280,
+          389
+        ],
+        [
+          321,
+          391
+        ],
+        [
+          369,
+          417
+        ],
+        [
+          381,
+          451
+        ],
+        [
+          337,
+          456
+        ],
+        [
+          285,
+          440
+        ],
+        [
+          256,
+          421
+        ]
+      ],
+      "labelPoint": [
+        319,
+        418
+      ],
+      "divisionReason": "로바인에서 들어오는 북측 접근을 대미궁 서쪽에 둔다.",
+      "sourceReferences": [
+        "C:\\doc\\code\\src\\world\\definitions.ts",
+        "C:/doc/code1/artifacts/western-political-v0.2/authoring-data.json",
+        "C:/doc/code1/artifacts/world-map-skeleton-v0.8/world-map-geography-v08.png"
+      ],
+      "settingStatus": "geographic_candidate"
+    },
+    {
+      "id": "westwind_march_sector_02",
+      "initialFactionId": "westwind_march",
+      "displayName": "서풍 변경공국 · 서부 구릉",
+      "polygon": [
+        [
+          256,
+          421
+        ],
+        [
+          285,
+          440
+        ],
+        [
+          337,
+          456
+        ],
+        [
+          350,
+          498
+        ],
+        [
+          327,
+          543
+        ],
+        [
+          308,
+          488
+        ],
+        [
+          259,
+          471
+        ]
+      ],
+      "labelPoint": [
+        302,
+        476
+      ],
+      "divisionReason": "하르젠·로젠 두 접경에 대응하는 서쪽 구역이다.",
+      "sourceReferences": [
+        "C:\\doc\\code\\src\\world\\definitions.ts",
+        "C:/doc/code1/artifacts/western-political-v0.2/authoring-data.json",
+        "C:/doc/code1/artifacts/world-map-skeleton-v0.8/world-map-geography-v08.png"
+      ],
+      "settingStatus": "geographic_candidate"
+    },
+    {
+      "id": "westwind_march_sector_03",
+      "initialFactionId": "westwind_march",
+      "displayName": "서풍 변경공국 · 남부 변경",
+      "polygon": [
+        [
+          337,
+          456
+        ],
+        [
+          381,
+          451
+        ],
+        [
+          398,
+          477
+        ],
+        [
+          438,
+          514
+        ],
+        [
+          419,
+          553
+        ],
+        [
+          367,
+          586
+        ],
+        [
+          327,
+          543
+        ],
+        [
+          350,
+          498
+        ]
+      ],
+      "labelPoint": [
+        382,
+        523
+      ],
+      "divisionReason": "대미궁 외곽을 따라 하곡으로 이어지는 남쪽 접근이다.",
+      "sourceReferences": [
+        "C:\\doc\\code\\src\\world\\definitions.ts",
+        "C:/doc/code1/artifacts/western-political-v0.2/authoring-data.json",
+        "C:/doc/code1/artifacts/world-map-skeleton-v0.8/world-map-geography-v08.png"
+      ],
+      "settingStatus": "geographic_candidate"
+    },
+    {
+      "id": "arkel_holy_city_sector_01",
+      "initialFactionId": "arkel_holy_city",
+      "displayName": "성도 아르켈 · 북부 도시권",
+      "polygon": [
+        [
+          643,
+          435
+        ],
+        [
+          656,
+          423
+        ],
+        [
+          676,
+          431
+        ],
+        [
+          688,
+          451
+        ],
+        [
+          665,
+          450
+        ]
+      ],
+      "labelPoint": [
+        665,
+        438
+      ],
+      "divisionReason": "숄레리아 산록과 만나는 도시권 북쪽 접근이다.",
+      "sourceReferences": [
+        "C:\\doc\\code\\src\\world\\definitions.ts",
+        "C:/doc/code1/artifacts/western-political-v0.2/authoring-data.json",
+        "C:/doc/code1/artifacts/world-map-skeleton-v0.8/world-map-geography-v08.png"
+      ],
+      "settingStatus": "geographic_candidate"
+    },
+    {
+      "id": "arkel_holy_city_sector_02",
+      "initialFactionId": "arkel_holy_city",
+      "displayName": "성도 아르켈 · 남부 도시권",
+      "polygon": [
+        [
+          643,
+          435
+        ],
+        [
+          665,
+          450
+        ],
+        [
+          688,
+          451
+        ],
+        [
+          679,
+          470
+        ],
+        [
+          656,
+          475
+        ],
+        [
+          641,
+          455
+        ]
+      ],
+      "labelPoint": [
+        663,
+        461
+      ],
+      "divisionReason": "네르바 방향의 외곽을 같은 도시 안의 두 번째 전략 구역으로 둔다.",
+      "sourceReferences": [
+        "C:\\doc\\code\\src\\world\\definitions.ts",
+        "C:/doc/code1/artifacts/western-political-v0.2/authoring-data.json",
+        "C:/doc/code1/artifacts/world-map-skeleton-v0.8/world-map-geography-v08.png"
+      ],
+      "settingStatus": "geographic_candidate"
+    },
+    {
+      "id": "nerva_sector_01",
+      "initialFactionId": "nerva",
+      "displayName": "네르바 곡창공국 · 상류 평야",
+      "polygon": [
+        [
+          615,
+          474
+        ],
+        [
+          641,
+          455
+        ],
+        [
+          656,
+          475
+        ],
+        [
+          679,
+          470
+        ],
+        [
+          723,
+          481
+        ],
+        [
+          695,
+          516
+        ],
+        [
+          630,
+          517
+        ],
+        [
+          605,
+          517
+        ],
+        [
+          603,
+          489
+        ]
+      ],
+      "labelPoint": [
+        648,
+        492
+      ],
+      "divisionReason": "아르켈 아래의 상류 평야와 남부 하곡을 나눈다.",
+      "sourceReferences": [
+        "C:\\doc\\code\\src\\world\\definitions.ts",
+        "C:/doc/code1/artifacts/western-political-v0.2/authoring-data.json",
+        "C:/doc/code1/artifacts/world-map-skeleton-v0.8/world-map-geography-v08.png"
+      ],
+      "settingStatus": "geographic_candidate"
+    },
+    {
+      "id": "nerva_sector_02",
+      "initialFactionId": "nerva",
+      "displayName": "네르바 곡창공국 · 서부 하곡",
+      "polygon": [
+        [
+          603,
+          489
+        ],
+        [
+          605,
+          517
+        ],
+        [
+          630,
+          517
+        ],
+        [
+          625,
+          550
+        ],
+        [
+          617,
+          580
+        ],
+        [
+          570,
+          558
+        ],
+        [
+          550,
+          529
+        ],
+        [
+          566,
+          520
+        ],
+        [
+          591,
+          505
+        ]
+      ],
+      "labelPoint": [
+        592,
+        544
+      ],
+      "divisionReason": "대토지공국 방향의 서쪽 하곡 접근이다.",
+      "sourceReferences": [
+        "C:\\doc\\code\\src\\world\\definitions.ts",
+        "C:/doc/code1/artifacts/western-political-v0.2/authoring-data.json",
+        "C:/doc/code1/artifacts/world-map-skeleton-v0.8/world-map-geography-v08.png"
+      ],
+      "settingStatus": "geographic_candidate"
+    },
+    {
+      "id": "nerva_sector_03",
+      "initialFactionId": "nerva",
+      "displayName": "네르바 곡창공국 · 동부 하곡",
+      "polygon": [
+        [
+          630,
+          517
+        ],
+        [
+          695,
+          516
+        ],
+        [
+          723,
+          481
+        ],
+        [
+          742,
+          533
+        ],
+        [
+          734,
+          573
+        ],
+        [
+          682,
+          598
+        ],
+        [
+          617,
+          580
+        ],
+        [
+          625,
+          550
+        ]
+      ],
+      "labelPoint": [
+        689,
+        553
+      ],
+      "divisionReason": "세라트 하류권으로 향하는 동쪽 접경이다.",
+      "sourceReferences": [
+        "C:\\doc\\code\\src\\world\\definitions.ts",
+        "C:/doc/code1/artifacts/western-political-v0.2/authoring-data.json",
+        "C:/doc/code1/artifacts/world-map-skeleton-v0.8/world-map-geography-v08.png"
+      ],
+      "settingStatus": "geographic_candidate"
+    },
+    {
+      "id": "landed_principality_sector_01",
+      "initialFactionId": "landed_principality",
+      "displayName": "대토지공국 · 북서 구릉",
+      "polygon": [
+        [
+          419,
+          553
+        ],
+        [
+          438,
+          514
+        ],
+        [
+          477,
+          543
+        ],
+        [
+          492,
+          576
+        ],
+        [
+          447,
+          593
+        ],
+        [
+          367,
+          586
+        ]
+      ],
+      "labelPoint": [
+        440,
+        565
+      ],
+      "divisionReason": "서풍 변경에서 들어오는 북서 접근을 둔다.",
+      "sourceReferences": [
+        "C:\\doc\\code\\src\\world\\definitions.ts",
+        "C:/doc/code1/artifacts/western-political-v0.2/authoring-data.json",
+        "C:/doc/code1/artifacts/world-map-skeleton-v0.8/world-map-geography-v08.png"
+      ],
+      "settingStatus": "geographic_candidate"
+    },
+    {
+      "id": "landed_principality_sector_02",
+      "initialFactionId": "landed_principality",
+      "displayName": "대토지공국 · 북동 평야",
+      "polygon": [
+        [
+          477,
+          543
+        ],
+        [
+          550,
+          529
+        ],
+        [
+          570,
+          558
+        ],
+        [
+          617,
+          580
+        ],
+        [
+          565,
+          612
+        ],
+        [
+          519,
+          600
+        ],
+        [
+          492,
+          576
+        ]
+      ],
+      "labelPoint": [
+        548,
+        571
+      ],
+      "divisionReason": "네르바 상류와 만나는 북동 토지권이다.",
+      "sourceReferences": [
+        "C:\\doc\\code\\src\\world\\definitions.ts",
+        "C:/doc/code1/artifacts/western-political-v0.2/authoring-data.json",
+        "C:/doc/code1/artifacts/world-map-skeleton-v0.8/world-map-geography-v08.png"
+      ],
+      "settingStatus": "geographic_candidate"
+    },
+    {
+      "id": "landed_principality_sector_03",
+      "initialFactionId": "landed_principality",
+      "displayName": "대토지공국 · 남서 내륙",
+      "polygon": [
+        [
+          367,
+          586
+        ],
+        [
+          447,
+          593
+        ],
+        [
+          492,
+          576
+        ],
+        [
+          519,
+          600
+        ],
+        [
+          513,
+          632
+        ],
+        [
+          500,
+          663
+        ],
+        [
+          448,
+          622
+        ]
+      ],
+      "labelPoint": [
+        465,
+        619
+      ],
+      "divisionReason": "칠가문 도시권 진입을 내륙 깊이와 구분한다.",
+      "sourceReferences": [
+        "C:\\doc\\code\\src\\world\\definitions.ts",
+        "C:/doc/code1/artifacts/western-political-v0.2/authoring-data.json",
+        "C:/doc/code1/artifacts/world-map-skeleton-v0.8/world-map-geography-v08.png"
+      ],
+      "settingStatus": "geographic_candidate"
+    },
+    {
+      "id": "landed_principality_sector_04",
+      "initialFactionId": "landed_principality",
+      "displayName": "대토지공국 · 남동 하곡",
+      "polygon": [
+        [
+          519,
+          600
+        ],
+        [
+          565,
+          612
+        ],
+        [
+          617,
+          580
+        ],
+        [
+          608,
+          627
+        ],
+        [
+          559,
+          669
+        ],
+        [
+          500,
+          663
+        ],
+        [
+          513,
+          632
+        ]
+      ],
+      "labelPoint": [
+        557,
+        636
+      ],
+      "divisionReason": "세라트 하류로 향하는 남동 접근이다.",
+      "sourceReferences": [
+        "C:\\doc\\code\\src\\world\\definitions.ts",
+        "C:/doc/code1/artifacts/western-political-v0.2/authoring-data.json",
+        "C:/doc/code1/artifacts/world-map-skeleton-v0.8/world-map-geography-v08.png"
+      ],
+      "settingStatus": "geographic_candidate"
+    },
+    {
+      "id": "serat_sector_01",
+      "initialFactionId": "serat",
+      "displayName": "세라트 칠도시 연맹 · 서부 하곡권",
+      "polygon": [
+        [
+          608,
+          627
+        ],
+        [
+          617,
+          580
+        ],
+        [
+          682,
+          598
+        ],
+        [
+          680,
+          626
+        ],
+        [
+          640,
+          658
+        ],
+        [
+          610,
+          654
+        ],
+        [
+          559,
+          669
+        ]
+      ],
+      "labelPoint": [
+        625,
+        626
+      ],
+      "divisionReason": "대토지공국과 하류권을 잇는 서쪽 접근이다.",
+      "sourceReferences": [
+        "C:\\doc\\code\\src\\world\\definitions.ts",
+        "C:/doc/code1/artifacts/western-political-v0.2/authoring-data.json",
+        "C:/doc/code1/artifacts/world-map-skeleton-v0.8/world-map-geography-v08.png"
+      ],
+      "settingStatus": "geographic_candidate"
+    },
+    {
+      "id": "serat_sector_02",
+      "initialFactionId": "serat",
+      "displayName": "세라트 칠도시 연맹 · 북부 하류권",
+      "polygon": [
+        [
+          682,
+          598
+        ],
+        [
+          734,
+          573
+        ],
+        [
+          766,
+          604
+        ],
+        [
+          762,
+          643
+        ],
+        [
+          717,
+          638
+        ],
+        [
+          680,
+          626
+        ]
+      ],
+      "labelPoint": [
+        723,
+        613
+      ],
+      "divisionReason": "네르바에서 내려오는 북쪽 하류 접근이다.",
+      "sourceReferences": [
+        "C:\\doc\\code\\src\\world\\definitions.ts",
+        "C:/doc/code1/artifacts/western-political-v0.2/authoring-data.json",
+        "C:/doc/code1/artifacts/world-map-skeleton-v0.8/world-map-geography-v08.png"
+      ],
+      "settingStatus": "geographic_candidate"
+    },
+    {
+      "id": "serat_sector_03",
+      "initialFactionId": "serat",
+      "displayName": "세라트 칠도시 연맹 · 동부 연안권",
+      "polygon": [
+        [
+          717,
+          638
+        ],
+        [
+          762,
+          643
+        ],
+        [
+          794,
+          667
+        ],
+        [
+          751,
+          677
+        ],
+        [
+          741,
+          659
+        ],
+        [
+          714,
+          650
+        ],
+        [
+          693,
+          659
+        ],
+        [
+          680,
+          626
+        ]
+      ],
+      "labelPoint": [
+        756,
+        655
+      ],
+      "divisionReason": "내해와 만나는 동쪽 육상 연안을 분리한다.",
+      "sourceReferences": [
+        "C:\\doc\\code\\src\\world\\definitions.ts",
+        "C:/doc/code1/artifacts/western-political-v0.2/authoring-data.json",
+        "C:/doc/code1/artifacts/world-map-skeleton-v0.8/world-map-geography-v08.png"
+      ],
+      "settingStatus": "geographic_candidate"
+    },
+    {
+      "id": "serat_sector_04",
+      "initialFactionId": "serat",
+      "displayName": "세라트 칠도시 연맹 · 남부 연안권",
+      "polygon": [
+        [
+          610,
+          654
+        ],
+        [
+          640,
+          658
+        ],
+        [
+          680,
+          626
+        ],
+        [
+          693,
+          659
+        ],
+        [
+          673,
+          695
+        ],
+        [
+          650,
+          718
+        ],
+        [
+          607,
+          691
+        ],
+        [
+          559,
+          669
+        ]
+      ],
+      "labelPoint": [
+        638,
+        681
+      ],
+      "divisionReason": "하곡 뒤의 남부 육상 연안을 둔다. 일곱 도시 수를 바꾸는 구획이 아니다.",
+      "sourceReferences": [
+        "C:\\doc\\code\\src\\world\\definitions.ts",
+        "C:/doc/code1/artifacts/western-political-v0.2/authoring-data.json",
+        "C:/doc/code1/artifacts/world-map-skeleton-v0.8/world-map-geography-v08.png"
+      ],
+      "settingStatus": "geographic_candidate"
+    },
+    {
+      "id": "seven_houses_sector_01",
+      "initialFactionId": "seven_houses",
+      "displayName": "칠가문 공화국 · 내륙 도시권",
+      "polygon": [
+        [
+          448,
+          655
+        ],
+        [
+          480,
+          647.2307692307693
+        ],
+        [
+          500,
+          663
+        ],
+        [
+          473,
+          678
+        ],
+        [
+          444,
+          671
+        ]
+      ],
+      "labelPoint": [
+        473,
+        663
+      ],
+      "divisionReason": "도시의 내륙 접근을 대토지공국 경계와 폭을 가진 선분으로 맞춘다.",
+      "sourceReferences": [
+        "C:\\doc\\code\\src\\world\\definitions.ts",
+        "C:/doc/code1/artifacts/western-political-v0.2/authoring-data.json",
+        "C:/doc/code1/artifacts/world-map-skeleton-v0.8/world-map-geography-v08.png"
+      ],
+      "settingStatus": "geographic_candidate"
+    },
+    {
+      "id": "seven_houses_sector_02",
+      "initialFactionId": "seven_houses",
+      "displayName": "칠가문 공화국 · 연안 도시권",
+      "polygon": [
+        [
+          444,
+          671
+        ],
+        [
+          473,
+          678
+        ],
+        [
+          500,
+          663
+        ],
+        [
+          501,
+          684
+        ],
+        [
+          484,
+          706
+        ],
+        [
+          459,
+          704
+        ],
+        [
+          442,
+          681
+        ]
+      ],
+      "labelPoint": [
+        472,
+        692
+      ],
+      "divisionReason": "같은 단일 도시국의 연안 전략 구역이며 새 독립 도시가 아니다.",
+      "sourceReferences": [
+        "C:\\doc\\code\\src\\world\\definitions.ts",
+        "C:/doc/code1/artifacts/western-political-v0.2/authoring-data.json",
+        "C:/doc/code1/artifacts/world-map-skeleton-v0.8/world-map-geography-v08.png"
+      ],
+      "settingStatus": "geographic_candidate"
+    },
+    {
+      "id": "velasie_sector_01",
+      "initialFactionId": "velasie",
+      "displayName": "벨라시에 해양공화국 · 반도 접속권",
+      "polygon": [
+        [
+          234,
+          654
+        ],
+        [
+          280,
+          641.6701030927835
+        ],
+        [
+          291,
+          646
+        ],
+        [
+          305,
+          669
+        ],
+        [
+          311,
+          695
+        ],
+        [
+          302,
+          724
+        ],
+        [
+          278,
+          736
+        ],
+        [
+          256,
+          718
+        ],
+        [
+          221,
+          698
+        ]
+      ],
+      "labelPoint": [
+        275,
+        688
+      ],
+      "divisionReason": "로젠 남부와 선분으로 접하며 해안선 안쪽 반도 진입부를 따른다.",
+      "sourceReferences": [
+        "C:\\doc\\code\\src\\world\\definitions.ts",
+        "C:/doc/code1/artifacts/western-political-v0.2/authoring-data.json",
+        "C:/doc/code1/artifacts/world-map-skeleton-v0.8/world-map-geography-v08.png"
+      ],
+      "settingStatus": "geographic_candidate"
+    },
+    {
+      "id": "velasie_sector_02",
+      "initialFactionId": "velasie",
+      "displayName": "벨라시에 해양공화국 · 북부 반도권",
+      "polygon": [
+        [
+          311,
+          695
+        ],
+        [
+          319,
+          711
+        ],
+        [
+          350,
+          734
+        ],
+        [
+          385,
+          753
+        ],
+        [
+          390,
+          771
+        ],
+        [
+          370,
+          787
+        ],
+        [
+          345,
+          778
+        ],
+        [
+          308,
+          762
+        ],
+        [
+          278,
+          736
+        ],
+        [
+          302,
+          724
+        ]
+      ],
+      "labelPoint": [
+        339,
+        746
+      ],
+      "divisionReason": "좁은 반도 북부의 연속 육상 접근이다. 바다에 나온 이전 색면을 줄인다.",
+      "sourceReferences": [
+        "C:\\doc\\code\\src\\world\\definitions.ts",
+        "C:/doc/code1/artifacts/western-political-v0.2/authoring-data.json",
+        "C:/doc/code1/artifacts/world-map-skeleton-v0.8/world-map-geography-v08.png"
+      ],
+      "settingStatus": "geographic_candidate"
+    },
+    {
+      "id": "velasie_sector_03",
+      "initialFactionId": "velasie",
+      "displayName": "벨라시에 해양공화국 · 중부 반도권",
+      "polygon": [
+        [
+          278,
+          736
+        ],
+        [
+          308,
+          762
+        ],
+        [
+          345,
+          778
+        ],
+        [
+          370,
+          787
+        ],
+        [
+          394,
+          820
+        ],
+        [
+          437,
+          846
+        ],
+        [
+          406,
+          850
+        ],
+        [
+          364,
+          829
+        ],
+        [
+          316,
+          803
+        ],
+        [
+          283,
+          779
+        ],
+        [
+          286,
+          745
+        ]
+      ],
+      "labelPoint": [
+        343,
+        809
+      ],
+      "divisionReason": "굴곡진 반도 중부를 남단과 분리해 깊이를 표현한다.",
+      "sourceReferences": [
+        "C:\\doc\\code\\src\\world\\definitions.ts",
+        "C:/doc/code1/artifacts/western-political-v0.2/authoring-data.json",
+        "C:/doc/code1/artifacts/world-map-skeleton-v0.8/world-map-geography-v08.png"
+      ],
+      "settingStatus": "geographic_candidate"
+    },
+    {
+      "id": "velasie_sector_04",
+      "initialFactionId": "velasie",
+      "displayName": "벨라시에 해양공화국 · 남부 반도권",
+      "polygon": [
+        [
+          364,
+          829
+        ],
+        [
+          406,
+          850
+        ],
+        [
+          437,
+          846
+        ],
+        [
+          476,
+          877
+        ],
+        [
+          496,
+          906
+        ],
+        [
+          469,
+          915
+        ],
+        [
+          439,
+          890
+        ],
+        [
+          391,
+          866
+        ],
+        [
+          342,
+          842
+        ],
+        [
+          316,
+          803
+        ]
+      ],
+      "labelPoint": [
+        430,
+        878
+      ],
+      "divisionReason": "본토 접속부와 떨어진 남쪽 끝의 육상 권역이다. 해상 영토가 아니다.",
+      "sourceReferences": [
+        "C:\\doc\\code\\src\\world\\definitions.ts",
+        "C:/doc/code1/artifacts/western-political-v0.2/authoring-data.json",
+        "C:/doc/code1/artifacts/world-map-skeleton-v0.8/world-map-geography-v08.png"
+      ],
+      "settingStatus": "geographic_candidate"
+    }
+  ],
+  "passages": [
+    {
+      "id": "passage_001",
+      "territoryIds": [
+        "cardora_sector_01",
+        "cardora_sector_02"
+      ],
+      "polyline": [
+        [
+          166,
+          140
+        ],
+        [
+          269,
+          160
+        ]
+      ],
+      "basis": "수작업 영지 분할의 내부 접속; 설정상 확정 도로가 아닌 제작용 육상 통행안.",
+      "reviewStatus": "accepted"
+    },
+    {
+      "id": "passage_002",
+      "territoryIds": [
+        "cardora_sector_01",
+        "cardora_sector_03"
+      ],
+      "polyline": [
+        [
+          166,
+          140
+        ],
+        [
+          202,
+          218
+        ]
+      ],
+      "basis": "수작업 영지 분할의 내부 접속; 설정상 확정 도로가 아닌 제작용 육상 통행안.",
+      "reviewStatus": "accepted"
+    },
+    {
+      "id": "passage_003",
+      "territoryIds": [
+        "cardora_sector_02",
+        "cardora_sector_03"
+      ],
+      "polyline": [
+        [
+          269,
+          160
+        ],
+        [
+          202,
+          218
+        ]
+      ],
+      "basis": "수작업 영지 분할의 내부 접속; 설정상 확정 도로가 아닌 제작용 육상 통행안.",
+      "reviewStatus": "accepted"
+    },
+    {
+      "id": "passage_004",
+      "territoryIds": [
+        "varken_sector_01",
+        "varken_sector_02"
+      ],
+      "polyline": [
+        [
+          343,
+          137
+        ],
+        [
+          455,
+          126
+        ]
+      ],
+      "basis": "수작업 영지 분할의 내부 접속; 설정상 확정 도로가 아닌 제작용 육상 통행안.",
+      "reviewStatus": "accepted"
+    },
+    {
+      "id": "passage_005",
+      "territoryIds": [
+        "varken_sector_01",
+        "varken_sector_03"
+      ],
+      "polyline": [
+        [
+          343,
+          137
+        ],
+        [
+          379,
+          211
+        ]
+      ],
+      "basis": "수작업 영지 분할의 내부 접속; 설정상 확정 도로가 아닌 제작용 육상 통행안.",
+      "reviewStatus": "accepted"
+    },
+    {
+      "id": "passage_006",
+      "territoryIds": [
+        "varken_sector_02",
+        "varken_sector_04"
+      ],
+      "polyline": [
+        [
+          455,
+          126
+        ],
+        [
+          479,
+          209
+        ]
+      ],
+      "basis": "수작업 영지 분할의 내부 접속; 설정상 확정 도로가 아닌 제작용 육상 통행안.",
+      "reviewStatus": "accepted"
+    },
+    {
+      "id": "passage_007",
+      "territoryIds": [
+        "varken_sector_03",
+        "varken_sector_04"
+      ],
+      "polyline": [
+        [
+          379,
+          211
+        ],
+        [
+          479,
+          209
+        ]
+      ],
+      "basis": "수작업 영지 분할의 내부 접속; 설정상 확정 도로가 아닌 제작용 육상 통행안.",
+      "reviewStatus": "accepted"
+    },
+    {
+      "id": "passage_008",
+      "territoryIds": [
+        "erbaine_sector_01",
+        "erbaine_sector_02"
+      ],
+      "polyline": [
+        [
+          216,
+          280
+        ],
+        [
+          135,
+          298.9591836734694
+        ],
+        [
+          140,
+          338
+        ]
+      ],
+      "basis": "수작업 영지 분할의 내부 접속; 설정상 확정 도로가 아닌 제작용 육상 통행안.",
+      "reviewStatus": "accepted"
+    },
+    {
+      "id": "passage_009",
+      "territoryIds": [
+        "erbaine_sector_01",
+        "erbaine_sector_03"
+      ],
+      "polyline": [
+        [
+          216,
+          280
+        ],
+        [
+          240,
+          334
+        ]
+      ],
+      "basis": "수작업 영지 분할의 내부 접속; 설정상 확정 도로가 아닌 제작용 육상 통행안.",
+      "reviewStatus": "accepted"
+    },
+    {
+      "id": "passage_010",
+      "territoryIds": [
+        "erbaine_sector_02",
+        "erbaine_sector_03"
+      ],
+      "polyline": [
+        [
+          140,
+          338
+        ],
+        [
+          240,
+          334
+        ]
+      ],
+      "basis": "수작업 영지 분할의 내부 접속; 설정상 확정 도로가 아닌 제작용 육상 통행안.",
+      "reviewStatus": "accepted"
+    },
+    {
+      "id": "passage_011",
+      "territoryIds": [
+        "erbaine_sector_02",
+        "erbaine_sector_04"
+      ],
+      "polyline": [
+        [
+          140,
+          338
+        ],
+        [
+          169,
+          364.5376344086021
+        ],
+        [
+          193,
+          386
+        ],
+        [
+          248,
+          378
+        ]
+      ],
+      "basis": "수작업 영지 분할의 내부 접속; 설정상 확정 도로가 아닌 제작용 육상 통행안.",
+      "reviewStatus": "accepted"
+    },
+    {
+      "id": "passage_012",
+      "territoryIds": [
+        "erbaine_sector_03",
+        "erbaine_sector_04"
+      ],
+      "polyline": [
+        [
+          240,
+          334
+        ],
+        [
+          248,
+          378
+        ]
+      ],
+      "basis": "수작업 영지 분할의 내부 접속; 설정상 확정 도로가 아닌 제작용 육상 통행안.",
+      "reviewStatus": "accepted"
+    },
+    {
+      "id": "passage_013",
+      "territoryIds": [
+        "kassel_sector_01",
+        "kassel_sector_02"
+      ],
+      "polyline": [
+        [
+          421,
+          272
+        ],
+        [
+          475,
+          258.58620689655174
+        ],
+        [
+          551,
+          278
+        ]
+      ],
+      "basis": "수작업 영지 분할의 내부 접속; 설정상 확정 도로가 아닌 제작용 육상 통행안.",
+      "reviewStatus": "accepted"
+    },
+    {
+      "id": "passage_014",
+      "territoryIds": [
+        "kassel_sector_01",
+        "kassel_sector_03"
+      ],
+      "polyline": [
+        [
+          421,
+          272
+        ],
+        [
+          488,
+          327
+        ]
+      ],
+      "basis": "수작업 영지 분할의 내부 접속; 설정상 확정 도로가 아닌 제작용 육상 통행안.",
+      "reviewStatus": "accepted"
+    },
+    {
+      "id": "passage_015",
+      "territoryIds": [
+        "kassel_sector_02",
+        "kassel_sector_03"
+      ],
+      "polyline": [
+        [
+          551,
+          278
+        ],
+        [
+          488,
+          327
+        ]
+      ],
+      "basis": "수작업 영지 분할의 내부 접속; 설정상 확정 도로가 아닌 제작용 육상 통행안.",
+      "reviewStatus": "accepted"
+    },
+    {
+      "id": "passage_016",
+      "territoryIds": [
+        "rovain_sector_01",
+        "rovain_sector_02"
+      ],
+      "polyline": [
+        [
+          369,
+          333
+        ],
+        [
+          370,
+          388
+        ]
+      ],
+      "basis": "수작업 영지 분할의 내부 접속; 설정상 확정 도로가 아닌 제작용 육상 통행안.",
+      "reviewStatus": "accepted"
+    },
+    {
+      "id": "passage_017",
+      "territoryIds": [
+        "scholeria_sector_01",
+        "scholeria_sector_02"
+      ],
+      "polyline": [
+        [
+          577,
+          202
+        ],
+        [
+          630,
+          290
+        ]
+      ],
+      "basis": "수작업 영지 분할의 내부 접속; 설정상 확정 도로가 아닌 제작용 육상 통행안.",
+      "reviewStatus": "accepted"
+    },
+    {
+      "id": "passage_018",
+      "territoryIds": [
+        "scholeria_sector_02",
+        "scholeria_sector_03"
+      ],
+      "polyline": [
+        [
+          630,
+          290
+        ],
+        [
+          671,
+          353
+        ]
+      ],
+      "basis": "수작업 영지 분할의 내부 접속; 설정상 확정 도로가 아닌 제작용 육상 통행안.",
+      "reviewStatus": "accepted"
+    },
+    {
+      "id": "passage_019",
+      "territoryIds": [
+        "scholeria_sector_03",
+        "scholeria_sector_04"
+      ],
+      "polyline": [
+        [
+          671,
+          353
+        ],
+        [
+          657,
+          405
+        ]
+      ],
+      "basis": "수작업 영지 분할의 내부 접속; 설정상 확정 도로가 아닌 제작용 육상 통행안.",
+      "reviewStatus": "accepted"
+    },
+    {
+      "id": "passage_020",
+      "territoryIds": [
+        "harzen_sector_01",
+        "harzen_sector_02"
+      ],
+      "polyline": [
+        [
+          142,
+          411
+        ],
+        [
+          225,
+          462
+        ]
+      ],
+      "basis": "수작업 영지 분할의 내부 접속; 설정상 확정 도로가 아닌 제작용 육상 통행안.",
+      "reviewStatus": "accepted"
+    },
+    {
+      "id": "passage_021",
+      "territoryIds": [
+        "harzen_sector_01",
+        "harzen_sector_03"
+      ],
+      "polyline": [
+        [
+          142,
+          411
+        ],
+        [
+          146,
+          489
+        ]
+      ],
+      "basis": "수작업 영지 분할의 내부 접속; 설정상 확정 도로가 아닌 제작용 육상 통행안.",
+      "reviewStatus": "accepted"
+    },
+    {
+      "id": "passage_022",
+      "territoryIds": [
+        "harzen_sector_02",
+        "harzen_sector_03"
+      ],
+      "polyline": [
+        [
+          225,
+          462
+        ],
+        [
+          146,
+          489
+        ]
+      ],
+      "basis": "수작업 영지 분할의 내부 접속; 설정상 확정 도로가 아닌 제작용 육상 통행안.",
+      "reviewStatus": "accepted"
+    },
+    {
+      "id": "passage_023",
+      "territoryIds": [
+        "rosen_dual_crown_sector_01",
+        "rosen_dual_crown_sector_02"
+      ],
+      "polyline": [
+        [
+          270,
+          515
+        ],
+        [
+          178,
+          560
+        ]
+      ],
+      "basis": "수작업 영지 분할의 내부 접속; 설정상 확정 도로가 아닌 제작용 육상 통행안.",
+      "reviewStatus": "accepted"
+    },
+    {
+      "id": "passage_024",
+      "territoryIds": [
+        "rosen_dual_crown_sector_01",
+        "rosen_dual_crown_sector_03"
+      ],
+      "polyline": [
+        [
+          270,
+          515
+        ],
+        [
+          295,
+          586
+        ]
+      ],
+      "basis": "수작업 영지 분할의 내부 접속; 설정상 확정 도로가 아닌 제작용 육상 통행안.",
+      "reviewStatus": "accepted"
+    },
+    {
+      "id": "passage_025",
+      "territoryIds": [
+        "rosen_dual_crown_sector_02",
+        "rosen_dual_crown_sector_03"
+      ],
+      "polyline": [
+        [
+          178,
+          560
+        ],
+        [
+          295,
+          586
+        ]
+      ],
+      "basis": "수작업 영지 분할의 내부 접속; 설정상 확정 도로가 아닌 제작용 육상 통행안.",
+      "reviewStatus": "accepted"
+    },
+    {
+      "id": "passage_026",
+      "territoryIds": [
+        "rosen_dual_crown_sector_02",
+        "rosen_dual_crown_sector_04"
+      ],
+      "polyline": [
+        [
+          178,
+          560
+        ],
+        [
+          241,
+          624
+        ]
+      ],
+      "basis": "수작업 영지 분할의 내부 접속; 설정상 확정 도로가 아닌 제작용 육상 통행안.",
+      "reviewStatus": "accepted"
+    },
+    {
+      "id": "passage_027",
+      "territoryIds": [
+        "rosen_dual_crown_sector_03",
+        "rosen_dual_crown_sector_04"
+      ],
+      "polyline": [
+        [
+          295,
+          586
+        ],
+        [
+          241,
+          624
+        ]
+      ],
+      "basis": "수작업 영지 분할의 내부 접속; 설정상 확정 도로가 아닌 제작용 육상 통행안.",
+      "reviewStatus": "accepted"
+    },
+    {
+      "id": "passage_028",
+      "territoryIds": [
+        "westwind_march_sector_01",
+        "westwind_march_sector_02"
+      ],
+      "polyline": [
+        [
+          319,
+          418
+        ],
+        [
+          302,
+          476
+        ]
+      ],
+      "basis": "수작업 영지 분할의 내부 접속; 설정상 확정 도로가 아닌 제작용 육상 통행안.",
+      "reviewStatus": "accepted"
+    },
+    {
+      "id": "passage_029",
+      "territoryIds": [
+        "westwind_march_sector_01",
+        "westwind_march_sector_03"
+      ],
+      "polyline": [
+        [
+          319,
+          418
+        ],
+        [
+          382,
+          523
+        ]
+      ],
+      "basis": "수작업 영지 분할의 내부 접속; 설정상 확정 도로가 아닌 제작용 육상 통행안.",
+      "reviewStatus": "accepted"
+    },
+    {
+      "id": "passage_030",
+      "territoryIds": [
+        "westwind_march_sector_02",
+        "westwind_march_sector_03"
+      ],
+      "polyline": [
+        [
+          302,
+          476
+        ],
+        [
+          382,
+          523
+        ]
+      ],
+      "basis": "수작업 영지 분할의 내부 접속; 설정상 확정 도로가 아닌 제작용 육상 통행안.",
+      "reviewStatus": "accepted"
+    },
+    {
+      "id": "passage_031",
+      "territoryIds": [
+        "arkel_holy_city_sector_01",
+        "arkel_holy_city_sector_02"
+      ],
+      "polyline": [
+        [
+          665,
+          438
+        ],
+        [
+          663,
+          461
+        ]
+      ],
+      "basis": "수작업 영지 분할의 내부 접속; 설정상 확정 도로가 아닌 제작용 육상 통행안.",
+      "reviewStatus": "accepted"
+    },
+    {
+      "id": "passage_032",
+      "territoryIds": [
+        "nerva_sector_01",
+        "nerva_sector_02"
+      ],
+      "polyline": [
+        [
+          648,
+          492
+        ],
+        [
+          592,
+          544
+        ]
+      ],
+      "basis": "수작업 영지 분할의 내부 접속; 설정상 확정 도로가 아닌 제작용 육상 통행안.",
+      "reviewStatus": "accepted"
+    },
+    {
+      "id": "passage_033",
+      "territoryIds": [
+        "nerva_sector_01",
+        "nerva_sector_03"
+      ],
+      "polyline": [
+        [
+          648,
+          492
+        ],
+        [
+          689,
+          553
+        ]
+      ],
+      "basis": "수작업 영지 분할의 내부 접속; 설정상 확정 도로가 아닌 제작용 육상 통행안.",
+      "reviewStatus": "accepted"
+    },
+    {
+      "id": "passage_034",
+      "territoryIds": [
+        "nerva_sector_02",
+        "nerva_sector_03"
+      ],
+      "polyline": [
+        [
+          592,
+          544
+        ],
+        [
+          689,
+          553
+        ]
+      ],
+      "basis": "수작업 영지 분할의 내부 접속; 설정상 확정 도로가 아닌 제작용 육상 통행안.",
+      "reviewStatus": "accepted"
+    },
+    {
+      "id": "passage_035",
+      "territoryIds": [
+        "landed_principality_sector_01",
+        "landed_principality_sector_02"
+      ],
+      "polyline": [
+        [
+          440,
+          565
+        ],
+        [
+          548,
+          571
+        ]
+      ],
+      "basis": "수작업 영지 분할의 내부 접속; 설정상 확정 도로가 아닌 제작용 육상 통행안.",
+      "reviewStatus": "accepted"
+    },
+    {
+      "id": "passage_036",
+      "territoryIds": [
+        "landed_principality_sector_01",
+        "landed_principality_sector_03"
+      ],
+      "polyline": [
+        [
+          440,
+          565
+        ],
+        [
+          465,
+          619
+        ]
+      ],
+      "basis": "수작업 영지 분할의 내부 접속; 설정상 확정 도로가 아닌 제작용 육상 통행안.",
+      "reviewStatus": "accepted"
+    },
+    {
+      "id": "passage_037",
+      "territoryIds": [
+        "landed_principality_sector_02",
+        "landed_principality_sector_03"
+      ],
+      "polyline": [
+        [
+          548,
+          571
+        ],
+        [
+          465,
+          619
+        ]
+      ],
+      "basis": "수작업 영지 분할의 내부 접속; 설정상 확정 도로가 아닌 제작용 육상 통행안.",
+      "reviewStatus": "accepted"
+    },
+    {
+      "id": "passage_038",
+      "territoryIds": [
+        "landed_principality_sector_02",
+        "landed_principality_sector_04"
+      ],
+      "polyline": [
+        [
+          548,
+          571
+        ],
+        [
+          557,
+          636
+        ]
+      ],
+      "basis": "수작업 영지 분할의 내부 접속; 설정상 확정 도로가 아닌 제작용 육상 통행안.",
+      "reviewStatus": "accepted"
+    },
+    {
+      "id": "passage_039",
+      "territoryIds": [
+        "landed_principality_sector_03",
+        "landed_principality_sector_04"
+      ],
+      "polyline": [
+        [
+          465,
+          619
+        ],
+        [
+          557,
+          636
+        ]
+      ],
+      "basis": "수작업 영지 분할의 내부 접속; 설정상 확정 도로가 아닌 제작용 육상 통행안.",
+      "reviewStatus": "accepted"
+    },
+    {
+      "id": "passage_040",
+      "territoryIds": [
+        "serat_sector_01",
+        "serat_sector_02"
+      ],
+      "polyline": [
+        [
+          625,
+          626
+        ],
+        [
+          723,
+          613
+        ]
+      ],
+      "basis": "수작업 영지 분할의 내부 접속; 설정상 확정 도로가 아닌 제작용 육상 통행안.",
+      "reviewStatus": "accepted"
+    },
+    {
+      "id": "passage_041",
+      "territoryIds": [
+        "serat_sector_01",
+        "serat_sector_04"
+      ],
+      "polyline": [
+        [
+          625,
+          626
+        ],
+        [
+          638,
+          681
+        ]
+      ],
+      "basis": "수작업 영지 분할의 내부 접속; 설정상 확정 도로가 아닌 제작용 육상 통행안.",
+      "reviewStatus": "accepted"
+    },
+    {
+      "id": "passage_042",
+      "territoryIds": [
+        "serat_sector_02",
+        "serat_sector_03"
+      ],
+      "polyline": [
+        [
+          723,
+          613
+        ],
+        [
+          756,
+          655
+        ]
+      ],
+      "basis": "수작업 영지 분할의 내부 접속; 설정상 확정 도로가 아닌 제작용 육상 통행안.",
+      "reviewStatus": "accepted"
+    },
+    {
+      "id": "passage_043",
+      "territoryIds": [
+        "serat_sector_03",
+        "serat_sector_04"
+      ],
+      "polyline": [
+        [
+          756,
+          655
+        ],
+        [
+          638,
+          681
+        ]
+      ],
+      "basis": "수작업 영지 분할의 내부 접속; 설정상 확정 도로가 아닌 제작용 육상 통행안.",
+      "reviewStatus": "accepted"
+    },
+    {
+      "id": "passage_044",
+      "territoryIds": [
+        "seven_houses_sector_01",
+        "seven_houses_sector_02"
+      ],
+      "polyline": [
+        [
+          473,
+          663
+        ],
+        [
+          472,
+          692
+        ]
+      ],
+      "basis": "수작업 영지 분할의 내부 접속; 설정상 확정 도로가 아닌 제작용 육상 통행안.",
+      "reviewStatus": "accepted"
+    },
+    {
+      "id": "passage_045",
+      "territoryIds": [
+        "velasie_sector_01",
+        "velasie_sector_02"
+      ],
+      "polyline": [
+        [
+          275,
+          688
+        ],
+        [
+          339,
+          746
+        ]
+      ],
+      "basis": "수작업 영지 분할의 내부 접속; 설정상 확정 도로가 아닌 제작용 육상 통행안.",
+      "reviewStatus": "accepted"
+    },
+    {
+      "id": "passage_046",
+      "territoryIds": [
+        "velasie_sector_02",
+        "velasie_sector_03"
+      ],
+      "polyline": [
+        [
+          339,
+          746
+        ],
+        [
+          343,
+          809
+        ]
+      ],
+      "basis": "수작업 영지 분할의 내부 접속; 설정상 확정 도로가 아닌 제작용 육상 통행안.",
+      "reviewStatus": "accepted"
+    },
+    {
+      "id": "passage_047",
+      "territoryIds": [
+        "velasie_sector_03",
+        "velasie_sector_04"
+      ],
+      "polyline": [
+        [
+          343,
+          809
+        ],
+        [
+          430,
+          878
+        ]
+      ],
+      "basis": "수작업 영지 분할의 내부 접속; 설정상 확정 도로가 아닌 제작용 육상 통행안.",
+      "reviewStatus": "accepted"
+    },
+    {
+      "id": "passage_048",
+      "territoryIds": [
+        "cardora_sector_02",
+        "varken_sector_01"
+      ],
+      "polyline": [
+        [
+          269,
+          160
+        ],
+        [
+          295,
+          155
+        ],
+        [
+          343,
+          137
+        ]
+      ],
+      "basis": "기존 권역의 접경을 출발점으로 원화에 맞춰 그린 육상 통행안; 다리·협곡의 확정 설정을 의미하지 않음.",
+      "reviewStatus": "accepted"
+    },
+    {
+      "id": "passage_049",
+      "territoryIds": [
+        "varken_sector_03",
+        "kassel_sector_01"
+      ],
+      "polyline": [
+        [
+          379,
+          211
+        ],
+        [
+          398,
+          242
+        ],
+        [
+          421,
+          272
+        ]
+      ],
+      "basis": "기존 권역의 접경을 출발점으로 원화에 맞춰 그린 육상 통행안; 다리·협곡의 확정 설정을 의미하지 않음.",
+      "reviewStatus": "accepted"
+    },
+    {
+      "id": "passage_050",
+      "territoryIds": [
+        "varken_sector_04",
+        "kassel_sector_02"
+      ],
+      "polyline": [
+        [
+          479,
+          209
+        ],
+        [
+          526,
+          230
+        ],
+        [
+          551,
+          278
+        ]
+      ],
+      "basis": "기존 권역의 접경을 출발점으로 원화에 맞춰 그린 육상 통행안; 다리·협곡의 확정 설정을 의미하지 않음.",
+      "reviewStatus": "accepted"
+    },
+    {
+      "id": "passage_051",
+      "territoryIds": [
+        "varken_sector_04",
+        "scholeria_sector_01"
+      ],
+      "polyline": [
+        [
+          479,
+          209
+        ],
+        [
+          537,
+          192
+        ],
+        [
+          577,
+          202
+        ]
+      ],
+      "basis": "기존 권역의 접경을 출발점으로 원화에 맞춰 그린 육상 통행안; 다리·협곡의 확정 설정을 의미하지 않음.",
+      "reviewStatus": "accepted"
+    },
+    {
+      "id": "passage_052",
+      "territoryIds": [
+        "erbaine_sector_03",
+        "rovain_sector_01"
+      ],
+      "polyline": [
+        [
+          240,
+          334
+        ],
+        [
+          324,
+          339
+        ],
+        [
+          369,
+          333
+        ]
+      ],
+      "basis": "기존 권역의 접경을 출발점으로 원화에 맞춰 그린 육상 통행안; 다리·협곡의 확정 설정을 의미하지 않음.",
+      "reviewStatus": "accepted"
+    },
+    {
+      "id": "passage_053",
+      "territoryIds": [
+        "erbaine_sector_04",
+        "harzen_sector_01"
+      ],
+      "polyline": [
+        [
+          248,
+          378
+        ],
+        [
+          172,
+          382.73
+        ],
+        [
+          142,
+          411
+        ]
+      ],
+      "basis": "기존 권역의 접경을 출발점으로 원화에 맞춰 그린 육상 통행안; 다리·협곡의 확정 설정을 의미하지 않음.",
+      "reviewStatus": "accepted"
+    },
+    {
+      "id": "passage_054",
+      "territoryIds": [
+        "kassel_sector_03",
+        "rovain_sector_01"
+      ],
+      "polyline": [
+        [
+          488,
+          327
+        ],
+        [
+          413,
+          327.45454545
+        ],
+        [
+          369,
+          333
+        ]
+      ],
+      "basis": "기존 권역의 접경을 출발점으로 원화에 맞춰 그린 육상 통행안; 다리·협곡의 확정 설정을 의미하지 않음.",
+      "reviewStatus": "accepted"
+    },
+    {
+      "id": "passage_055",
+      "territoryIds": [
+        "kassel_sector_02",
+        "scholeria_sector_02"
+      ],
+      "polyline": [
+        [
+          551,
+          278
+        ],
+        [
+          600,
+          292
+        ],
+        [
+          630,
+          290
+        ]
+      ],
+      "basis": "기존 권역의 접경을 출발점으로 원화에 맞춰 그린 육상 통행안; 다리·협곡의 확정 설정을 의미하지 않음.",
+      "reviewStatus": "accepted"
+    },
+    {
+      "id": "passage_056",
+      "territoryIds": [
+        "rovain_sector_02",
+        "westwind_march_sector_01"
+      ],
+      "polyline": [
+        [
+          370,
+          388
+        ],
+        [
+          353,
+          408.33
+        ],
+        [
+          319,
+          418
+        ]
+      ],
+      "basis": "기존 권역의 접경을 출발점으로 원화에 맞춰 그린 육상 통행안; 다리·협곡의 확정 설정을 의미하지 않음.",
+      "reviewStatus": "accepted"
+    },
+    {
+      "id": "passage_057",
+      "territoryIds": [
+        "harzen_sector_03",
+        "rosen_dual_crown_sector_02"
+      ],
+      "polyline": [
+        [
+          146,
+          489
+        ],
+        [
+          168,
+          526
+        ],
+        [
+          178,
+          560
+        ]
+      ],
+      "basis": "기존 권역의 접경을 출발점으로 원화에 맞춰 그린 육상 통행안; 다리·협곡의 확정 설정을 의미하지 않음.",
+      "reviewStatus": "accepted"
+    },
+    {
+      "id": "passage_058",
+      "territoryIds": [
+        "harzen_sector_02",
+        "rosen_dual_crown_sector_01"
+      ],
+      "polyline": [
+        [
+          225,
+          462
+        ],
+        [
+          255,
+          475.18
+        ],
+        [
+          270,
+          515
+        ]
+      ],
+      "basis": "기존 권역의 접경을 출발점으로 원화에 맞춰 그린 육상 통행안; 다리·협곡의 확정 설정을 의미하지 않음.",
+      "reviewStatus": "accepted"
+    },
+    {
+      "id": "passage_059",
+      "territoryIds": [
+        "harzen_sector_02",
+        "westwind_march_sector_02"
+      ],
+      "polyline": [
+        [
+          225,
+          462
+        ],
+        [
+          258,
+          461
+        ],
+        [
+          302,
+          476
+        ]
+      ],
+      "basis": "기존 권역의 접경을 출발점으로 원화에 맞춰 그린 육상 통행안; 다리·협곡의 확정 설정을 의미하지 않음.",
+      "reviewStatus": "accepted"
+    },
+    {
+      "id": "passage_060",
+      "territoryIds": [
+        "rosen_dual_crown_sector_01",
+        "westwind_march_sector_02"
+      ],
+      "polyline": [
+        [
+          270,
+          515
+        ],
+        [
+          314,
+          504
+        ],
+        [
+          302,
+          476
+        ]
+      ],
+      "basis": "기존 권역의 접경을 출발점으로 원화에 맞춰 그린 육상 통행안; 다리·협곡의 확정 설정을 의미하지 않음.",
+      "reviewStatus": "accepted"
+    },
+    {
+      "id": "passage_061",
+      "territoryIds": [
+        "rosen_dual_crown_sector_03",
+        "westwind_march_sector_03"
+      ],
+      "polyline": [
+        [
+          295,
+          586
+        ],
+        [
+          343,
+          560.2
+        ],
+        [
+          382,
+          523
+        ]
+      ],
+      "basis": "기존 권역의 접경을 출발점으로 원화에 맞춰 그린 육상 통행안; 다리·협곡의 확정 설정을 의미하지 않음.",
+      "reviewStatus": "accepted"
+    },
+    {
+      "id": "passage_062",
+      "territoryIds": [
+        "westwind_march_sector_03",
+        "landed_principality_sector_01"
+      ],
+      "polyline": [
+        [
+          382,
+          523
+        ],
+        [
+          430,
+          532
+        ],
+        [
+          440,
+          565
+        ]
+      ],
+      "basis": "기존 권역의 접경을 출발점으로 원화에 맞춰 그린 육상 통행안; 다리·협곡의 확정 설정을 의미하지 않음.",
+      "reviewStatus": "accepted"
+    },
+    {
+      "id": "passage_063",
+      "territoryIds": [
+        "scholeria_sector_04",
+        "arkel_holy_city_sector_01"
+      ],
+      "polyline": [
+        [
+          657,
+          405
+        ],
+        [
+          660,
+          424.6
+        ],
+        [
+          665,
+          438
+        ]
+      ],
+      "basis": "기존 권역의 접경을 출발점으로 원화에 맞춰 그린 육상 통행안; 다리·협곡의 확정 설정을 의미하지 않음.",
+      "reviewStatus": "accepted"
+    },
+    {
+      "id": "passage_064",
+      "territoryIds": [
+        "arkel_holy_city_sector_02",
+        "nerva_sector_01"
+      ],
+      "polyline": [
+        [
+          663,
+          461
+        ],
+        [
+          665,
+          473
+        ],
+        [
+          648,
+          492
+        ]
+      ],
+      "basis": "기존 권역의 접경을 출발점으로 원화에 맞춰 그린 육상 통행안; 다리·협곡의 확정 설정을 의미하지 않음.",
+      "reviewStatus": "accepted"
+    },
+    {
+      "id": "passage_065",
+      "territoryIds": [
+        "nerva_sector_02",
+        "landed_principality_sector_02"
+      ],
+      "polyline": [
+        [
+          592,
+          544
+        ],
+        [
+          560,
+          543.5
+        ],
+        [
+          548,
+          571
+        ]
+      ],
+      "basis": "기존 권역의 접경을 출발점으로 원화에 맞춰 그린 육상 통행안; 다리·협곡의 확정 설정을 의미하지 않음.",
+      "reviewStatus": "accepted"
+    },
+    {
+      "id": "passage_066",
+      "territoryIds": [
+        "nerva_sector_03",
+        "serat_sector_02"
+      ],
+      "polyline": [
+        [
+          689,
+          553
+        ],
+        [
+          712,
+          583.6
+        ],
+        [
+          723,
+          613
+        ]
+      ],
+      "basis": "기존 권역의 접경을 출발점으로 원화에 맞춰 그린 육상 통행안; 다리·협곡의 확정 설정을 의미하지 않음.",
+      "reviewStatus": "accepted"
+    },
+    {
+      "id": "passage_067",
+      "territoryIds": [
+        "landed_principality_sector_04",
+        "serat_sector_01"
+      ],
+      "polyline": [
+        [
+          557,
+          636
+        ],
+        [
+          592,
+          640.7
+        ],
+        [
+          625,
+          626
+        ]
+      ],
+      "basis": "기존 권역의 접경을 출발점으로 원화에 맞춰 그린 육상 통행안; 다리·협곡의 확정 설정을 의미하지 않음.",
+      "reviewStatus": "accepted"
+    },
+    {
+      "id": "passage_068",
+      "territoryIds": [
+        "landed_principality_sector_03",
+        "seven_houses_sector_01"
+      ],
+      "polyline": [
+        [
+          465,
+          619
+        ],
+        [
+          480,
+          647.23076923
+        ],
+        [
+          473,
+          663
+        ]
+      ],
+      "basis": "고립을 해결하기 위해 육상 경계 폭을 명시한 새 접속안. 이전 점 접촉 자체를 통행으로 승인하지 않음.",
+      "reviewStatus": "accepted"
+    },
+    {
+      "id": "passage_069",
+      "territoryIds": [
+        "rosen_dual_crown_sector_04",
+        "velasie_sector_01"
+      ],
+      "polyline": [
+        [
+          241,
+          624
+        ],
+        [
+          265,
+          645.69072165
+        ],
+        [
+          275,
+          688
+        ]
+      ],
+      "basis": "고립을 해결하기 위해 육상 경계 폭을 명시한 새 접속안. 이전 점 접촉 자체를 통행으로 승인하지 않음.",
+      "reviewStatus": "accepted"
+    },
+    {
+      "id": "passage_070",
+      "territoryIds": [
+        "cardora_sector_03",
+        "erbaine_sector_01"
+      ],
+      "polyline": [
+        [
+          202,
+          218
+        ],
+        [
+          185,
+          248
+        ],
+        [
+          216,
+          280
+        ]
+      ],
+      "basis": "권역 사이 비어 있는 산록의 연결 검토 후보. 원시 점 접촉을 근거로 채택하지 않음.",
+      "reviewStatus": "candidate"
+    },
+    {
+      "id": "passage_071",
+      "territoryIds": [
+        "scholeria_sector_04",
+        "nerva_sector_01"
+      ],
+      "polyline": [
+        [
+          657,
+          405
+        ],
+        [
+          705,
+          462
+        ],
+        [
+          648,
+          492
+        ]
+      ],
+      "basis": "아르켈을 지나지 않는 추가 남부 접근의 검토 후보. 원시 경계 사이 공백을 실제 길로 단정하지 않음.",
+      "reviewStatus": "candidate"
+    }
+  ]
+}

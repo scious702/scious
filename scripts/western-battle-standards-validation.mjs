@@ -1,0 +1,34 @@
+import fs from 'node:fs';import assert from 'node:assert/strict';import {spawn} from 'node:child_process';
+fs.mkdirSync('artifacts/western-battle-standards-v0.1',{recursive:true});
+const url=process.env.WESTERN_PLAY_URL??'http://127.0.0.1:5186';let ownedServer;try{await fetch(url);}catch{ownedServer=spawn(process.execPath,['node_modules/vite/bin/vite.js','--host','127.0.0.1','--port','5186','--strictPort'],{stdio:'ignore'});let ready=false;for(let i=0;i<40;i++){try{await fetch(url);ready=true;break;}catch{await new Promise(r=>setTimeout(r,250));}}if(!ready){ownedServer.kill();throw Error('Western graphics server did not start');}}
+const {chromium}=await import('file:///C:/Users/a/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright/index.mjs');
+const browser=await chromium.launch({executablePath:'C:/Program Files/Google/Chrome/Application/chrome.exe',headless:true});const page=await browser.newPage({viewport:{width:1024,height:600}});const errors=[];page.on('pageerror',e=>errors.push(e.message));
+try{await page.goto(url);
+ await page.evaluate(async()=>{
+  const state={tags:new WeakMap(),images:[],draws:[],queued:null};window.audit=state;
+  const NativeImage=window.Image;window.Image=class extends NativeImage{constructor(){super();state.images.push(this);}};
+  const native=CanvasRenderingContext2D.prototype.drawImage;
+  CanvasRenderingContext2D.prototype.drawImage=function(source,...args){
+   if(source instanceof HTMLImageElement&&source.src.includes('infantry-pixel-atlas'))state.tags.set(this.canvas,{kind:'soldier',row:Math.round(args[1]/291)});
+   if(source instanceof HTMLImageElement&&source.src.includes('faction-standards'))state.tags.set(this.canvas,{kind:'standard',row:Math.round(args[0]/(source.naturalWidth/3))});
+   if(source instanceof HTMLCanvasElement&&state.tags.has(source))state.draws.push(state.tags.get(source));if(source instanceof HTMLCanvasElement&&source.width===112&&source.height===168&&!state.tags.has(source))state.draws.push({kind:'westernStandard',data:source.toDataURL(),color:[...source.getContext('2d').getImageData(50,25,1,1).data],cornerAlpha:source.getContext('2d').getImageData(0,0,1,1).data[3],digitBits:Array.from({length:5},(_,row)=>[60,63,66,69,72,75,78].map(x=>{const v=source.getContext('2d').getImageData(x,39+row*3,1,1).data;return v[0]===23&&v[1]===32&&v[2]===37?'1':'0';}).join(''))});
+   return native.call(this,source,...args);
+  };
+  state.api=await import('/src/graphics/battle-canvas-renderer.ts?identity-audit=1');
+ });
+ await page.waitForFunction(()=>window.audit.images.length>=3&&window.audit.images.every(i=>i.complete&&i.naturalWidth>0));
+ const results=[];const westernIds=await page.evaluate(async()=>{const w=await import('/src/regional/western-space.ts');return w.WESTERN_SPACE.countries.map(c=>c.id);});
+ for(const pair of [['kingdom','empire'],['league','kingdom'],...westernIds.map((id,i)=>[id,westernIds[(i+1)%westernIds.length]]),['unknown_country','kingdom']]){
+  const result=await page.evaluate(pair=>{
+   const s=window.audit;document.querySelector('#audit-canvas')?.remove();document.querySelector('#app').style.display='none';
+   const canvas=document.createElement('canvas');canvas.id='audit-canvas';canvas.style.cssText='width:960px;height:430px;display:block;margin:20px auto;';document.body.append(canvas);
+   const oldRAF=window.requestAnimationFrame,oldCancel=window.cancelAnimationFrame;window.requestAnimationFrame=cb=>{s.queued=cb;return 1;};window.cancelAnimationFrame=()=>{};
+   s.draws=[];const t=performance.now();const handle=s.api.startBattleCanvasPlayback({canvas,attackerFactionId:pair[0],defenderFactionId:pair[1],attackerCommanderName:'공격측',defenderCommanderName:'수비측',attackerTacticName:'진형',defenderTacticName:'진형',attackerSignatureSkill:'',defenderSignatureSkill:'',attackerSignatureEffect:'royal_guard',defenderSignatureEffect:'royal_guard',battlefieldTheme:'stone_crossroads',record:{clash:1,attackerTactic:'formation',defenderTactic:'formation',matchupEdge:0,attackerScore:5,defenderScore:5,momentumDelta:0,momentumAfter:0,result:'even',narrationKey:'contested'}});
+   s.queued(t+2200);handle.stop();window.requestAnimationFrame=oldRAF;window.cancelAnimationFrame=oldCancel;
+   return {pair,soldierRows:[...new Set(s.draws.filter(d=>d.kind==='soldier').map(d=>d.row))],standardRows:[...new Set(s.draws.filter(d=>d.kind==='standard').map(d=>d.row))],soldierDraws:s.draws.filter(d=>d.kind==='soldier').length,westernStandards:s.draws.filter(d=>d.kind==='westernStandard').map(d=>({data:d.data,color:d.color,cornerAlpha:d.cornerAlpha,digitBits:d.digitBits}))};
+  },pair);results.push(result);await page.locator('#audit-canvas').screenshot({path:`artifacts/western-battle-standards-v0.1/${pair.join('-')}.png`});
+ }
+ assert.deepEqual(results[0].soldierRows.sort(),[0,1]);assert.deepEqual(results[0].standardRows.sort(),[0,1]);
+ assert.deepEqual(results[1].soldierRows.sort(),[0,2]);assert.deepEqual(results[1].standardRows.sort(),[0,2]);assert.equal(results[1].westernStandards.length,0);for(const r of results.slice(2,-1)){assert.deepEqual(r.soldierRows,[0]);assert.deepEqual(r.standardRows,[]);assert.equal(r.westernStandards.length,2);assert.notEqual(r.westernStandards[0].data,r.westernStandards[1].data);for(let side=0;side<2;side++){const expected=await page.evaluate(async id=>{const w=await import('/src/regional/western-space.ts');const color=w.WESTERN_SPACE.countries.find(c=>c.id===id).color;const c=document.createElement('canvas'),x=c.getContext('2d');x.fillStyle=color;x.fillRect(0,0,1,1);return [...x.getImageData(0,0,1,1).data];},r.pair[side]);assert.deepEqual(r.westernStandards[side].color,expected);assert.equal(r.westernStandards[side].cornerAlpha,0);const number=String(westernIds.indexOf(r.pair[side])+1),digits=['111101101101111','010110010010111','111001111100111','111001111001111','101101111001001','111100111001111','111100111101111','111001010010010','111101111101111','111101111001111'];const expectedBits=Array.from({length:5},(_,row)=>number.length===1?'00'+digits[Number(number)].slice(row*3,row*3+3)+'00':digits[Number(number[0])].slice(row*3,row*3+3)+'0'+digits[Number(number[1])].slice(row*3,row*3+3));const visibleBits=r.westernStandards[side].digitBits.map(row=>side===1?[...row].reverse().join(''):row);assert.deepEqual(visibleBits,expectedBits,`${r.pair[side]} number ${number} must remain readable on side ${side}`);}assert.ok(r.soldierDraws>0);}assert.equal(results[0].westernStandards.length,0);assert.equal(results.at(-1).westernStandards.length,0);assert.deepEqual(results.at(-1).standardRows,[0]);
+ assert.deepEqual(errors,[]);fs.writeFileSync('artifacts/western-battle-standards-v0.1/result.json',JSON.stringify({results,errors},null,2));console.log('Western battle standards: 18/18 PASS, all legacy3+15 countries+unknown; errors0');
+}finally{await browser.close();ownedServer?.kill();}
