@@ -1,3 +1,13 @@
 node_modules/
 dist/
-artifacts/
+# Test outputs go to artifacts/. Only the baselines that tests read are tracked.
+artifacts/*
+!artifacts/codex-smoke/
+artifacts/codex-smoke/*
+!artifacts/codex-smoke/calibration-failure-state.json
+!artifacts/negative-information/
+artifacts/negative-information/*
+!artifacts/negative-information/latest-results.json
+!artifacts/western-runtime-preflight-2026-10-04/
+artifacts/western-runtime-preflight-2026-10-04/*
+!artifacts/western-runtime-preflight-2026-10-04/legacy-baseline.json

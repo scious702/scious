@@ -1,0 +1,54 @@
+[
+  {
+    "id": "NI_A_EMPTY_SCOUT_IS_CURRENT_THEN_RECENT_NOT_UNKNOWN",
+    "passed": true
+  },
+  {
+    "id": "NI_B_BORDER_INTEL_EMPTY_OBSERVATION_PREVENTS_NEXT_ROUND_REPEAT",
+    "passed": true
+  },
+  {
+    "id": "NI_C_SECOND_BALANCED_FORCE_DOES_NOT_RESCOUT_SAME_EMPTY_TARGET",
+    "passed": true
+  },
+  {
+    "id": "NI_D_SAVE_RESTORE_PRESERVES_RECENT_EMPTY_OBSERVATION",
+    "passed": true
+  },
+  {
+    "id": "NI_E_LEGACY_SAVE_MISSING_OBSERVATIONS_LOADS_AS_UNKNOWN",
+    "passed": true
+  },
+  {
+    "id": "NI_F_VALIDATOR_REJECTS_BAD_TERRITORY_OBSERVATIONS",
+    "passed": true
+  },
+  {
+    "id": "NI_G_HUMAN_EMPTY_SCOUT_RETURNS_LOCAL_CONFIRMATION_AND_CLEARED_IDS",
+    "passed": true
+  },
+  {
+    "id": "NI_H_HUMAN_OCCUPIED_SCOUT_USES_ESTIMATES_AND_NO_OTHER_LOCATION",
+    "passed": true
+  },
+  {
+    "id": "NI_I_EMPTY_FRESHNESS_EXPIRES_WITH_EXISTING_THRESHOLDS",
+    "passed": true
+  },
+  {
+    "id": "NI_J_SAVE_RESTORE_EXACT_EMPTY_KNOWLEDGE_CONTINUATION",
+    "passed": true
+  },
+  {
+    "id": "NI_K_UNOBSERVED_ENEMY_TRUTH_DOES_NOT_REFRESH_EMPTY_KNOWLEDGE",
+    "passed": true
+  },
+  {
+    "id": "NI_L_OCCUPIED_OBSERVATION_IS_SAVED_AND_AI_VIEW_IS_DEEP_COPY",
+    "passed": true
+  },
+  {
+    "id": "NI_M_INITIAL_AND_LEGACY_DO_NOT_INVENT_TERRITORY_OBSERVATIONS",
+    "passed": true
+  }
+]

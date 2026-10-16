@@ -1,0 +1,2595 @@
+{
+  "proposal": {
+    "id": "proposal-r6-kingdom_guard-ATTACK-league_frontier",
+    "factionId": "kingdom",
+    "commanderId": "kingdom_guard_commander",
+    "forceId": "kingdom_guard",
+    "kind": "ATTACK",
+    "targetTerritoryId": "league_frontier",
+    "proposedAtRound": 6,
+    "priorityBand": "high",
+    "rationale": "balanced_attack_on_known_parity"
+  },
+  "before": {
+    "version": 1,
+    "seed": 5,
+    "round": 6,
+    "activeFactionIndex": 0,
+    "factionOrder": [
+      "kingdom",
+      "empire",
+      "league"
+    ],
+    "factions": {
+      "kingdom": {
+        "id": "kingdom",
+        "commandBudget": 2,
+        "maxCommandBudget": 2
+      },
+      "empire": {
+        "id": "empire",
+        "commandBudget": 2,
+        "maxCommandBudget": 2
+      },
+      "league": {
+        "id": "league",
+        "commandBudget": 2,
+        "maxCommandBudget": 2
+      }
+    },
+    "territories": {
+      "kingdom_home": {
+        "id": "kingdom_home",
+        "name": "왕도령",
+        "ownerFactionId": "kingdom",
+        "adjacentTerritoryIds": [
+          "kingdom_frontier",
+          "league_frontier"
+        ],
+        "defense": 0.1,
+        "controlPoints": [
+          {
+            "id": "kingdom_home_fort",
+            "name": "버들여울",
+            "kind": "fort"
+          },
+          {
+            "id": "kingdom_home_castle",
+            "name": "왕실 성채",
+            "kind": "castle"
+          }
+        ],
+        "activeFront": null
+      },
+      "kingdom_frontier": {
+        "id": "kingdom_frontier",
+        "name": "브란 변경",
+        "ownerFactionId": "kingdom",
+        "adjacentTerritoryIds": [
+          "kingdom_home",
+          "empire_home"
+        ],
+        "defense": 0,
+        "controlPoints": [
+          {
+            "id": "kingdom_frontier_fort",
+            "name": "브란 남부",
+            "kind": "fort"
+          }
+        ],
+        "activeFront": null
+      },
+      "empire_home": {
+        "id": "empire_home",
+        "name": "북부령",
+        "ownerFactionId": "empire",
+        "adjacentTerritoryIds": [
+          "kingdom_frontier",
+          "empire_frontier"
+        ],
+        "defense": 0.1,
+        "controlPoints": [
+          {
+            "id": "empire_home_fort",
+            "name": "북부 가도",
+            "kind": "fort"
+          },
+          {
+            "id": "empire_home_castle",
+            "name": "제국 전진기지",
+            "kind": "castle"
+          }
+        ],
+        "activeFront": {
+          "attackerFactionId": "kingdom",
+          "attackerForceId": "kingdom_vanguard",
+          "depth": 1,
+          "entryTerritoryId": "kingdom_frontier"
+        }
+      },
+      "empire_frontier": {
+        "id": "empire_frontier",
+        "name": "북부 변경",
+        "ownerFactionId": "empire",
+        "adjacentTerritoryIds": [
+          "empire_home",
+          "league_home"
+        ],
+        "defense": 0,
+        "controlPoints": [
+          {
+            "id": "empire_frontier_fort",
+            "name": "브란 나루",
+            "kind": "fort"
+          }
+        ],
+        "activeFront": null
+      },
+      "league_home": {
+        "id": "league_home",
+        "name": "서부령",
+        "ownerFactionId": "league",
+        "adjacentTerritoryIds": [
+          "empire_frontier",
+          "league_frontier"
+        ],
+        "defense": 0.1,
+        "controlPoints": [
+          {
+            "id": "league_home_fort",
+            "name": "서부 여울",
+            "kind": "fort"
+          },
+          {
+            "id": "league_home_castle",
+            "name": "자유연맹 성채",
+            "kind": "castle"
+          }
+        ],
+        "activeFront": {
+          "attackerFactionId": "empire",
+          "attackerForceId": "empire_vanguard",
+          "depth": 1,
+          "entryTerritoryId": "empire_frontier"
+        }
+      },
+      "league_frontier": {
+        "id": "league_frontier",
+        "name": "서부 변경",
+        "ownerFactionId": "league",
+        "adjacentTerritoryIds": [
+          "league_home",
+          "kingdom_home"
+        ],
+        "defense": 0,
+        "controlPoints": [
+          {
+            "id": "league_frontier_fort",
+            "name": "돌십자로",
+            "kind": "fort"
+          }
+        ],
+        "activeFront": null
+      }
+    },
+    "forces": {
+      "kingdom_vanguard": {
+        "id": "kingdom_vanguard",
+        "factionId": "kingdom",
+        "commanderId": "kingdom_vanguard_commander",
+        "territoryId": "empire_home",
+        "strength": 907,
+        "status": "ready",
+        "routedAtRound": null,
+        "actedThisRound": false
+      },
+      "kingdom_guard": {
+        "id": "kingdom_guard",
+        "factionId": "kingdom",
+        "commanderId": "kingdom_guard_commander",
+        "territoryId": "kingdom_home",
+        "strength": 1185,
+        "status": "ready",
+        "routedAtRound": null,
+        "actedThisRound": false
+      },
+      "empire_vanguard": {
+        "id": "empire_vanguard",
+        "factionId": "empire",
+        "commanderId": "empire_vanguard_commander",
+        "territoryId": "league_home",
+        "strength": 877,
+        "status": "ready",
+        "routedAtRound": null,
+        "actedThisRound": false
+      },
+      "empire_guard": {
+        "id": "empire_guard",
+        "factionId": "empire",
+        "commanderId": "empire_guard_commander",
+        "territoryId": "empire_home",
+        "strength": 1461,
+        "status": "ready",
+        "routedAtRound": null,
+        "actedThisRound": false
+      },
+      "league_vanguard": {
+        "id": "league_vanguard",
+        "factionId": "league",
+        "commanderId": "league_vanguard_commander",
+        "territoryId": "league_frontier",
+        "strength": 1028,
+        "status": "ready",
+        "routedAtRound": null,
+        "actedThisRound": false
+      },
+      "league_guard": {
+        "id": "league_guard",
+        "factionId": "league",
+        "commanderId": "league_guard_commander",
+        "territoryId": "league_home",
+        "strength": 1492,
+        "status": "ready",
+        "routedAtRound": null,
+        "actedThisRound": false
+      }
+    },
+    "commanders": {
+      "kingdom_vanguard_commander": {
+        "id": "kingdom_vanguard_commander",
+        "factionId": "kingdom",
+        "doctrine": "aggressive"
+      },
+      "kingdom_guard_commander": {
+        "id": "kingdom_guard_commander",
+        "factionId": "kingdom",
+        "doctrine": "balanced"
+      },
+      "empire_vanguard_commander": {
+        "id": "empire_vanguard_commander",
+        "factionId": "empire",
+        "doctrine": "aggressive"
+      },
+      "empire_guard_commander": {
+        "id": "empire_guard_commander",
+        "factionId": "empire",
+        "doctrine": "balanced"
+      },
+      "league_vanguard_commander": {
+        "id": "league_vanguard_commander",
+        "factionId": "league",
+        "doctrine": "aggressive"
+      },
+      "league_guard_commander": {
+        "id": "league_guard_commander",
+        "factionId": "league",
+        "doctrine": "balanced"
+      }
+    },
+    "knowledge": {
+      "kingdom": {
+        "enemyForceReports": {
+          "empire_vanguard": {
+            "forceId": "empire_vanguard",
+            "believedTerritoryId": "empire_frontier",
+            "estimatedStrength": 6000,
+            "believedStatus": "ready",
+            "observedAtRound": 0
+          },
+          "empire_guard": {
+            "forceId": "empire_guard",
+            "believedTerritoryId": "empire_home",
+            "estimatedStrength": 4500,
+            "believedStatus": "ready",
+            "observedAtRound": 0
+          },
+          "league_vanguard": {
+            "forceId": "league_vanguard",
+            "believedTerritoryId": "league_frontier",
+            "estimatedStrength": 1500,
+            "believedStatus": "routed",
+            "observedAtRound": 5
+          },
+          "league_guard": {
+            "forceId": "league_guard",
+            "believedTerritoryId": "league_home",
+            "estimatedStrength": 5000,
+            "believedStatus": "ready",
+            "observedAtRound": 0
+          }
+        }
+      },
+      "empire": {
+        "enemyForceReports": {
+          "kingdom_guard": {
+            "forceId": "kingdom_guard",
+            "believedTerritoryId": "kingdom_home",
+            "estimatedStrength": 4500,
+            "believedStatus": "ready",
+            "observedAtRound": 0
+          },
+          "league_vanguard": {
+            "forceId": "league_vanguard",
+            "believedTerritoryId": "league_frontier",
+            "estimatedStrength": 5500,
+            "believedStatus": "ready",
+            "observedAtRound": 0
+          },
+          "league_guard": {
+            "forceId": "league_guard",
+            "believedTerritoryId": "league_home",
+            "estimatedStrength": 5000,
+            "believedStatus": "ready",
+            "observedAtRound": 0
+          },
+          "kingdom_vanguard": {
+            "forceId": "kingdom_vanguard",
+            "believedTerritoryId": "empire_home",
+            "estimatedStrength": 1000,
+            "believedStatus": "ready",
+            "observedAtRound": 6
+          }
+        }
+      },
+      "league": {
+        "enemyForceReports": {
+          "kingdom_vanguard": {
+            "forceId": "kingdom_vanguard",
+            "believedTerritoryId": "kingdom_frontier",
+            "estimatedStrength": 6000,
+            "believedStatus": "ready",
+            "observedAtRound": 0
+          },
+          "kingdom_guard": {
+            "forceId": "kingdom_guard",
+            "believedTerritoryId": "kingdom_home",
+            "estimatedStrength": 4500,
+            "believedStatus": "ready",
+            "observedAtRound": 0
+          },
+          "empire_vanguard": {
+            "forceId": "empire_vanguard",
+            "believedTerritoryId": "league_home",
+            "estimatedStrength": 1500,
+            "believedStatus": "ready",
+            "observedAtRound": 5
+          },
+          "empire_guard": {
+            "forceId": "empire_guard",
+            "believedTerritoryId": "empire_home",
+            "estimatedStrength": 4500,
+            "believedStatus": "ready",
+            "observedAtRound": 0
+          }
+        }
+      }
+    },
+    "history": [
+      {
+        "id": "regional-001-0001",
+        "round": 1,
+        "kind": "scout_resolved",
+        "data": {
+          "factionId": "kingdom",
+          "scoutForceId": "kingdom_guard",
+          "territoryId": "league_frontier",
+          "observedForceIds": [
+            "league_vanguard"
+          ],
+          "clearedForceIds": []
+        }
+      },
+      {
+        "id": "regional-001-0002",
+        "round": 1,
+        "kind": "battle_resolved",
+        "data": {
+          "territoryId": "empire_home",
+          "attackerForceId": "kingdom_vanguard",
+          "defenderForceId": "empire_guard",
+          "attackerFactionId": "kingdom",
+          "defenderFactionId": "empire",
+          "winner": "attacker",
+          "band": "costly_attack_win",
+          "powerRatio": 1.118800620134502,
+          "attackerLoss": 1620,
+          "defenderLoss": 1128,
+          "attackerStrengthAfter": 4380,
+          "defenderStrengthAfter": 3572
+        }
+      },
+      {
+        "id": "regional-001-0003",
+        "round": 1,
+        "kind": "front_advanced",
+        "causedBy": "regional-001-0002",
+        "data": {
+          "territoryId": "empire_home",
+          "attackerForceId": "kingdom_vanguard",
+          "attackerFactionId": "kingdom",
+          "depth": 1
+        }
+      },
+      {
+        "id": "regional-001-0004",
+        "round": 1,
+        "kind": "faction_phase_started",
+        "data": {
+          "previousFactionId": "kingdom",
+          "factionId": "empire",
+          "activeFactionIndex": 1
+        }
+      },
+      {
+        "id": "regional-001-0005",
+        "round": 1,
+        "kind": "scout_resolved",
+        "data": {
+          "factionId": "empire",
+          "scoutForceId": "empire_guard",
+          "territoryId": "kingdom_frontier",
+          "observedForceIds": [],
+          "clearedForceIds": [
+            "kingdom_vanguard"
+          ]
+        }
+      },
+      {
+        "id": "regional-001-0006",
+        "round": 1,
+        "kind": "battle_resolved",
+        "data": {
+          "territoryId": "league_home",
+          "attackerForceId": "empire_vanguard",
+          "defenderForceId": "league_guard",
+          "attackerFactionId": "empire",
+          "defenderFactionId": "league",
+          "winner": "attacker",
+          "band": "costly_attack_win",
+          "powerRatio": 1.0677413396739504,
+          "attackerLoss": 1566,
+          "defenderLoss": 1152,
+          "attackerStrengthAfter": 4234,
+          "defenderStrengthAfter": 3648
+        }
+      },
+      {
+        "id": "regional-001-0007",
+        "round": 1,
+        "kind": "front_advanced",
+        "causedBy": "regional-001-0006",
+        "data": {
+          "territoryId": "league_home",
+          "attackerForceId": "empire_vanguard",
+          "attackerFactionId": "empire",
+          "depth": 1
+        }
+      },
+      {
+        "id": "regional-001-0008",
+        "round": 1,
+        "kind": "faction_phase_started",
+        "data": {
+          "previousFactionId": "empire",
+          "factionId": "league",
+          "activeFactionIndex": 2
+        }
+      },
+      {
+        "id": "regional-001-0009",
+        "round": 1,
+        "kind": "scout_resolved",
+        "data": {
+          "factionId": "league",
+          "scoutForceId": "league_guard",
+          "territoryId": "league_home",
+          "observedForceIds": [
+            "empire_vanguard"
+          ],
+          "clearedForceIds": []
+        }
+      },
+      {
+        "id": "regional-001-0010",
+        "round": 1,
+        "kind": "battle_resolved",
+        "data": {
+          "territoryId": "kingdom_home",
+          "attackerForceId": "league_vanguard",
+          "defenderForceId": "kingdom_guard",
+          "attackerFactionId": "league",
+          "defenderFactionId": "kingdom",
+          "winner": "attacker",
+          "band": "costly_attack_win",
+          "powerRatio": 1.0614789202091977,
+          "attackerLoss": 1458,
+          "defenderLoss": 1080,
+          "attackerStrengthAfter": 3942,
+          "defenderStrengthAfter": 3420
+        }
+      },
+      {
+        "id": "regional-001-0011",
+        "round": 1,
+        "kind": "front_advanced",
+        "causedBy": "regional-001-0010",
+        "data": {
+          "territoryId": "kingdom_home",
+          "attackerForceId": "league_vanguard",
+          "attackerFactionId": "league",
+          "depth": 1
+        }
+      },
+      {
+        "id": "regional-002-0012",
+        "round": 2,
+        "kind": "round_started",
+        "data": {
+          "round": 2
+        }
+      },
+      {
+        "id": "regional-002-0013",
+        "round": 2,
+        "kind": "faction_phase_started",
+        "data": {
+          "previousFactionId": "league",
+          "factionId": "kingdom",
+          "activeFactionIndex": 0
+        }
+      },
+      {
+        "id": "regional-002-0014",
+        "round": 2,
+        "kind": "event_eligible",
+        "data": {
+          "eligibleCandidateIds": [
+            "FRONT_OPPORTUNITY:empire:empire_home",
+            "FRONT_OPPORTUNITY:kingdom:kingdom_home",
+            "FRONT_OPPORTUNITY:league:league_home",
+            "BORDER_INTEL:empire:kingdom_frontier",
+            "BORDER_INTEL:league:empire_frontier"
+          ],
+          "topPriority": 10
+        }
+      },
+      {
+        "id": "regional-002-0015",
+        "round": 2,
+        "kind": "event_skipped",
+        "data": {
+          "reason": "trigger_roll",
+          "eventId": "FRONT_OPPORTUNITY",
+          "candidateId": "FRONT_OPPORTUNITY:empire:empire_home",
+          "factionId": "empire",
+          "territoryId": "empire_home",
+          "priority": 10,
+          "seedKey": "5|2|FRONT_OPPORTUNITY|FRONT_OPPORTUNITY:empire:empire_home|trigger",
+          "roll": 52
+        }
+      },
+      {
+        "id": "regional-002-0016",
+        "round": 2,
+        "kind": "scout_resolved",
+        "data": {
+          "factionId": "kingdom",
+          "scoutForceId": "kingdom_guard",
+          "territoryId": "kingdom_home",
+          "observedForceIds": [
+            "league_vanguard"
+          ],
+          "clearedForceIds": []
+        }
+      },
+      {
+        "id": "regional-002-0017",
+        "round": 2,
+        "kind": "battle_resolved",
+        "data": {
+          "territoryId": "empire_home",
+          "attackerForceId": "kingdom_vanguard",
+          "defenderForceId": "empire_guard",
+          "attackerFactionId": "kingdom",
+          "defenderFactionId": "empire",
+          "winner": "defender",
+          "band": "close_defender_hold",
+          "powerRatio": 0.9910533073496347,
+          "attackerLoss": 1314,
+          "defenderLoss": 786,
+          "attackerStrengthAfter": 3066,
+          "defenderStrengthAfter": 2786
+        }
+      },
+      {
+        "id": "regional-002-0018",
+        "round": 2,
+        "kind": "faction_phase_started",
+        "data": {
+          "previousFactionId": "kingdom",
+          "factionId": "empire",
+          "activeFactionIndex": 1
+        }
+      },
+      {
+        "id": "regional-002-0019",
+        "round": 2,
+        "kind": "scout_resolved",
+        "data": {
+          "factionId": "empire",
+          "scoutForceId": "empire_guard",
+          "territoryId": "empire_home",
+          "observedForceIds": [
+            "kingdom_vanguard"
+          ],
+          "clearedForceIds": []
+        }
+      },
+      {
+        "id": "regional-002-0020",
+        "round": 2,
+        "kind": "battle_resolved",
+        "data": {
+          "territoryId": "league_home",
+          "attackerForceId": "empire_vanguard",
+          "defenderForceId": "league_guard",
+          "attackerFactionId": "empire",
+          "defenderFactionId": "league",
+          "winner": "defender",
+          "band": "close_defender_hold",
+          "powerRatio": 0.9458240968355766,
+          "attackerLoss": 1270,
+          "defenderLoss": 803,
+          "attackerStrengthAfter": 2964,
+          "defenderStrengthAfter": 2845
+        }
+      },
+      {
+        "id": "regional-002-0021",
+        "round": 2,
+        "kind": "faction_phase_started",
+        "data": {
+          "previousFactionId": "empire",
+          "factionId": "league",
+          "activeFactionIndex": 2
+        }
+      },
+      {
+        "id": "regional-002-0022",
+        "round": 2,
+        "kind": "scout_resolved",
+        "data": {
+          "factionId": "league",
+          "scoutForceId": "league_guard",
+          "territoryId": "empire_frontier",
+          "observedForceIds": [],
+          "clearedForceIds": []
+        }
+      },
+      {
+        "id": "regional-002-0023",
+        "round": 2,
+        "kind": "battle_resolved",
+        "data": {
+          "territoryId": "kingdom_home",
+          "attackerForceId": "league_vanguard",
+          "defenderForceId": "kingdom_guard",
+          "attackerFactionId": "league",
+          "defenderFactionId": "kingdom",
+          "winner": "defender",
+          "band": "close_defender_hold",
+          "powerRatio": 0.9402767353031815,
+          "attackerLoss": 1183,
+          "defenderLoss": 752,
+          "attackerStrengthAfter": 2759,
+          "defenderStrengthAfter": 2668
+        }
+      },
+      {
+        "id": "regional-003-0024",
+        "round": 3,
+        "kind": "round_started",
+        "data": {
+          "round": 3
+        }
+      },
+      {
+        "id": "regional-003-0025",
+        "round": 3,
+        "kind": "faction_phase_started",
+        "data": {
+          "previousFactionId": "league",
+          "factionId": "kingdom",
+          "activeFactionIndex": 0
+        }
+      },
+      {
+        "id": "regional-003-0026",
+        "round": 3,
+        "kind": "event_eligible",
+        "data": {
+          "eligibleCandidateIds": [
+            "FRONT_OPPORTUNITY:empire:empire_home",
+            "FRONT_OPPORTUNITY:kingdom:kingdom_home",
+            "FRONT_OPPORTUNITY:league:league_home",
+            "BORDER_INTEL:empire:kingdom_frontier",
+            "BORDER_INTEL:empire:league_home",
+            "BORDER_INTEL:kingdom:empire_home",
+            "BORDER_INTEL:kingdom:league_frontier",
+            "BORDER_INTEL:league:empire_frontier",
+            "BORDER_INTEL:league:kingdom_home"
+          ],
+          "topPriority": 10
+        }
+      },
+      {
+        "id": "regional-003-0027",
+        "round": 3,
+        "kind": "event_skipped",
+        "data": {
+          "reason": "trigger_roll",
+          "eventId": "FRONT_OPPORTUNITY",
+          "candidateId": "FRONT_OPPORTUNITY:kingdom:kingdom_home",
+          "factionId": "kingdom",
+          "territoryId": "kingdom_home",
+          "priority": 10,
+          "seedKey": "5|3|FRONT_OPPORTUNITY|FRONT_OPPORTUNITY:kingdom:kingdom_home|trigger",
+          "roll": 57
+        }
+      },
+      {
+        "id": "regional-003-0028",
+        "round": 3,
+        "kind": "scout_resolved",
+        "data": {
+          "factionId": "kingdom",
+          "scoutForceId": "kingdom_guard",
+          "territoryId": "league_frontier",
+          "observedForceIds": [],
+          "clearedForceIds": []
+        }
+      },
+      {
+        "id": "regional-003-0029",
+        "round": 3,
+        "kind": "battle_resolved",
+        "data": {
+          "territoryId": "empire_home",
+          "attackerForceId": "kingdom_vanguard",
+          "defenderForceId": "empire_guard",
+          "attackerFactionId": "kingdom",
+          "defenderFactionId": "empire",
+          "winner": "defender",
+          "band": "close_defender_hold",
+          "powerRatio": 0.9040056329538385,
+          "attackerLoss": 920,
+          "defenderLoss": 613,
+          "attackerStrengthAfter": 2146,
+          "defenderStrengthAfter": 2173
+        }
+      },
+      {
+        "id": "regional-003-0030",
+        "round": 3,
+        "kind": "faction_phase_started",
+        "data": {
+          "previousFactionId": "kingdom",
+          "factionId": "empire",
+          "activeFactionIndex": 1
+        }
+      },
+      {
+        "id": "regional-003-0031",
+        "round": 3,
+        "kind": "scout_resolved",
+        "data": {
+          "factionId": "empire",
+          "scoutForceId": "empire_guard",
+          "territoryId": "kingdom_frontier",
+          "observedForceIds": [],
+          "clearedForceIds": []
+        }
+      },
+      {
+        "id": "regional-003-0032",
+        "round": 3,
+        "kind": "battle_resolved",
+        "data": {
+          "territoryId": "league_home",
+          "attackerForceId": "empire_vanguard",
+          "defenderForceId": "league_guard",
+          "attackerFactionId": "empire",
+          "defenderFactionId": "league",
+          "winner": "defender",
+          "band": "close_defender_hold",
+          "powerRatio": 0.8628698478247879,
+          "attackerLoss": 889,
+          "defenderLoss": 626,
+          "attackerStrengthAfter": 2075,
+          "defenderStrengthAfter": 2219
+        }
+      },
+      {
+        "id": "regional-003-0033",
+        "round": 3,
+        "kind": "faction_phase_started",
+        "data": {
+          "previousFactionId": "empire",
+          "factionId": "league",
+          "activeFactionIndex": 2
+        }
+      },
+      {
+        "id": "regional-003-0034",
+        "round": 3,
+        "kind": "scout_resolved",
+        "data": {
+          "factionId": "league",
+          "scoutForceId": "league_guard",
+          "territoryId": "league_home",
+          "observedForceIds": [
+            "empire_vanguard"
+          ],
+          "clearedForceIds": []
+        }
+      },
+      {
+        "id": "regional-003-0035",
+        "round": 3,
+        "kind": "battle_resolved",
+        "data": {
+          "territoryId": "kingdom_home",
+          "attackerForceId": "league_vanguard",
+          "defenderForceId": "kingdom_guard",
+          "attackerFactionId": "league",
+          "defenderFactionId": "kingdom",
+          "winner": "defender",
+          "band": "close_defender_hold",
+          "powerRatio": 0.8574321189160289,
+          "attackerLoss": 828,
+          "defenderLoss": 587,
+          "attackerStrengthAfter": 1931,
+          "defenderStrengthAfter": 2081
+        }
+      },
+      {
+        "id": "regional-004-0036",
+        "round": 4,
+        "kind": "round_started",
+        "data": {
+          "round": 4
+        }
+      },
+      {
+        "id": "regional-004-0037",
+        "round": 4,
+        "kind": "faction_phase_started",
+        "data": {
+          "previousFactionId": "league",
+          "factionId": "kingdom",
+          "activeFactionIndex": 0
+        }
+      },
+      {
+        "id": "regional-004-0038",
+        "round": 4,
+        "kind": "event_eligible",
+        "data": {
+          "eligibleCandidateIds": [
+            "FRONT_OPPORTUNITY:empire:empire_home",
+            "FRONT_OPPORTUNITY:kingdom:kingdom_home",
+            "FRONT_OPPORTUNITY:league:league_home",
+            "BORDER_INTEL:empire:kingdom_frontier",
+            "BORDER_INTEL:empire:league_home",
+            "BORDER_INTEL:kingdom:empire_home",
+            "BORDER_INTEL:kingdom:league_frontier",
+            "BORDER_INTEL:league:empire_frontier",
+            "BORDER_INTEL:league:kingdom_home"
+          ],
+          "topPriority": 10
+        }
+      },
+      {
+        "id": "regional-004-0039",
+        "round": 4,
+        "kind": "event_triggered",
+        "data": {
+          "eventId": "FRONT_OPPORTUNITY",
+          "candidateId": "FRONT_OPPORTUNITY:kingdom:kingdom_home",
+          "factionId": "kingdom",
+          "territoryId": "kingdom_home",
+          "priority": 10,
+          "seedKey": "5|4|FRONT_OPPORTUNITY|FRONT_OPPORTUNITY:kingdom:kingdom_home|trigger",
+          "roll": 2,
+          "observedForceIds": [
+            "league_vanguard"
+          ],
+          "clearedForceIds": []
+        }
+      },
+      {
+        "id": "regional-004-0040",
+        "round": 4,
+        "kind": "battle_resolved",
+        "data": {
+          "territoryId": "kingdom_home",
+          "attackerForceId": "kingdom_guard",
+          "defenderForceId": "league_vanguard",
+          "attackerFactionId": "kingdom",
+          "defenderFactionId": "league",
+          "winner": "attacker",
+          "band": "costly_attack_win",
+          "powerRatio": 1.1722197131873584,
+          "attackerLoss": 562,
+          "defenderLoss": 463,
+          "attackerStrengthAfter": 1519,
+          "defenderStrengthAfter": 1468
+        }
+      },
+      {
+        "id": "regional-004-0041",
+        "round": 4,
+        "kind": "front_counteradvanced",
+        "data": {
+          "territoryId": "kingdom_home",
+          "attackerForceId": "league_vanguard",
+          "attackerFactionId": "league",
+          "depthBefore": 1,
+          "depthAfter": 0
+        }
+      },
+      {
+        "id": "regional-004-0042",
+        "round": 4,
+        "kind": "force_routed",
+        "causedBy": "regional-004-0041",
+        "data": {
+          "forceId": "league_vanguard",
+          "factionId": "league",
+          "fromTerritoryId": "kingdom_home",
+          "toTerritoryId": "league_frontier"
+        }
+      },
+      {
+        "id": "regional-004-0043",
+        "round": 4,
+        "kind": "battle_resolved",
+        "data": {
+          "territoryId": "empire_home",
+          "attackerForceId": "kingdom_vanguard",
+          "defenderForceId": "empire_guard",
+          "attackerFactionId": "kingdom",
+          "defenderFactionId": "empire",
+          "winner": "defender",
+          "band": "strong_defender_hold",
+          "powerRatio": 0.8245238957435804,
+          "attackerLoss": 751,
+          "defenderLoss": 391,
+          "attackerStrengthAfter": 1395,
+          "defenderStrengthAfter": 1782
+        }
+      },
+      {
+        "id": "regional-004-0044",
+        "round": 4,
+        "kind": "faction_phase_started",
+        "data": {
+          "previousFactionId": "kingdom",
+          "factionId": "empire",
+          "activeFactionIndex": 1
+        }
+      },
+      {
+        "id": "regional-004-0045",
+        "round": 4,
+        "kind": "scout_resolved",
+        "data": {
+          "factionId": "empire",
+          "scoutForceId": "empire_guard",
+          "territoryId": "empire_home",
+          "observedForceIds": [
+            "kingdom_vanguard"
+          ],
+          "clearedForceIds": []
+        }
+      },
+      {
+        "id": "regional-004-0046",
+        "round": 4,
+        "kind": "battle_resolved",
+        "data": {
+          "territoryId": "league_home",
+          "attackerForceId": "empire_vanguard",
+          "defenderForceId": "league_guard",
+          "attackerFactionId": "empire",
+          "defenderFactionId": "league",
+          "winner": "defender",
+          "band": "strong_defender_hold",
+          "powerRatio": 0.7871371915993453,
+          "attackerLoss": 726,
+          "defenderLoss": 399,
+          "attackerStrengthAfter": 1349,
+          "defenderStrengthAfter": 1820
+        }
+      },
+      {
+        "id": "regional-004-0047",
+        "round": 4,
+        "kind": "faction_phase_started",
+        "data": {
+          "previousFactionId": "empire",
+          "factionId": "league",
+          "activeFactionIndex": 2
+        }
+      },
+      {
+        "id": "regional-004-0048",
+        "round": 4,
+        "kind": "scout_resolved",
+        "data": {
+          "factionId": "league",
+          "scoutForceId": "league_guard",
+          "territoryId": "empire_frontier",
+          "observedForceIds": [],
+          "clearedForceIds": []
+        }
+      },
+      {
+        "id": "regional-004-0049",
+        "round": 4,
+        "kind": "ai_hold",
+        "data": {
+          "factionId": "league",
+          "forceId": "league_vanguard",
+          "commanderId": "league_vanguard_commander",
+          "rationale": "force_unavailable"
+        }
+      },
+      {
+        "id": "regional-005-0050",
+        "round": 5,
+        "kind": "round_started",
+        "data": {
+          "round": 5
+        }
+      },
+      {
+        "id": "regional-005-0051",
+        "round": 5,
+        "kind": "faction_phase_started",
+        "data": {
+          "previousFactionId": "league",
+          "factionId": "kingdom",
+          "activeFactionIndex": 0
+        }
+      },
+      {
+        "id": "regional-005-0052",
+        "round": 5,
+        "kind": "event_eligible",
+        "data": {
+          "eligibleCandidateIds": [
+            "FRONT_OPPORTUNITY:empire:empire_home",
+            "FRONT_OPPORTUNITY:league:league_home",
+            "BORDER_INTEL:empire:kingdom_frontier",
+            "BORDER_INTEL:empire:league_home",
+            "BORDER_INTEL:kingdom:empire_home",
+            "BORDER_INTEL:kingdom:league_frontier",
+            "BORDER_INTEL:league:empire_frontier",
+            "BORDER_INTEL:league:kingdom_home"
+          ],
+          "topPriority": 10
+        }
+      },
+      {
+        "id": "regional-005-0053",
+        "round": 5,
+        "kind": "event_triggered",
+        "data": {
+          "eventId": "FRONT_OPPORTUNITY",
+          "candidateId": "FRONT_OPPORTUNITY:league:league_home",
+          "factionId": "league",
+          "territoryId": "league_home",
+          "priority": 10,
+          "seedKey": "5|5|FRONT_OPPORTUNITY|FRONT_OPPORTUNITY:league:league_home|trigger",
+          "roll": 1,
+          "observedForceIds": [
+            "empire_vanguard"
+          ],
+          "clearedForceIds": []
+        }
+      },
+      {
+        "id": "regional-005-0054",
+        "round": 5,
+        "kind": "scout_resolved",
+        "data": {
+          "factionId": "kingdom",
+          "scoutForceId": "kingdom_guard",
+          "territoryId": "league_frontier",
+          "observedForceIds": [
+            "league_vanguard"
+          ],
+          "clearedForceIds": []
+        }
+      },
+      {
+        "id": "regional-005-0055",
+        "round": 5,
+        "kind": "battle_resolved",
+        "data": {
+          "territoryId": "empire_home",
+          "attackerForceId": "kingdom_vanguard",
+          "defenderForceId": "empire_guard",
+          "attackerFactionId": "kingdom",
+          "defenderFactionId": "empire",
+          "winner": "defender",
+          "band": "strong_defender_hold",
+          "powerRatio": 0.6767609410953896,
+          "attackerLoss": 488,
+          "defenderLoss": 321,
+          "attackerStrengthAfter": 907,
+          "defenderStrengthAfter": 1461
+        }
+      },
+      {
+        "id": "regional-005-0056",
+        "round": 5,
+        "kind": "faction_phase_started",
+        "data": {
+          "previousFactionId": "kingdom",
+          "factionId": "empire",
+          "activeFactionIndex": 1
+        }
+      },
+      {
+        "id": "regional-005-0057",
+        "round": 5,
+        "kind": "scout_resolved",
+        "data": {
+          "factionId": "empire",
+          "scoutForceId": "empire_guard",
+          "territoryId": "kingdom_frontier",
+          "observedForceIds": [],
+          "clearedForceIds": []
+        }
+      },
+      {
+        "id": "regional-005-0058",
+        "round": 5,
+        "kind": "battle_resolved",
+        "data": {
+          "territoryId": "league_home",
+          "attackerForceId": "empire_vanguard",
+          "defenderForceId": "league_guard",
+          "attackerFactionId": "empire",
+          "defenderFactionId": "league",
+          "winner": "defender",
+          "band": "strong_defender_hold",
+          "powerRatio": 0.6460531247810634,
+          "attackerLoss": 472,
+          "defenderLoss": 328,
+          "attackerStrengthAfter": 877,
+          "defenderStrengthAfter": 1492
+        }
+      },
+      {
+        "id": "regional-005-0059",
+        "round": 5,
+        "kind": "force_recovered",
+        "data": {
+          "forceId": "league_vanguard",
+          "factionId": "league",
+          "territoryId": "league_frontier"
+        }
+      },
+      {
+        "id": "regional-005-0060",
+        "round": 5,
+        "kind": "faction_phase_started",
+        "data": {
+          "previousFactionId": "empire",
+          "factionId": "league",
+          "activeFactionIndex": 2
+        }
+      },
+      {
+        "id": "regional-005-0061",
+        "round": 5,
+        "kind": "scout_resolved",
+        "data": {
+          "factionId": "league",
+          "scoutForceId": "league_guard",
+          "territoryId": "empire_frontier",
+          "observedForceIds": [],
+          "clearedForceIds": []
+        }
+      },
+      {
+        "id": "regional-005-0062",
+        "round": 5,
+        "kind": "battle_resolved",
+        "data": {
+          "territoryId": "kingdom_home",
+          "attackerForceId": "league_vanguard",
+          "defenderForceId": "kingdom_guard",
+          "attackerFactionId": "league",
+          "defenderFactionId": "kingdom",
+          "winner": "defender",
+          "band": "close_defender_hold",
+          "powerRatio": 0.8830806208435976,
+          "attackerLoss": 440,
+          "defenderLoss": 334,
+          "attackerStrengthAfter": 1028,
+          "defenderStrengthAfter": 1185
+        }
+      },
+      {
+        "id": "regional-006-0063",
+        "round": 6,
+        "kind": "round_started",
+        "data": {
+          "round": 6
+        }
+      },
+      {
+        "id": "regional-006-0064",
+        "round": 6,
+        "kind": "faction_phase_started",
+        "data": {
+          "previousFactionId": "league",
+          "factionId": "kingdom",
+          "activeFactionIndex": 0
+        }
+      },
+      {
+        "id": "regional-006-0065",
+        "round": 6,
+        "kind": "event_eligible",
+        "data": {
+          "eligibleCandidateIds": [
+            "FRONT_OPPORTUNITY:empire:empire_home",
+            "FRONT_OPPORTUNITY:league:league_home",
+            "BORDER_INTEL:empire:kingdom_frontier",
+            "BORDER_INTEL:empire:league_home",
+            "BORDER_INTEL:kingdom:empire_home",
+            "BORDER_INTEL:league:empire_frontier",
+            "BORDER_INTEL:league:kingdom_home"
+          ],
+          "topPriority": 10
+        }
+      },
+      {
+        "id": "regional-006-0066",
+        "round": 6,
+        "kind": "event_triggered",
+        "data": {
+          "eventId": "FRONT_OPPORTUNITY",
+          "candidateId": "FRONT_OPPORTUNITY:empire:empire_home",
+          "factionId": "empire",
+          "territoryId": "empire_home",
+          "priority": 10,
+          "seedKey": "5|6|FRONT_OPPORTUNITY|FRONT_OPPORTUNITY:empire:empire_home|trigger",
+          "roll": 36,
+          "observedForceIds": [
+            "kingdom_vanguard"
+          ],
+          "clearedForceIds": []
+        }
+      }
+    ]
+  },
+  "after": {
+    "version": 1,
+    "seed": 5,
+    "round": 6,
+    "activeFactionIndex": 0,
+    "factionOrder": [
+      "kingdom",
+      "empire",
+      "league"
+    ],
+    "factions": {
+      "kingdom": {
+        "id": "kingdom",
+        "commandBudget": 1,
+        "maxCommandBudget": 2
+      },
+      "empire": {
+        "id": "empire",
+        "commandBudget": 2,
+        "maxCommandBudget": 2
+      },
+      "league": {
+        "id": "league",
+        "commandBudget": 2,
+        "maxCommandBudget": 2
+      }
+    },
+    "territories": {
+      "kingdom_home": {
+        "id": "kingdom_home",
+        "name": "왕도령",
+        "ownerFactionId": "kingdom",
+        "adjacentTerritoryIds": [
+          "kingdom_frontier",
+          "league_frontier"
+        ],
+        "defense": 0.1,
+        "controlPoints": [
+          {
+            "id": "kingdom_home_fort",
+            "name": "버들여울",
+            "kind": "fort"
+          },
+          {
+            "id": "kingdom_home_castle",
+            "name": "왕실 성채",
+            "kind": "castle"
+          }
+        ],
+        "activeFront": null
+      },
+      "kingdom_frontier": {
+        "id": "kingdom_frontier",
+        "name": "브란 변경",
+        "ownerFactionId": "kingdom",
+        "adjacentTerritoryIds": [
+          "kingdom_home",
+          "empire_home"
+        ],
+        "defense": 0,
+        "controlPoints": [
+          {
+            "id": "kingdom_frontier_fort",
+            "name": "브란 남부",
+            "kind": "fort"
+          }
+        ],
+        "activeFront": null
+      },
+      "empire_home": {
+        "id": "empire_home",
+        "name": "북부령",
+        "ownerFactionId": "empire",
+        "adjacentTerritoryIds": [
+          "kingdom_frontier",
+          "empire_frontier"
+        ],
+        "defense": 0.1,
+        "controlPoints": [
+          {
+            "id": "empire_home_fort",
+            "name": "북부 가도",
+            "kind": "fort"
+          },
+          {
+            "id": "empire_home_castle",
+            "name": "제국 전진기지",
+            "kind": "castle"
+          }
+        ],
+        "activeFront": {
+          "attackerFactionId": "kingdom",
+          "attackerForceId": "kingdom_vanguard",
+          "depth": 1,
+          "entryTerritoryId": "kingdom_frontier"
+        }
+      },
+      "empire_frontier": {
+        "id": "empire_frontier",
+        "name": "북부 변경",
+        "ownerFactionId": "empire",
+        "adjacentTerritoryIds": [
+          "empire_home",
+          "league_home"
+        ],
+        "defense": 0,
+        "controlPoints": [
+          {
+            "id": "empire_frontier_fort",
+            "name": "브란 나루",
+            "kind": "fort"
+          }
+        ],
+        "activeFront": null
+      },
+      "league_home": {
+        "id": "league_home",
+        "name": "서부령",
+        "ownerFactionId": "league",
+        "adjacentTerritoryIds": [
+          "empire_frontier",
+          "league_frontier"
+        ],
+        "defense": 0.1,
+        "controlPoints": [
+          {
+            "id": "league_home_fort",
+            "name": "서부 여울",
+            "kind": "fort"
+          },
+          {
+            "id": "league_home_castle",
+            "name": "자유연맹 성채",
+            "kind": "castle"
+          }
+        ],
+        "activeFront": {
+          "attackerFactionId": "empire",
+          "attackerForceId": "empire_vanguard",
+          "depth": 1,
+          "entryTerritoryId": "empire_frontier"
+        }
+      },
+      "league_frontier": {
+        "id": "league_frontier",
+        "name": "서부 변경",
+        "ownerFactionId": "kingdom",
+        "adjacentTerritoryIds": [
+          "league_home",
+          "kingdom_home"
+        ],
+        "defense": 0,
+        "controlPoints": [
+          {
+            "id": "league_frontier_fort",
+            "name": "돌십자로",
+            "kind": "fort"
+          }
+        ],
+        "activeFront": null
+      }
+    },
+    "forces": {
+      "kingdom_vanguard": {
+        "id": "kingdom_vanguard",
+        "factionId": "kingdom",
+        "commanderId": "kingdom_vanguard_commander",
+        "territoryId": "empire_home",
+        "strength": 907,
+        "status": "ready",
+        "routedAtRound": null,
+        "actedThisRound": false
+      },
+      "kingdom_guard": {
+        "id": "kingdom_guard",
+        "factionId": "kingdom",
+        "commanderId": "kingdom_guard_commander",
+        "territoryId": "league_frontier",
+        "strength": 865,
+        "status": "ready",
+        "routedAtRound": null,
+        "actedThisRound": true
+      },
+      "empire_vanguard": {
+        "id": "empire_vanguard",
+        "factionId": "empire",
+        "commanderId": "empire_vanguard_commander",
+        "territoryId": "league_home",
+        "strength": 877,
+        "status": "ready",
+        "routedAtRound": null,
+        "actedThisRound": false
+      },
+      "empire_guard": {
+        "id": "empire_guard",
+        "factionId": "empire",
+        "commanderId": "empire_guard_commander",
+        "territoryId": "empire_home",
+        "strength": 1461,
+        "status": "ready",
+        "routedAtRound": null,
+        "actedThisRound": false
+      },
+      "league_vanguard": {
+        "id": "league_vanguard",
+        "factionId": "league",
+        "commanderId": "league_vanguard_commander",
+        "territoryId": "league_home",
+        "strength": 781,
+        "status": "routed",
+        "routedAtRound": 6,
+        "actedThisRound": false
+      },
+      "league_guard": {
+        "id": "league_guard",
+        "factionId": "league",
+        "commanderId": "league_guard_commander",
+        "territoryId": "league_home",
+        "strength": 1492,
+        "status": "ready",
+        "routedAtRound": null,
+        "actedThisRound": false
+      }
+    },
+    "commanders": {
+      "kingdom_vanguard_commander": {
+        "id": "kingdom_vanguard_commander",
+        "factionId": "kingdom",
+        "doctrine": "aggressive"
+      },
+      "kingdom_guard_commander": {
+        "id": "kingdom_guard_commander",
+        "factionId": "kingdom",
+        "doctrine": "balanced"
+      },
+      "empire_vanguard_commander": {
+        "id": "empire_vanguard_commander",
+        "factionId": "empire",
+        "doctrine": "aggressive"
+      },
+      "empire_guard_commander": {
+        "id": "empire_guard_commander",
+        "factionId": "empire",
+        "doctrine": "balanced"
+      },
+      "league_vanguard_commander": {
+        "id": "league_vanguard_commander",
+        "factionId": "league",
+        "doctrine": "aggressive"
+      },
+      "league_guard_commander": {
+        "id": "league_guard_commander",
+        "factionId": "league",
+        "doctrine": "balanced"
+      }
+    },
+    "knowledge": {
+      "kingdom": {
+        "enemyForceReports": {
+          "empire_vanguard": {
+            "forceId": "empire_vanguard",
+            "believedTerritoryId": "empire_frontier",
+            "estimatedStrength": 6000,
+            "believedStatus": "ready",
+            "observedAtRound": 0
+          },
+          "empire_guard": {
+            "forceId": "empire_guard",
+            "believedTerritoryId": "empire_home",
+            "estimatedStrength": 4500,
+            "believedStatus": "ready",
+            "observedAtRound": 0
+          },
+          "league_vanguard": {
+            "forceId": "league_vanguard",
+            "believedTerritoryId": "league_frontier",
+            "estimatedStrength": 1500,
+            "believedStatus": "routed",
+            "observedAtRound": 5
+          },
+          "league_guard": {
+            "forceId": "league_guard",
+            "believedTerritoryId": "league_home",
+            "estimatedStrength": 5000,
+            "believedStatus": "ready",
+            "observedAtRound": 0
+          }
+        }
+      },
+      "empire": {
+        "enemyForceReports": {
+          "kingdom_guard": {
+            "forceId": "kingdom_guard",
+            "believedTerritoryId": "kingdom_home",
+            "estimatedStrength": 4500,
+            "believedStatus": "ready",
+            "observedAtRound": 0
+          },
+          "league_vanguard": {
+            "forceId": "league_vanguard",
+            "believedTerritoryId": "league_frontier",
+            "estimatedStrength": 5500,
+            "believedStatus": "ready",
+            "observedAtRound": 0
+          },
+          "league_guard": {
+            "forceId": "league_guard",
+            "believedTerritoryId": "league_home",
+            "estimatedStrength": 5000,
+            "believedStatus": "ready",
+            "observedAtRound": 0
+          },
+          "kingdom_vanguard": {
+            "forceId": "kingdom_vanguard",
+            "believedTerritoryId": "empire_home",
+            "estimatedStrength": 1000,
+            "believedStatus": "ready",
+            "observedAtRound": 6
+          }
+        }
+      },
+      "league": {
+        "enemyForceReports": {
+          "kingdom_vanguard": {
+            "forceId": "kingdom_vanguard",
+            "believedTerritoryId": "kingdom_frontier",
+            "estimatedStrength": 6000,
+            "believedStatus": "ready",
+            "observedAtRound": 0
+          },
+          "kingdom_guard": {
+            "forceId": "kingdom_guard",
+            "believedTerritoryId": "kingdom_home",
+            "estimatedStrength": 4500,
+            "believedStatus": "ready",
+            "observedAtRound": 0
+          },
+          "empire_vanguard": {
+            "forceId": "empire_vanguard",
+            "believedTerritoryId": "league_home",
+            "estimatedStrength": 1500,
+            "believedStatus": "ready",
+            "observedAtRound": 5
+          },
+          "empire_guard": {
+            "forceId": "empire_guard",
+            "believedTerritoryId": "empire_home",
+            "estimatedStrength": 4500,
+            "believedStatus": "ready",
+            "observedAtRound": 0
+          }
+        }
+      }
+    },
+    "history": [
+      {
+        "id": "regional-001-0001",
+        "round": 1,
+        "kind": "scout_resolved",
+        "data": {
+          "factionId": "kingdom",
+          "scoutForceId": "kingdom_guard",
+          "territoryId": "league_frontier",
+          "observedForceIds": [
+            "league_vanguard"
+          ],
+          "clearedForceIds": []
+        }
+      },
+      {
+        "id": "regional-001-0002",
+        "round": 1,
+        "kind": "battle_resolved",
+        "data": {
+          "territoryId": "empire_home",
+          "attackerForceId": "kingdom_vanguard",
+          "defenderForceId": "empire_guard",
+          "attackerFactionId": "kingdom",
+          "defenderFactionId": "empire",
+          "winner": "attacker",
+          "band": "costly_attack_win",
+          "powerRatio": 1.118800620134502,
+          "attackerLoss": 1620,
+          "defenderLoss": 1128,
+          "attackerStrengthAfter": 4380,
+          "defenderStrengthAfter": 3572
+        }
+      },
+      {
+        "id": "regional-001-0003",
+        "round": 1,
+        "kind": "front_advanced",
+        "causedBy": "regional-001-0002",
+        "data": {
+          "territoryId": "empire_home",
+          "attackerForceId": "kingdom_vanguard",
+          "attackerFactionId": "kingdom",
+          "depth": 1
+        }
+      },
+      {
+        "id": "regional-001-0004",
+        "round": 1,
+        "kind": "faction_phase_started",
+        "data": {
+          "previousFactionId": "kingdom",
+          "factionId": "empire",
+          "activeFactionIndex": 1
+        }
+      },
+      {
+        "id": "regional-001-0005",
+        "round": 1,
+        "kind": "scout_resolved",
+        "data": {
+          "factionId": "empire",
+          "scoutForceId": "empire_guard",
+          "territoryId": "kingdom_frontier",
+          "observedForceIds": [],
+          "clearedForceIds": [
+            "kingdom_vanguard"
+          ]
+        }
+      },
+      {
+        "id": "regional-001-0006",
+        "round": 1,
+        "kind": "battle_resolved",
+        "data": {
+          "territoryId": "league_home",
+          "attackerForceId": "empire_vanguard",
+          "defenderForceId": "league_guard",
+          "attackerFactionId": "empire",
+          "defenderFactionId": "league",
+          "winner": "attacker",
+          "band": "costly_attack_win",
+          "powerRatio": 1.0677413396739504,
+          "attackerLoss": 1566,
+          "defenderLoss": 1152,
+          "attackerStrengthAfter": 4234,
+          "defenderStrengthAfter": 3648
+        }
+      },
+      {
+        "id": "regional-001-0007",
+        "round": 1,
+        "kind": "front_advanced",
+        "causedBy": "regional-001-0006",
+        "data": {
+          "territoryId": "league_home",
+          "attackerForceId": "empire_vanguard",
+          "attackerFactionId": "empire",
+          "depth": 1
+        }
+      },
+      {
+        "id": "regional-001-0008",
+        "round": 1,
+        "kind": "faction_phase_started",
+        "data": {
+          "previousFactionId": "empire",
+          "factionId": "league",
+          "activeFactionIndex": 2
+        }
+      },
+      {
+        "id": "regional-001-0009",
+        "round": 1,
+        "kind": "scout_resolved",
+        "data": {
+          "factionId": "league",
+          "scoutForceId": "league_guard",
+          "territoryId": "league_home",
+          "observedForceIds": [
+            "empire_vanguard"
+          ],
+          "clearedForceIds": []
+        }
+      },
+      {
+        "id": "regional-001-0010",
+        "round": 1,
+        "kind": "battle_resolved",
+        "data": {
+          "territoryId": "kingdom_home",
+          "attackerForceId": "league_vanguard",
+          "defenderForceId": "kingdom_guard",
+          "attackerFactionId": "league",
+          "defenderFactionId": "kingdom",
+          "winner": "attacker",
+          "band": "costly_attack_win",
+          "powerRatio": 1.0614789202091977,
+          "attackerLoss": 1458,
+          "defenderLoss": 1080,
+          "attackerStrengthAfter": 3942,
+          "defenderStrengthAfter": 3420
+        }
+      },
+      {
+        "id": "regional-001-0011",
+        "round": 1,
+        "kind": "front_advanced",
+        "causedBy": "regional-001-0010",
+        "data": {
+          "territoryId": "kingdom_home",
+          "attackerForceId": "league_vanguard",
+          "attackerFactionId": "league",
+          "depth": 1
+        }
+      },
+      {
+        "id": "regional-002-0012",
+        "round": 2,
+        "kind": "round_started",
+        "data": {
+          "round": 2
+        }
+      },
+      {
+        "id": "regional-002-0013",
+        "round": 2,
+        "kind": "faction_phase_started",
+        "data": {
+          "previousFactionId": "league",
+          "factionId": "kingdom",
+          "activeFactionIndex": 0
+        }
+      },
+      {
+        "id": "regional-002-0014",
+        "round": 2,
+        "kind": "event_eligible",
+        "data": {
+          "eligibleCandidateIds": [
+            "FRONT_OPPORTUNITY:empire:empire_home",
+            "FRONT_OPPORTUNITY:kingdom:kingdom_home",
+            "FRONT_OPPORTUNITY:league:league_home",
+            "BORDER_INTEL:empire:kingdom_frontier",
+            "BORDER_INTEL:league:empire_frontier"
+          ],
+          "topPriority": 10
+        }
+      },
+      {
+        "id": "regional-002-0015",
+        "round": 2,
+        "kind": "event_skipped",
+        "data": {
+          "reason": "trigger_roll",
+          "eventId": "FRONT_OPPORTUNITY",
+          "candidateId": "FRONT_OPPORTUNITY:empire:empire_home",
+          "factionId": "empire",
+          "territoryId": "empire_home",
+          "priority": 10,
+          "seedKey": "5|2|FRONT_OPPORTUNITY|FRONT_OPPORTUNITY:empire:empire_home|trigger",
+          "roll": 52
+        }
+      },
+      {
+        "id": "regional-002-0016",
+        "round": 2,
+        "kind": "scout_resolved",
+        "data": {
+          "factionId": "kingdom",
+          "scoutForceId": "kingdom_guard",
+          "territoryId": "kingdom_home",
+          "observedForceIds": [
+            "league_vanguard"
+          ],
+          "clearedForceIds": []
+        }
+      },
+      {
+        "id": "regional-002-0017",
+        "round": 2,
+        "kind": "battle_resolved",
+        "data": {
+          "territoryId": "empire_home",
+          "attackerForceId": "kingdom_vanguard",
+          "defenderForceId": "empire_guard",
+          "attackerFactionId": "kingdom",
+          "defenderFactionId": "empire",
+          "winner": "defender",
+          "band": "close_defender_hold",
+          "powerRatio": 0.9910533073496347,
+          "attackerLoss": 1314,
+          "defenderLoss": 786,
+          "attackerStrengthAfter": 3066,
+          "defenderStrengthAfter": 2786
+        }
+      },
+      {
+        "id": "regional-002-0018",
+        "round": 2,
+        "kind": "faction_phase_started",
+        "data": {
+          "previousFactionId": "kingdom",
+          "factionId": "empire",
+          "activeFactionIndex": 1
+        }
+      },
+      {
+        "id": "regional-002-0019",
+        "round": 2,
+        "kind": "scout_resolved",
+        "data": {
+          "factionId": "empire",
+          "scoutForceId": "empire_guard",
+          "territoryId": "empire_home",
+          "observedForceIds": [
+            "kingdom_vanguard"
+          ],
+          "clearedForceIds": []
+        }
+      },
+      {
+        "id": "regional-002-0020",
+        "round": 2,
+        "kind": "battle_resolved",
+        "data": {
+          "territoryId": "league_home",
+          "attackerForceId": "empire_vanguard",
+          "defenderForceId": "league_guard",
+          "attackerFactionId": "empire",
+          "defenderFactionId": "league",
+          "winner": "defender",
+          "band": "close_defender_hold",
+          "powerRatio": 0.9458240968355766,
+          "attackerLoss": 1270,
+          "defenderLoss": 803,
+          "attackerStrengthAfter": 2964,
+          "defenderStrengthAfter": 2845
+        }
+      },
+      {
+        "id": "regional-002-0021",
+        "round": 2,
+        "kind": "faction_phase_started",
+        "data": {
+          "previousFactionId": "empire",
+          "factionId": "league",
+          "activeFactionIndex": 2
+        }
+      },
+      {
+        "id": "regional-002-0022",
+        "round": 2,
+        "kind": "scout_resolved",
+        "data": {
+          "factionId": "league",
+          "scoutForceId": "league_guard",
+          "territoryId": "empire_frontier",
+          "observedForceIds": [],
+          "clearedForceIds": []
+        }
+      },
+      {
+        "id": "regional-002-0023",
+        "round": 2,
+        "kind": "battle_resolved",
+        "data": {
+          "territoryId": "kingdom_home",
+          "attackerForceId": "league_vanguard",
+          "defenderForceId": "kingdom_guard",
+          "attackerFactionId": "league",
+          "defenderFactionId": "kingdom",
+          "winner": "defender",
+          "band": "close_defender_hold",
+          "powerRatio": 0.9402767353031815,
+          "attackerLoss": 1183,
+          "defenderLoss": 752,
+          "attackerStrengthAfter": 2759,
+          "defenderStrengthAfter": 2668
+        }
+      },
+      {
+        "id": "regional-003-0024",
+        "round": 3,
+        "kind": "round_started",
+        "data": {
+          "round": 3
+        }
+      },
+      {
+        "id": "regional-003-0025",
+        "round": 3,
+        "kind": "faction_phase_started",
+        "data": {
+          "previousFactionId": "league",
+          "factionId": "kingdom",
+          "activeFactionIndex": 0
+        }
+      },
+      {
+        "id": "regional-003-0026",
+        "round": 3,
+        "kind": "event_eligible",
+        "data": {
+          "eligibleCandidateIds": [
+            "FRONT_OPPORTUNITY:empire:empire_home",
+            "FRONT_OPPORTUNITY:kingdom:kingdom_home",
+            "FRONT_OPPORTUNITY:league:league_home",
+            "BORDER_INTEL:empire:kingdom_frontier",
+            "BORDER_INTEL:empire:league_home",
+            "BORDER_INTEL:kingdom:empire_home",
+            "BORDER_INTEL:kingdom:league_frontier",
+            "BORDER_INTEL:league:empire_frontier",
+            "BORDER_INTEL:league:kingdom_home"
+          ],
+          "topPriority": 10
+        }
+      },
+      {
+        "id": "regional-003-0027",
+        "round": 3,
+        "kind": "event_skipped",
+        "data": {
+          "reason": "trigger_roll",
+          "eventId": "FRONT_OPPORTUNITY",
+          "candidateId": "FRONT_OPPORTUNITY:kingdom:kingdom_home",
+          "factionId": "kingdom",
+          "territoryId": "kingdom_home",
+          "priority": 10,
+          "seedKey": "5|3|FRONT_OPPORTUNITY|FRONT_OPPORTUNITY:kingdom:kingdom_home|trigger",
+          "roll": 57
+        }
+      },
+      {
+        "id": "regional-003-0028",
+        "round": 3,
+        "kind": "scout_resolved",
+        "data": {
+          "factionId": "kingdom",
+          "scoutForceId": "kingdom_guard",
+          "territoryId": "league_frontier",
+          "observedForceIds": [],
+          "clearedForceIds": []
+        }
+      },
+      {
+        "id": "regional-003-0029",
+        "round": 3,
+        "kind": "battle_resolved",
+        "data": {
+          "territoryId": "empire_home",
+          "attackerForceId": "kingdom_vanguard",
+          "defenderForceId": "empire_guard",
+          "attackerFactionId": "kingdom",
+          "defenderFactionId": "empire",
+          "winner": "defender",
+          "band": "close_defender_hold",
+          "powerRatio": 0.9040056329538385,
+          "attackerLoss": 920,
+          "defenderLoss": 613,
+          "attackerStrengthAfter": 2146,
+          "defenderStrengthAfter": 2173
+        }
+      },
+      {
+        "id": "regional-003-0030",
+        "round": 3,
+        "kind": "faction_phase_started",
+        "data": {
+          "previousFactionId": "kingdom",
+          "factionId": "empire",
+          "activeFactionIndex": 1
+        }
+      },
+      {
+        "id": "regional-003-0031",
+        "round": 3,
+        "kind": "scout_resolved",
+        "data": {
+          "factionId": "empire",
+          "scoutForceId": "empire_guard",
+          "territoryId": "kingdom_frontier",
+          "observedForceIds": [],
+          "clearedForceIds": []
+        }
+      },
+      {
+        "id": "regional-003-0032",
+        "round": 3,
+        "kind": "battle_resolved",
+        "data": {
+          "territoryId": "league_home",
+          "attackerForceId": "empire_vanguard",
+          "defenderForceId": "league_guard",
+          "attackerFactionId": "empire",
+          "defenderFactionId": "league",
+          "winner": "defender",
+          "band": "close_defender_hold",
+          "powerRatio": 0.8628698478247879,
+          "attackerLoss": 889,
+          "defenderLoss": 626,
+          "attackerStrengthAfter": 2075,
+          "defenderStrengthAfter": 2219
+        }
+      },
+      {
+        "id": "regional-003-0033",
+        "round": 3,
+        "kind": "faction_phase_started",
+        "data": {
+          "previousFactionId": "empire",
+          "factionId": "league",
+          "activeFactionIndex": 2
+        }
+      },
+      {
+        "id": "regional-003-0034",
+        "round": 3,
+        "kind": "scout_resolved",
+        "data": {
+          "factionId": "league",
+          "scoutForceId": "league_guard",
+          "territoryId": "league_home",
+          "observedForceIds": [
+            "empire_vanguard"
+          ],
+          "clearedForceIds": []
+        }
+      },
+      {
+        "id": "regional-003-0035",
+        "round": 3,
+        "kind": "battle_resolved",
+        "data": {
+          "territoryId": "kingdom_home",
+          "attackerForceId": "league_vanguard",
+          "defenderForceId": "kingdom_guard",
+          "attackerFactionId": "league",
+          "defenderFactionId": "kingdom",
+          "winner": "defender",
+          "band": "close_defender_hold",
+          "powerRatio": 0.8574321189160289,
+          "attackerLoss": 828,
+          "defenderLoss": 587,
+          "attackerStrengthAfter": 1931,
+          "defenderStrengthAfter": 2081
+        }
+      },
+      {
+        "id": "regional-004-0036",
+        "round": 4,
+        "kind": "round_started",
+        "data": {
+          "round": 4
+        }
+      },
+      {
+        "id": "regional-004-0037",
+        "round": 4,
+        "kind": "faction_phase_started",
+        "data": {
+          "previousFactionId": "league",
+          "factionId": "kingdom",
+          "activeFactionIndex": 0
+        }
+      },
+      {
+        "id": "regional-004-0038",
+        "round": 4,
+        "kind": "event_eligible",
+        "data": {
+          "eligibleCandidateIds": [
+            "FRONT_OPPORTUNITY:empire:empire_home",
+            "FRONT_OPPORTUNITY:kingdom:kingdom_home",
+            "FRONT_OPPORTUNITY:league:league_home",
+            "BORDER_INTEL:empire:kingdom_frontier",
+            "BORDER_INTEL:empire:league_home",
+            "BORDER_INTEL:kingdom:empire_home",
+            "BORDER_INTEL:kingdom:league_frontier",
+            "BORDER_INTEL:league:empire_frontier",
+            "BORDER_INTEL:league:kingdom_home"
+          ],
+          "topPriority": 10
+        }
+      },
+      {
+        "id": "regional-004-0039",
+        "round": 4,
+        "kind": "event_triggered",
+        "data": {
+          "eventId": "FRONT_OPPORTUNITY",
+          "candidateId": "FRONT_OPPORTUNITY:kingdom:kingdom_home",
+          "factionId": "kingdom",
+          "territoryId": "kingdom_home",
+          "priority": 10,
+          "seedKey": "5|4|FRONT_OPPORTUNITY|FRONT_OPPORTUNITY:kingdom:kingdom_home|trigger",
+          "roll": 2,
+          "observedForceIds": [
+            "league_vanguard"
+          ],
+          "clearedForceIds": []
+        }
+      },
+      {
+        "id": "regional-004-0040",
+        "round": 4,
+        "kind": "battle_resolved",
+        "data": {
+          "territoryId": "kingdom_home",
+          "attackerForceId": "kingdom_guard",
+          "defenderForceId": "league_vanguard",
+          "attackerFactionId": "kingdom",
+          "defenderFactionId": "league",
+          "winner": "attacker",
+          "band": "costly_attack_win",
+          "powerRatio": 1.1722197131873584,
+          "attackerLoss": 562,
+          "defenderLoss": 463,
+          "attackerStrengthAfter": 1519,
+          "defenderStrengthAfter": 1468
+        }
+      },
+      {
+        "id": "regional-004-0041",
+        "round": 4,
+        "kind": "front_counteradvanced",
+        "data": {
+          "territoryId": "kingdom_home",
+          "attackerForceId": "league_vanguard",
+          "attackerFactionId": "league",
+          "depthBefore": 1,
+          "depthAfter": 0
+        }
+      },
+      {
+        "id": "regional-004-0042",
+        "round": 4,
+        "kind": "force_routed",
+        "causedBy": "regional-004-0041",
+        "data": {
+          "forceId": "league_vanguard",
+          "factionId": "league",
+          "fromTerritoryId": "kingdom_home",
+          "toTerritoryId": "league_frontier"
+        }
+      },
+      {
+        "id": "regional-004-0043",
+        "round": 4,
+        "kind": "battle_resolved",
+        "data": {
+          "territoryId": "empire_home",
+          "attackerForceId": "kingdom_vanguard",
+          "defenderForceId": "empire_guard",
+          "attackerFactionId": "kingdom",
+          "defenderFactionId": "empire",
+          "winner": "defender",
+          "band": "strong_defender_hold",
+          "powerRatio": 0.8245238957435804,
+          "attackerLoss": 751,
+          "defenderLoss": 391,
+          "attackerStrengthAfter": 1395,
+          "defenderStrengthAfter": 1782
+        }
+      },
+      {
+        "id": "regional-004-0044",
+        "round": 4,
+        "kind": "faction_phase_started",
+        "data": {
+          "previousFactionId": "kingdom",
+          "factionId": "empire",
+          "activeFactionIndex": 1
+        }
+      },
+      {
+        "id": "regional-004-0045",
+        "round": 4,
+        "kind": "scout_resolved",
+        "data": {
+          "factionId": "empire",
+          "scoutForceId": "empire_guard",
+          "territoryId": "empire_home",
+          "observedForceIds": [
+            "kingdom_vanguard"
+          ],
+          "clearedForceIds": []
+        }
+      },
+      {
+        "id": "regional-004-0046",
+        "round": 4,
+        "kind": "battle_resolved",
+        "data": {
+          "territoryId": "league_home",
+          "attackerForceId": "empire_vanguard",
+          "defenderForceId": "league_guard",
+          "attackerFactionId": "empire",
+          "defenderFactionId": "league",
+          "winner": "defender",
+          "band": "strong_defender_hold",
+          "powerRatio": 0.7871371915993453,
+          "attackerLoss": 726,
+          "defenderLoss": 399,
+          "attackerStrengthAfter": 1349,
+          "defenderStrengthAfter": 1820
+        }
+      },
+      {
+        "id": "regional-004-0047",
+        "round": 4,
+        "kind": "faction_phase_started",
+        "data": {
+          "previousFactionId": "empire",
+          "factionId": "league",
+          "activeFactionIndex": 2
+        }
+      },
+      {
+        "id": "regional-004-0048",
+        "round": 4,
+        "kind": "scout_resolved",
+        "data": {
+          "factionId": "league",
+          "scoutForceId": "league_guard",
+          "territoryId": "empire_frontier",
+          "observedForceIds": [],
+          "clearedForceIds": []
+        }
+      },
+      {
+        "id": "regional-004-0049",
+        "round": 4,
+        "kind": "ai_hold",
+        "data": {
+          "factionId": "league",
+          "forceId": "league_vanguard",
+          "commanderId": "league_vanguard_commander",
+          "rationale": "force_unavailable"
+        }
+      },
+      {
+        "id": "regional-005-0050",
+        "round": 5,
+        "kind": "round_started",
+        "data": {
+          "round": 5
+        }
+      },
+      {
+        "id": "regional-005-0051",
+        "round": 5,
+        "kind": "faction_phase_started",
+        "data": {
+          "previousFactionId": "league",
+          "factionId": "kingdom",
+          "activeFactionIndex": 0
+        }
+      },
+      {
+        "id": "regional-005-0052",
+        "round": 5,
+        "kind": "event_eligible",
+        "data": {
+          "eligibleCandidateIds": [
+            "FRONT_OPPORTUNITY:empire:empire_home",
+            "FRONT_OPPORTUNITY:league:league_home",
+            "BORDER_INTEL:empire:kingdom_frontier",
+            "BORDER_INTEL:empire:league_home",
+            "BORDER_INTEL:kingdom:empire_home",
+            "BORDER_INTEL:kingdom:league_frontier",
+            "BORDER_INTEL:league:empire_frontier",
+            "BORDER_INTEL:league:kingdom_home"
+          ],
+          "topPriority": 10
+        }
+      },
+      {
+        "id": "regional-005-0053",
+        "round": 5,
+        "kind": "event_triggered",
+        "data": {
+          "eventId": "FRONT_OPPORTUNITY",
+          "candidateId": "FRONT_OPPORTUNITY:league:league_home",
+          "factionId": "league",
+          "territoryId": "league_home",
+          "priority": 10,
+          "seedKey": "5|5|FRONT_OPPORTUNITY|FRONT_OPPORTUNITY:league:league_home|trigger",
+          "roll": 1,
+          "observedForceIds": [
+            "empire_vanguard"
+          ],
+          "clearedForceIds": []
+        }
+      },
+      {
+        "id": "regional-005-0054",
+        "round": 5,
+        "kind": "scout_resolved",
+        "data": {
+          "factionId": "kingdom",
+          "scoutForceId": "kingdom_guard",
+          "territoryId": "league_frontier",
+          "observedForceIds": [
+            "league_vanguard"
+          ],
+          "clearedForceIds": []
+        }
+      },
+      {
+        "id": "regional-005-0055",
+        "round": 5,
+        "kind": "battle_resolved",
+        "data": {
+          "territoryId": "empire_home",
+          "attackerForceId": "kingdom_vanguard",
+          "defenderForceId": "empire_guard",
+          "attackerFactionId": "kingdom",
+          "defenderFactionId": "empire",
+          "winner": "defender",
+          "band": "strong_defender_hold",
+          "powerRatio": 0.6767609410953896,
+          "attackerLoss": 488,
+          "defenderLoss": 321,
+          "attackerStrengthAfter": 907,
+          "defenderStrengthAfter": 1461
+        }
+      },
+      {
+        "id": "regional-005-0056",
+        "round": 5,
+        "kind": "faction_phase_started",
+        "data": {
+          "previousFactionId": "kingdom",
+          "factionId": "empire",
+          "activeFactionIndex": 1
+        }
+      },
+      {
+        "id": "regional-005-0057",
+        "round": 5,
+        "kind": "scout_resolved",
+        "data": {
+          "factionId": "empire",
+          "scoutForceId": "empire_guard",
+          "territoryId": "kingdom_frontier",
+          "observedForceIds": [],
+          "clearedForceIds": []
+        }
+      },
+      {
+        "id": "regional-005-0058",
+        "round": 5,
+        "kind": "battle_resolved",
+        "data": {
+          "territoryId": "league_home",
+          "attackerForceId": "empire_vanguard",
+          "defenderForceId": "league_guard",
+          "attackerFactionId": "empire",
+          "defenderFactionId": "league",
+          "winner": "defender",
+          "band": "strong_defender_hold",
+          "powerRatio": 0.6460531247810634,
+          "attackerLoss": 472,
+          "defenderLoss": 328,
+          "attackerStrengthAfter": 877,
+          "defenderStrengthAfter": 1492
+        }
+      },
+      {
+        "id": "regional-005-0059",
+        "round": 5,
+        "kind": "force_recovered",
+        "data": {
+          "forceId": "league_vanguard",
+          "factionId": "league",
+          "territoryId": "league_frontier"
+        }
+      },
+      {
+        "id": "regional-005-0060",
+        "round": 5,
+        "kind": "faction_phase_started",
+        "data": {
+          "previousFactionId": "empire",
+          "factionId": "league",
+          "activeFactionIndex": 2
+        }
+      },
+      {
+        "id": "regional-005-0061",
+        "round": 5,
+        "kind": "scout_resolved",
+        "data": {
+          "factionId": "league",
+          "scoutForceId": "league_guard",
+          "territoryId": "empire_frontier",
+          "observedForceIds": [],
+          "clearedForceIds": []
+        }
+      },
+      {
+        "id": "regional-005-0062",
+        "round": 5,
+        "kind": "battle_resolved",
+        "data": {
+          "territoryId": "kingdom_home",
+          "attackerForceId": "league_vanguard",
+          "defenderForceId": "kingdom_guard",
+          "attackerFactionId": "league",
+          "defenderFactionId": "kingdom",
+          "winner": "defender",
+          "band": "close_defender_hold",
+          "powerRatio": 0.8830806208435976,
+          "attackerLoss": 440,
+          "defenderLoss": 334,
+          "attackerStrengthAfter": 1028,
+          "defenderStrengthAfter": 1185
+        }
+      },
+      {
+        "id": "regional-006-0063",
+        "round": 6,
+        "kind": "round_started",
+        "data": {
+          "round": 6
+        }
+      },
+      {
+        "id": "regional-006-0064",
+        "round": 6,
+        "kind": "faction_phase_started",
+        "data": {
+          "previousFactionId": "league",
+          "factionId": "kingdom",
+          "activeFactionIndex": 0
+        }
+      },
+      {
+        "id": "regional-006-0065",
+        "round": 6,
+        "kind": "event_eligible",
+        "data": {
+          "eligibleCandidateIds": [
+            "FRONT_OPPORTUNITY:empire:empire_home",
+            "FRONT_OPPORTUNITY:league:league_home",
+            "BORDER_INTEL:empire:kingdom_frontier",
+            "BORDER_INTEL:empire:league_home",
+            "BORDER_INTEL:kingdom:empire_home",
+            "BORDER_INTEL:league:empire_frontier",
+            "BORDER_INTEL:league:kingdom_home"
+          ],
+          "topPriority": 10
+        }
+      },
+      {
+        "id": "regional-006-0066",
+        "round": 6,
+        "kind": "event_triggered",
+        "data": {
+          "eventId": "FRONT_OPPORTUNITY",
+          "candidateId": "FRONT_OPPORTUNITY:empire:empire_home",
+          "factionId": "empire",
+          "territoryId": "empire_home",
+          "priority": 10,
+          "seedKey": "5|6|FRONT_OPPORTUNITY|FRONT_OPPORTUNITY:empire:empire_home|trigger",
+          "roll": 36,
+          "observedForceIds": [
+            "kingdom_vanguard"
+          ],
+          "clearedForceIds": []
+        }
+      },
+      {
+        "id": "regional-006-0067",
+        "round": 6,
+        "kind": "battle_resolved",
+        "data": {
+          "territoryId": "league_frontier",
+          "attackerForceId": "kingdom_guard",
+          "defenderForceId": "league_vanguard",
+          "attackerFactionId": "kingdom",
+          "defenderFactionId": "league",
+          "winner": "attacker",
+          "band": "costly_attack_win",
+          "powerRatio": 1.128408763499077,
+          "attackerLoss": 320,
+          "defenderLoss": 247,
+          "attackerStrengthAfter": 865,
+          "defenderStrengthAfter": 781
+        }
+      },
+      {
+        "id": "regional-006-0068",
+        "round": 6,
+        "kind": "territory_captured",
+        "causedBy": "regional-006-0067",
+        "data": {
+          "territoryId": "league_frontier",
+          "attackerForceId": "kingdom_guard",
+          "previousOwnerFactionId": "league",
+          "newOwnerFactionId": "kingdom"
+        }
+      },
+      {
+        "id": "regional-006-0069",
+        "round": 6,
+        "kind": "force_routed",
+        "causedBy": "regional-006-0067",
+        "data": {
+          "forceId": "league_vanguard",
+          "factionId": "league",
+          "fromTerritoryId": "league_frontier",
+          "toTerritoryId": "league_home"
+        }
+      }
+    ]
+  },
+  "error": "RegionalStateValidationError: league_vanguard routed force cannot remain with enemy ready Force"
+}

@@ -1,5 +1,24 @@
 # Regional Control Strategy
 
+## 화면(UI) 구조 — 2026-10-16 새로 작성
+
+화면은 모두 같은 틀을 쓴다. 위쪽은 **무대**(지도, 전투), 아래쪽은 **지휘창**(왼쪽·가운데·오른쪽 세 칸)이다.
+
+| 바꾸고 싶은 것 | 고칠 곳 |
+|---|---|
+| 지휘창 높이, 좌우 칸 너비, 색 | `src/ui/style.css` 맨 위 `:root` 변수 (`--panel-h`, `--panel-left-w`, `--panel-right-w`) |
+| 틀 자체(상단바·무대·지휘창 배치) | `src/ui/layout.ts` |
+| 어떤 상황에 어떤 화면을 보여 줄지 | `src/ui/main.ts`의 `currentFrame` |
+| 버튼이 하는 일 | `src/ui/main.ts`의 `ACTIONS` 표 (버튼에는 `data-act`만 붙인다) |
+| 각 화면의 내용 | `src/ui/screens/` (setup, strategy, battle, events, common) |
+| 지도 그리기·확대·이동 | `src/ui/map.ts` |
+| 화면 문장, 이름 | `src/ui/text.ts` (`이(가)`, `을(를)` 표기는 자동으로 고쳐진다) |
+| 게임 진행(선택, 명령, 전투 순서, 저장) | `src/ui/game.ts` — DOM을 만지지 않는다 |
+
+새 화면은 `Frame`(`top`, `stage`, `panel.left/center/right`, `overlay`)을 돌려주는 함수 하나로 만든다.
+게임 규칙은 `src/regional/`에 있고 UI는 `buildHumanPlayView`가 주는 정보(플레이어가 아는 것)만 쓴다.
+예전 UI(`src/graphics/main.ts`와 CSS)와 그것을 문자열·브라우저로 검사하던 스크립트는 지웠다. 원본은 `C:\doc\codeegional-control-strategy`에 남아 있다.
+
 지역제압형 전략 시뮬레이션의 독립 기획/검증 프로젝트.
 
 ## 이어서 작업할 때 먼저 읽기

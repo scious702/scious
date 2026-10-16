@@ -1,0 +1,127 @@
+// Entry point: picks the screen for the current game state, draws it into the
+// frame, and routes clicks. Every clickable element carries data-act; the
+// ACTIONS table below is the one place that maps those to game calls.
+import { HUMAN_SCENARIOS, buildHumanFunSessionSummary } from '../regional/index.ts';
+import type { ClashTactic, FactionId, GrandStrategy, HumanScenarioId, TerritoryId } from '../regional/index.ts';
+import { Game } from './game.ts';
+import { renderFrame, type Frame } from './layout.ts';
+import { mapFit, mapZoom, resetMapCamera } from './map.ts';
+import { battleReportFrame, preBattleFrame, tacticalFrame } from './screens/battle.ts';
+import { reactionFrame, winnerOverlay } from './screens/events.ts';
+import { setupForm, setupFrame } from './screens/setup.ts';
+import { strategyFrame } from './screens/strategy.ts';
+import { factionName, josa } from './text.ts';
+import './style.css';
+
+const app = document.querySelector<HTMLElement>('#app');
+if (!app) throw new Error('#app not found');
+
+let scheduled = false;
+const game = new Game(() => {
+  if (scheduled) return;
+  scheduled = true;
+  queueMicrotask(() => { scheduled = false; render(); });
+});
+
+/** Which screen to show. Order matters: an active battle wins over queued reports, and so on. */
+const currentFrame = (): Frame => {
+  if (!game.session) return setupFrame(game);
+  if (game.tactical) return tacticalFrame(game, game.tactical);
+  if (game.battleReports[0]) return battleReportFrame(game, game.battleReports[0]);
+  if (game.reactions[0]) return reactionFrame(game, game.reactions[0]);
+  if (game.pendingAttack) return preBattleFrame(game, game.pendingAttack);
+  const frame = strategyFrame(game);
+  return { ...frame, overlay: winnerOverlay(game) ?? frame.overlay };
+};
+
+const render = (): void => {
+  const frame = currentFrame();
+  renderFrame(app, {
+    ...frame,
+    top: frame.top === null ? null : josa(frame.top),
+    panel: {
+      left: frame.panel.left && josa(frame.panel.left),
+      center: josa(frame.panel.center),
+      right: frame.panel.right && josa(frame.panel.right),
+    },
+    overlay: frame.overlay && josa(frame.overlay),
+  });
+  app.inert = game.busy;
+};
+
+const summaryText = (): string => {
+  const session = game.session!;
+  const view = game.view;
+  const s = buildHumanFunSessionSummary(session);
+  const state = session.pendingBattleContact ? '전투 중'
+    : view.winnerFactionId ? (view.winnerFactionId === view.playerFactionId ? '승리' : `패배 (${factionName(view.winnerFactionId)} 승리)`) : '진행 중';
+  return [
+    `[Campaign Playtest] ${HUMAN_SCENARIOS[game.scenarioId].title}`,
+    `세력: ${factionName(view.playerFactionId)} / Seed: ${session.world.seed} / Round: ${view.round} / 상태: ${state}`,
+    `행동: 공격 ${s.attacks} (${s.distinctAttackTerritories}개 영지), 정찰 ${s.scouts}, 재배치 ${s.redeploys}, 철수 ${s.withdrawals}`,
+    `판도: 내 점령 ${s.playerCaptures}, 영지 상실 ${s.playerTerritoriesLost}, 교전 세력 ${s.rivalFactionsEngaged}/${view.factionOrder.length - 1}`,
+    `AI끼리 전투 ${s.aiVsAiBattles}, AI끼리 점령 ${s.aiVsAiCaptures}`,
+  ].join('\n');
+};
+
+type Action = (el: HTMLElement) => void | Promise<void>;
+
+const ACTIONS: Record<string, Action> = {
+  // setup
+  start: () => { resetMapCamera(); game.begin(setupForm.scenarioId, setupForm.factionId, setupForm.seed); },
+  load: () => game.load(),
+  'load-as': el => game.load(el.dataset.id as FactionId),
+  save: () => game.save(),
+  quit: () => { game.quitToSetup(); },
+  // strategy
+  territory: el => game.selectTerritory(el.dataset.id as TerritoryId),
+  force: el => game.selectForce(el.dataset.id!),
+  order: el => { const c = game.legal[Number(el.dataset.index)]; if (c) game.issue(c); },
+  recruit: el => game.startRecruit(el.dataset.id || null),
+  'end-turn': () => game.endTurn(),
+  'map-zoom': el => mapZoom(el.dataset.dir === 'out' ? 'out' : 'in'),
+  'map-fit': () => mapFit(),
+  // dialogs
+  modal: el => game.setModal(el.dataset.modal as 'menu' | 'factions' | 'chronicle'),
+  'modal-close': () => game.setModal(null),
+  'copy-summary': async el => {
+    try { await navigator.clipboard.writeText(summaryText()); el.textContent = '복사됨'; } catch { el.textContent = '복사 실패'; }
+  },
+  'winner-close': () => game.dismissWinner(),
+  // battle
+  'attack-confirm': () => game.confirmAttack(),
+  'attack-cancel': () => game.cancelAttack(),
+  strategy: el => game.chooseStrategy(el.dataset.id as GrandStrategy),
+  tactic: el => game.chooseTactic(el.dataset.id as ClashTactic),
+  'playback-skip': el => game.finishPlayback(Number(el.dataset.id) as 1 | 2 | 3),
+  'encounter-ok': () => game.acknowledgeEncounter(),
+  'battle-resolve': () => game.resolveBattle(),
+  'report-ok': () => game.dismissBattleReport(),
+  'reaction-ok': () => game.dismissReaction(),
+};
+
+const CHANGES: Record<string, (el: HTMLInputElement | HTMLSelectElement) => void> = {
+  'setup-scenario': el => { setupForm.scenarioId = el.value as HumanScenarioId; render(); },
+  'setup-faction': el => { setupForm.factionId = el.value as FactionId; render(); },
+  'setup-seed': el => { const n = Number(el.value); if (Number.isFinite(n)) setupForm.seed = Math.trunc(n); },
+};
+
+app.addEventListener('click', event => {
+  const el = (event.target as HTMLElement).closest<HTMLElement>('[data-act]');
+  if (!el || (el as HTMLButtonElement).disabled) return;
+  const action = ACTIONS[el.dataset.act!];
+  if (!action) return;
+  event.preventDefault();
+  void Promise.resolve(action(el)).catch(error => console.error(error));
+});
+
+app.addEventListener('change', event => {
+  const el = (event.target as HTMLElement).closest<HTMLInputElement | HTMLSelectElement>('[data-change]');
+  if (el) CHANGES[el.dataset.change!]?.(el);
+});
+
+document.addEventListener('keydown', event => {
+  if (event.key === 'Escape' && game.modal) game.setModal(null);
+});
+
+void game.restoreBattle().finally(render);
