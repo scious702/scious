@@ -17,7 +17,7 @@
 
 새 화면은 `Frame`(`top`, `stage`, `panel.left/center/right`, `overlay`)을 돌려주는 함수 하나로 만든다.
 게임 규칙은 `src/regional/`에 있고 UI는 `buildHumanPlayView`가 주는 정보(플레이어가 아는 것)만 쓴다.
-예전 UI(`src/graphics/main.ts`와 CSS)와 그것을 문자열·브라우저로 검사하던 스크립트는 지웠다. 원본은 `C:\doc\codeegional-control-strategy`에 남아 있다.
+예전 UI(`src/graphics/main.ts`와 CSS)와 그것을 문자열·브라우저로 검사하던 스크립트는 지웠다. 원본은 `C:\doc\code\regional-control-strategy`에 남아 있다.
 
 지역제압형 전략 시뮬레이션의 독립 기획/검증 프로젝트.
 
