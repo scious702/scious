@@ -13,7 +13,7 @@ import {
   commanderById,
   type Slot,
 } from '../../arena/roster.ts';
-import { LANE_NAME, START_ENVOYS, armyName, brokenShare, centerTeam, crisisOptions, freeOrderCost, playerArmies, time, type Lane } from '../../arena/sim.ts';
+import { LANE_NAME, START_ENVOYS, armyName, planBehaviour, brokenShare, centerTeam, crisisOptions, freeOrderCost, playerArmies, time, type Lane } from '../../arena/sim.ts';
 import { SLOT_SEATS, SPEEDS, type Arena } from '../arena.ts';
 import { arenaStage, drawArena, drawPlan } from '../arena-stage.ts';
 import type { Frame } from '../layout.ts';
@@ -59,6 +59,7 @@ const planFrame = (arena: Arena): Frame => {
           ${(['attack', 'hold'] as const).map(st => `<option value="${st}" ${p.stance === st ? 'selected' : ''}>${STANCE_NAME[st]}</option>`).join('')}
         </select></label>` : '<span class="seat muted">지휘관 없음 · 내 명령으로만 움직임</span>'}
       ${seats}
+      <small class="plan-behaviour">→ ${esc(planBehaviour(p))}</small>
     </div>`;
   }).join('');
 

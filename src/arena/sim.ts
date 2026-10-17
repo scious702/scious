@@ -242,6 +242,21 @@ export const createBattle = (seed: number, plan: ArmyPlan[], presetId: string): 
   return b;
 };
 
+/** What an army will do on its own, in one line, for the plan screen. */
+export const planBehaviour = (p: ArmyPlan): string => {
+  if (p.slot.startsWith('free')) return '내가 보낼 때까지 뒤에서 대기';
+  const tags = commanderById(p.commanders[0] ?? '')?.tags ?? [];
+  const wing = p.slot === 'left' || p.slot === 'right';
+  if (wing && p.kind === 'cavalry' && p.stance === 'attack' && tags.includes('mobile')) return '시작하자마자 바깥쪽으로 돌아 적 중앙의 측면을 친다. 그동안 이 자리가 빈다';
+  const parts: string[] = [];
+  parts.push(p.stance === 'attack' ? '앞의 적에게 전진' : '제자리에서 다가오는 적만 상대');
+  if (tags.includes('aggressive')) parts.push('적이 무너지면 쫓으려 함');
+  if (tags.includes('cautious')) parts.push('느리지만 쫓지 않음');
+  if (tags.includes('steadfast')) parts.push('대형이 잘 안 무너짐');
+  if (tags.length === 0) parts.push('지휘관 없음: 스스로 대응하지 못함');
+  return parts.join(' · ');
+};
+
 // ---- perception ----
 
 const visionRange = (b: Battle, viewer: Army): number => {
@@ -391,6 +406,9 @@ const stepToward = (b: Battle, a: Army, x: number, y: number, stopAt: number): b
   return false;
 };
 
+/** Cavalry on a flanking route keeps riding past anyone who bars the way (taking hits) instead of stopping to fight. */
+const ridingPast = (a: Army): boolean => a.kind === 'cavalry' && a.order?.kind === 'attack' && a.order.via.length > 0;
+
 const move = (b: Battle, a: Army): void => {
   if (a.status === 'gone') return;
   if (a.status === 'routing') {
@@ -403,7 +421,7 @@ const move = (b: Battle, a: Army): void => {
     return;
   }
   const contacts = inContact(b, a);
-  if (contacts.length > 0) {
+  if (contacts.length > 0 && !ridingPast(a)) {
     // Stand and fight; face the primary foe.
     const facingFoe = a.order?.kind === 'face' && b.tick >= a.order.from ? armyById(b, a.order.targetId) : undefined;
     const primary = facingFoe && contacts.includes(facingFoe) ? facingFoe : contacts.find(c => c.id === a.targetId) ?? contacts[0];
@@ -451,6 +469,11 @@ const move = (b: Battle, a: Army): void => {
     stepToward(b, a, seen.x, seen.y, CONTACT - 1);
     return;
   }
+  // No enemy in sight: an attacking army marches up its own lane to find one.
+  if (a.stance === 'attack' && !a.slot.startsWith('free')) {
+    stepToward(b, a, a.side === 'player' ? FIELD.width - 30 : 30, laneY(a), 0.5);
+    return;
+  }
   stepToward(b, a, a.homeX, a.homeY, 0.5);
   if (dist(a, { x: a.homeX, y: a.homeY }) < 1) turnToward(a, a.side === 'player' ? 0 : Math.PI);
 };
@@ -476,7 +499,7 @@ const separate = (b: Battle): void => {
 // ---- combat ----
 
 const ATTACK: Record<UnitKind, number> = { infantry: 1, cavalry: 1.3 };
-const K = 0.0005;
+const K = 0.00038;
 
 const powerMods = (b: Battle, a: Army, victim: Army): number => {
   let m = effect(a, 'power', b.tick);
@@ -509,7 +532,7 @@ const combat = (b: Battle): void => {
   for (const a of b.armies) {
     if (a.status !== 'ready') continue;
     const contacts = inContact(b, a);
-    if (contacts.length === 0) continue;
+    if (contacts.length === 0 || ridingPast(a)) continue;
     const victim = contacts.find(c => c.id === a.targetId) ?? contacts.reduce((p, q) => dist(a, p) <= dist(a, q) ? p : q);
     let mult = ATTACK[a.kind] * (0.5 + a.morale / 200) * (0.55 + a.cohesion / 220) * (1 - a.fatigue / 250) * powerMods(b, a, victim);
     if (a.kind === 'cavalry' && b.tick <= a.chargeUntil) mult *= 2.2;

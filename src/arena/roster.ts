@@ -125,7 +125,7 @@ export interface ArmyPlan {
 export const DEFAULT_PLAYER_PLAN: ArmyPlan[] = [
   { slot: 'center', kind: 'infantry', men: 900, veteran: true, stance: 'attack', commanders: ['karen', 'leon', 'erin'] },
   { slot: 'left', kind: 'infantry', men: 600, veteran: false, stance: 'attack', commanders: ['brita'] },
-  { slot: 'right', kind: 'cavalry', men: 500, veteran: false, stance: 'attack', commanders: ['mira'] },
+  { slot: 'right', kind: 'infantry', men: 600, veteran: false, stance: 'attack', commanders: ['mira'] },
   { slot: 'free1', kind: 'infantry', men: 500, veteran: false, stance: 'hold', commanders: [] },
   { slot: 'free2', kind: 'cavalry', men: 400, veteran: false, stance: 'hold', commanders: [] },
 ];
@@ -160,8 +160,8 @@ export const ENEMY_PRESETS: EnemyPreset[] = [
     armies: [
       { slot: 'center', kind: 'infantry', men: 900, veteran: false, stance: 'attack', tags: ['mobile'] },
       { slot: 'left', kind: 'infantry', men: 600, veteran: false, stance: 'attack', tags: ['aggressive'] },
-      { slot: 'right', kind: 'infantry', men: 600, veteran: false, stance: 'hold', tags: ['cautious'] },
-      { slot: 'free1', kind: 'cavalry', men: 400, veteran: true, stance: 'hold', tags: [] },
+      { slot: 'right', kind: 'infantry', men: 600, veteran: false, stance: 'attack', tags: ['cautious'] },
+      { slot: 'free1', kind: 'cavalry', men: 500, veteran: true, stance: 'hold', tags: [] },
       { slot: 'free2', kind: 'infantry', men: 400, veteran: false, stance: 'hold', tags: [] },
     ],
   },

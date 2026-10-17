@@ -356,3 +356,4 @@ span.seat { align-self: center; font-size: 12px; }
 .loss-table { width: 100%; border-collapse: collapse; font-size: 13px; margin: 6px 0 10px; }
 .loss-table td { padding: 2px 6px; border-bottom: 1px solid var(--line); }
 .loss-table .num { text-align: right; }
+.plan-behaviour { flex-basis: 100%; color: var(--text-dim); font-size: 12px; }
