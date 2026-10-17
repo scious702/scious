@@ -112,22 +112,33 @@ check('AR09_ARCHERS_SHOOT_ONLY_WHAT_THEIR_SIDE_SEES', () => {
   }
 });
 
-check('AR10_BRACED_INFANTRY_HOLDS_A_FRONTAL_CAVALRY_ATTACK', () => {
-  // Same numbers, head-on, nothing else on the field: the infantry should win.
+check('AR10_BRACED_SPEARS_HOLD_A_FRONTAL_CAVALRY_CHARGE', () => {
+  // Same numbers, head-on, nothing else on the field: the spearmen should win.
   let infantryWins = 0;
   for (let seed = 1; seed <= 4; seed++) {
     const b = createBattle(seed, plan(), 'mobile');
     const cav = b.armies.find(a => a.id === 'player-left')!;
     const inf = b.armies.find(a => a.id === 'enemy-right')!;
     for (const a of b.armies) if (a !== cav && a !== inf) { a.status = 'gone'; a.x = -999; a.maxMen = 0.001; }
-    for (const [a, kind] of [[cav, 'cavalry'], [inf, 'infantry']] as const) Object.assign(a, { kind, men: 600, maxMen: 600, morale: 72, baseMorale: 72, cohesion: 100, tags: [], commanders: [], veteran: false, effects: [], order: null });
+    for (const [a, kind] of [[cav, 'cavalry'], [inf, 'spear']] as const) Object.assign(a, { kind, men: 600, maxMen: 600, morale: 72, baseMorale: 72, cohesion: 100, tags: [], commanders: [], veteran: false, effects: [], order: null });
     inf.x = 100; inf.y = 45; inf.facing = Math.PI; inf.stance = 'hold'; inf.homeX = 100; inf.homeY = 45;
     cav.x = 65; cav.y = 45; cav.facing = 0; cav.order = { kind: 'attack', targetId: inf.id, via: [] };
-    b.perception.player[inf.id] = { x: 100, y: 45, tick: 0, px: 100, py: 45, ptick: 0, visible: true, status: 'ready', men: 600, kind: 'infantry' };
+    b.perception.player[inf.id] = { x: 100, y: 45, tick: 0, px: 100, py: 45, ptick: 0, visible: true, status: 'ready', men: 600, kind: 'spear' };
     while (cav.status === 'ready' && inf.status === 'ready' && b.tick < 3000) { b.crisis = null; step(b); }
     if (inf.status === 'ready') infantryWins++;
   }
   assert.ok(infantryWins >= 3, `infantry won ${infantryWins}/4`);
 });
 
-console.log(`Battle arena: ${passed}/10 PASS`);
+check('AR11_RESERVES_FOLLOW_THE_CENTER_UNTIL_ORDERED', () => {
+  const b = createBattle(6, plan(), 'steadfast');
+  const center = b.armies.find(a => a.id === 'player-center')!;
+  const reserve = b.armies.find(a => a.id === 'player-free2')!;
+  for (let i = 0; i < 400 && !b.result; i++) { if (b.crisis) choose(b, 'delegate'); else step(b); }
+  assert.ok(center.x > 60, 'center has advanced');
+  assert.ok(Math.hypot(reserve.x - center.x, reserve.y - center.y) < 25, 'reserve kept up with the center');
+  if (!b.crisis) assert.ok(orderFree(b, reserve.id, 'left'));
+  assert.equal(reserve.follow, false, 'an order ends following');
+});
+
+console.log(`Battle arena: ${passed}/11 PASS`);

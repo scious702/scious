@@ -104,6 +104,19 @@ const drawBlock = (ctx: CanvasRenderingContext2D, v: View, b: Block, t: number):
     ctx.closePath();
     ctx.fillStyle = fill;
     ctx.fill();
+  } else if (b.kind === 'spear') {
+    // Two ranks plus spear points sticking out the front.
+    for (let row = -1; row <= 1; row += 2) {
+      for (let k = -w / 2 + 1; k < w / 2 - 0.5; k += 1.2) ctx.fillRect(row * 0.8 * s - 0.25 * s, k * s, 0.5 * s, 0.5 * s);
+    }
+    ctx.strokeStyle = '#e8e2cc';
+    ctx.lineWidth = Math.max(1, 0.25 * s);
+    for (let k = -w / 2 + 0.8; k < w / 2; k += 1.4) {
+      ctx.beginPath();
+      ctx.moveTo((d / 2) * s, k * s);
+      ctx.lineTo((d / 2 + 1.5) * s, k * s);
+      ctx.stroke();
+    }
   } else if (b.kind === 'archer') {
     // A thin loose line with a bow-curve in front.
     for (let k = -w / 2 + 1; k < w / 2 - 0.5; k += 1.6) ctx.fillRect(-0.25 * s, k * s, 0.5 * s, 0.5 * s);
@@ -250,6 +263,17 @@ export const drawPlan = (plan: ArmyPlan[]): void => {
   const v = fitView(canvas);
   drawField(ctx, v);
   const homes: Record<Slot, [number, number]> = { center: [34, 45], left: [34, 22], right: [34, 68], free1: [22, 33], free2: [22, 57] };
+  // Reserves keep pace behind the center: show that link.
+  ctx.save();
+  ctx.setLineDash([3, 4]);
+  ctx.strokeStyle = '#cfe0ff66';
+  for (const slot of ['free1', 'free2'] as const) {
+    ctx.beginPath();
+    ctx.moveTo(v.ox + homes.center[0] * v.scale, v.oy + homes.center[1] * v.scale);
+    ctx.lineTo(v.ox + homes[slot][0] * v.scale, v.oy + homes[slot][1] * v.scale);
+    ctx.stroke();
+  }
+  ctx.restore();
   for (const p of plan) {
     const [x, y] = homes[p.slot];
     const lead = commanderById(p.commanders[0] ?? '');

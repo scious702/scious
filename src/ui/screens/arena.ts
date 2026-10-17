@@ -84,6 +84,10 @@ const planFrame = (arena: Arena): Frame => {
       right: `<label>상대
           <select data-change="arena-preset">${ENEMY_PRESETS.map(p => `<option value="${p.id}" ${p.id === arena.presetId ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select></label>
         <p class="muted">${esc(preset.summary)}</p>
+        <p class="scout-report"><b>정찰 보고</b> ${UNIT_KINDS.map(k => {
+          const men = preset.armies.filter(a => a.kind === k).reduce((sum, a) => sum + a.men, 0);
+          return men ? `${KIND_NAME[k]} 약 ${num(Math.round(men / 100) * 100)}` : '';
+        }).filter(Boolean).join(' · ')}<br><small>배치는 전투가 시작되어야 보입니다.</small></p>
         <label>전투 시드 <input data-change="arena-seed" type="number" step="1" value="${arena.seed}"></label>
         <p class="muted">전령 ${START_ENVOYS}개로 시작합니다. 빈 군대 투입·방향 전환에 1개, 중앙 후퇴에 2개. 지휘관 능력은 전령 없이 한 번씩.</p>
         <div class="orders"><button class="primary big" data-act="arena-start">전투 개시</button></div>`,

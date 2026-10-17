@@ -106,9 +106,10 @@ export const SLOT_NAME: Record<Slot, string> = {
   free2: '제5군',
 };
 
-export type UnitKind = 'infantry' | 'cavalry' | 'archer';
-export const KIND_NAME: Record<UnitKind, string> = { infantry: '보병', cavalry: '기병', archer: '궁병' };
-export const UNIT_KINDS: UnitKind[] = ['infantry', 'cavalry', 'archer'];
+/** 'infantry' is sword infantry (검병). */
+export type UnitKind = 'infantry' | 'spear' | 'cavalry' | 'archer';
+export const KIND_NAME: Record<UnitKind, string> = { infantry: '검병', spear: '창병', cavalry: '기병', archer: '궁병' };
+export const UNIT_KINDS: UnitKind[] = ['infantry', 'spear', 'cavalry', 'archer'];
 
 export type Stance = 'attack' | 'hold';
 export const STANCE_NAME: Record<Stance, string> = { attack: '공세', hold: '수비' };
@@ -126,7 +127,7 @@ export interface ArmyPlan {
 export const DEFAULT_PLAYER_PLAN: ArmyPlan[] = [
   { slot: 'center', kind: 'infantry', men: 900, veteran: true, stance: 'attack', commanders: ['karen', 'leon', 'erin'] },
   { slot: 'left', kind: 'infantry', men: 600, veteran: false, stance: 'attack', commanders: ['brita'] },
-  { slot: 'right', kind: 'infantry', men: 600, veteran: false, stance: 'attack', commanders: ['mira'] },
+  { slot: 'right', kind: 'spear', men: 600, veteran: false, stance: 'attack', commanders: ['mira'] },
   { slot: 'free1', kind: 'archer', men: 400, veteran: false, stance: 'hold', commanders: [] },
   { slot: 'free2', kind: 'cavalry', men: 400, veteran: false, stance: 'hold', commanders: [] },
 ];
@@ -159,11 +160,11 @@ export const ENEMY_PRESETS: EnemyPreset[] = [
     summary: '예비 기병으로 측면 우회를 노린다.',
     flankEagerness: 0.9,
     armies: [
-      { slot: 'center', kind: 'infantry', men: 900, veteran: false, stance: 'attack', tags: ['mobile'] },
-      { slot: 'left', kind: 'infantry', men: 600, veteran: false, stance: 'attack', tags: ['aggressive'] },
-      { slot: 'right', kind: 'infantry', men: 600, veteran: false, stance: 'attack', tags: ['cautious'] },
-      { slot: 'free1', kind: 'cavalry', men: 500, veteran: true, stance: 'hold', tags: [] },
-      { slot: 'free2', kind: 'archer', men: 400, veteran: false, stance: 'hold', tags: [] },
+      { slot: 'center', kind: 'infantry', men: 1050, veteran: false, stance: 'attack', tags: ['mobile'] },
+      { slot: 'left', kind: 'infantry', men: 700, veteran: false, stance: 'attack', tags: ['aggressive'] },
+      { slot: 'right', kind: 'spear', men: 700, veteran: false, stance: 'attack', tags: ['cautious'] },
+      { slot: 'free1', kind: 'cavalry', men: 600, veteran: true, stance: 'hold', tags: [] },
+      { slot: 'free2', kind: 'archer', men: 450, veteran: false, stance: 'hold', tags: [] },
     ],
   },
   {
@@ -172,11 +173,11 @@ export const ENEMY_PRESETS: EnemyPreset[] = [
     summary: '진형을 지키며 버티고, 무너진 곳을 예비대로 메운다.',
     flankEagerness: 0.2,
     armies: [
-      { slot: 'center', kind: 'infantry', men: 900, veteran: true, stance: 'hold', tags: ['steadfast'] },
-      { slot: 'left', kind: 'infantry', men: 600, veteran: false, stance: 'hold', tags: ['steadfast'] },
-      { slot: 'right', kind: 'infantry', men: 600, veteran: false, stance: 'hold', tags: ['cautious'] },
-      { slot: 'free1', kind: 'infantry', men: 400, veteran: false, stance: 'hold', tags: [] },
-      { slot: 'free2', kind: 'archer', men: 400, veteran: false, stance: 'hold', tags: [] },
+      { slot: 'center', kind: 'spear', men: 1050, veteran: true, stance: 'hold', tags: ['steadfast'] },
+      { slot: 'left', kind: 'infantry', men: 700, veteran: false, stance: 'hold', tags: ['steadfast'] },
+      { slot: 'right', kind: 'spear', men: 700, veteran: false, stance: 'hold', tags: ['cautious'] },
+      { slot: 'free1', kind: 'infantry', men: 450, veteran: false, stance: 'hold', tags: [] },
+      { slot: 'free2', kind: 'archer', men: 450, veteran: false, stance: 'hold', tags: [] },
     ],
   },
   {
@@ -185,11 +186,11 @@ export const ENEMY_PRESETS: EnemyPreset[] = [
     summary: '전 전선에서 밀고 들어오고, 무너진 적을 끝까지 쫓는다.',
     flankEagerness: 0.6,
     armies: [
-      { slot: 'center', kind: 'infantry', men: 900, veteran: true, stance: 'attack', tags: ['aggressive'] },
-      { slot: 'left', kind: 'cavalry', men: 400, veteran: false, stance: 'attack', tags: ['aggressive', 'mobile'] },
-      { slot: 'right', kind: 'infantry', men: 600, veteran: false, stance: 'attack', tags: ['aggressive'] },
-      { slot: 'free1', kind: 'cavalry', men: 300, veteran: false, stance: 'hold', tags: [] },
-      { slot: 'free2', kind: 'infantry', men: 500, veteran: false, stance: 'hold', tags: [] },
+      { slot: 'center', kind: 'infantry', men: 1050, veteran: true, stance: 'attack', tags: ['aggressive'] },
+      { slot: 'left', kind: 'cavalry', men: 450, veteran: false, stance: 'attack', tags: ['aggressive', 'mobile'] },
+      { slot: 'right', kind: 'spear', men: 700, veteran: false, stance: 'attack', tags: ['aggressive'] },
+      { slot: 'free1', kind: 'cavalry', men: 350, veteran: false, stance: 'hold', tags: [] },
+      { slot: 'free2', kind: 'spear', men: 600, veteran: false, stance: 'hold', tags: [] },
     ],
   },
 ];

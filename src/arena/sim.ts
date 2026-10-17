@@ -78,6 +78,8 @@ export interface Army {
   arrows: number;
   /** Archers: the army being shot at this tick (for drawing). */
   shootingId: string | null;
+  /** Reserves (4th/5th armies) keep pace behind their own center until given an order. */
+  follow: boolean;
 }
 
 interface Seen { x: number; y: number; tick: number; px: number; py: number; ptick: number; visible: boolean; status: Army['status']; men: number; kind: UnitKind }
@@ -183,9 +185,9 @@ const enemyLog = (b: Battle, text: string): void => { b.enemyLog.push({ tick: b.
 // ---- unit kinds ----
 
 /**
- * What each kind is good at. Infantry holds a front; cavalry hits hard on the
- * charge and from the side but tires in a long melee and breaks on braced
- * infantry; archers hurt from range and fold when caught.
+ * Unit kinds, after Total War's rock-paper-scissors: cavalry rides down
+ * swordsmen and archers but is stopped by spears; swordsmen cut through
+ * spearmen; archers lose every melee and are there to shoot.
  */
 export interface UnitProfile {
   speed: number;
@@ -207,15 +209,78 @@ export interface UnitProfile {
 }
 
 export const UNIT: Record<UnitKind, UnitProfile> = {
-  infantry: { speed: 0.13, turn: 0.06, turnEngaged: 0.022, melee: 1.0, cohesionTaken: 0.85, moraleTaken: 0.9, charge: 1, chargeTicks: 0, meleeFatigue: 0.025, range: 0, volley: 0, ammo: 0 },
-  cavalry: { speed: 0.3, turn: 0.12, turnEngaged: 0.04, melee: 0.8, cohesionTaken: 1, moraleTaken: 1, charge: 3, chargeTicks: 45, meleeFatigue: 0.06, range: 0, volley: 0, ammo: 0 },
-  archer: { speed: 0.12, turn: 0.07, turnEngaged: 0.03, melee: 0.45, cohesionTaken: 1.4, moraleTaken: 1.3, charge: 1, chargeTicks: 0, meleeFatigue: 0.03, range: 24, volley: 0.5, ammo: 900 },
+  infantry: { speed: 0.13, turn: 0.06, turnEngaged: 0.022, melee: 1, cohesionTaken: 0.85, moraleTaken: 0.9, charge: 1, chargeTicks: 0, meleeFatigue: 0.025, range: 0, volley: 0, ammo: 0 },
+  spear: { speed: 0.12, turn: 0.05, turnEngaged: 0.02, melee: 1, cohesionTaken: 0.8, moraleTaken: 0.9, charge: 1, chargeTicks: 0, meleeFatigue: 0.025, range: 0, volley: 0, ammo: 0 },
+  cavalry: { speed: 0.3, turn: 0.12, turnEngaged: 0.04, melee: 1, cohesionTaken: 1, moraleTaken: 1, charge: 2.5, chargeTicks: 45, meleeFatigue: 0.05, range: 0, volley: 0, ammo: 0 },
+  archer: { speed: 0.12, turn: 0.07, turnEngaged: 0.03, melee: 0.5, cohesionTaken: 1.4, moraleTaken: 1.3, charge: 1, chargeTicks: 0, meleeFatigue: 0.03, range: 24, volley: 0.5, ammo: 900 },
 };
 
-/** Braced infantry (good cohesion, facing the horses) blunts a cavalry attack. */
-const BRACED = 0.55;
+/**
+ * Melee damage multiplier: MATCHUP[attacker][defender]. The one table to edit
+ * when tuning who beats whom.
+ */
+export const MATCHUP: Record<UnitKind, Record<UnitKind, number>> = {
+  infantry: { infantry: 1, spear: 1.35, cavalry: 0.9, archer: 1.2 },
+  spear: { infantry: 0.75, spear: 1, cavalry: 1.8, archer: 1.1 },
+  cavalry: { infantry: 1.3, spear: 0.45, cavalry: 1, archer: 1.7 },
+  archer: { infantry: 1, spear: 1, cavalry: 1, archer: 1 },
+};
+
+/**
+ * Spearmen facing the horses with their line intact ("braced") cancel the
+ * charge. Hit from the side or rear, or with a broken line, they are just men.
+ */
+const bracedAgainst = (attacker: Army, victim: Army, where: 'front' | 'flank' | 'rear'): boolean =>
+  attacker.kind === 'cavalry' && victim.kind === 'spear' && where === 'front' && victim.cohesion > 50;
 
 const canShoot = (a: Army): boolean => a.kind === 'archer' && a.arrows > 0;
+
+// ---- reserves ----
+
+/** How far behind and to the side of the center the reserves keep. */
+export const FOLLOW = { back: 12, side: 12 } as const;
+
+/** The spot a reserve keeps relative to its center (in the side's own forward direction). */
+export const followPoint = (side: Side, slot: Slot, center: { x: number; y: number }): { x: number; y: number } => {
+  const forward = side === 'player' ? 1 : -1;
+  const lateral = (slot === 'free1' ? -1 : 1) * forward;
+  return { x: center.x - forward * FOLLOW.back, y: clamp(center.y + lateral * FOLLOW.side, 3, FIELD.height - 3) };
+};
+
+/** A reserve still following moves its home to its spot behind the center. */
+const updateFollow = (b: Battle, a: Army): void => {
+  if (!a.follow || a.order) return;
+  const center = b.armies.find(c => c.side === a.side && c.slot === 'center');
+  if (!center || center.status !== 'ready') { a.follow = false; return; }
+  const spot = followPoint(a.side, a.slot, center);
+  a.homeX = spot.x;
+  a.homeY = spot.y;
+};
+
+/**
+ * Order to attack a foe. If a friend is already fighting it, go around that
+ * friend and come in from the side instead of pushing through our own line.
+ */
+const attackOrder = (b: Battle, a: Army, foe: Army): Order => {
+  const friendOnIt = b.armies.some(f => f.side === a.side && f !== a && f.status === 'ready' && dist(f, foe) <= CONTACT);
+  if (!friendOnIt) return { kind: 'attack', targetId: foe.id, via: [] };
+  const sideSign = a.y >= foe.y ? 1 : -1;
+  const back = a.side === 'player' ? -1 : 1;
+  return { kind: 'attack', targetId: foe.id, via: [{ x: foe.x + back * 2, y: clamp(foe.y + sideSign * 13, 3, FIELD.height - 3) }] };
+};
+
+/**
+ * A reserve that is still following, or was told to hold, waits for enemies to
+ * come close. Once sent somewhere to fight it acts like any line army there.
+ */
+const waiting = (a: Army): boolean => a.slot.startsWith('free') && (a.follow || a.stance === 'hold');
+
+/** Gives a reserve an order: from now on it goes where it is sent, not after the center. */
+const commit = (a: Army, order: Order): void => {
+  a.order = order;
+  a.follow = false;
+  a.stance = 'attack';
+};
 
 // ---- setup ----
 
@@ -239,7 +304,7 @@ const makeArmy = (
     x, y, facing: side === 'player' ? 0 : Math.PI, homeX: x, homeY: y,
     status: 'ready', targetId: null, order: null, pursuing: false, effects: [],
     runUp: 0, chargeUntil: 0, stopUntil: 0, rallied: false,
-    arrows: UNIT[kind].ammo, shootingId: null,
+    arrows: UNIT[kind].ammo, shootingId: null, follow: slot.startsWith('free'),
   };
 };
 
@@ -286,7 +351,9 @@ export const createBattle = (seed: number, plan: ArmyPlan[], presetId: string): 
 
 /** What an army will do on its own, in one line, for the plan screen. */
 export const planBehaviour = (p: ArmyPlan): string => {
-  if (p.slot.startsWith('free')) return p.kind === 'archer' ? '내가 보낼 때까지 뒤에서 대기 (보내면 사거리에서 멈춰 쏜다)' : '내가 보낼 때까지 뒤에서 대기';
+  if (p.slot.startsWith('free')) return p.kind === 'archer'
+    ? '중앙군 뒤를 따라다닌다 · 사거리에 들어온 적은 쏜다 · 보내면 그쪽으로 간다'
+    : '중앙군 뒤를 따라다닌다 · 가까이 온 적만 상대 · 보내면 그쪽으로 간다';
   if (p.kind === 'archer') return `${p.stance === 'attack' ? '사거리까지 다가가' : '제자리에서'} 쏜다 · 적이 붙으면 물러서고, 잡히면 약하다 · 화살은 1분치`;
   const tags = commanderById(p.commanders[0] ?? '')?.tags ?? [];
   const wing = p.slot === 'left' || p.slot === 'right';
@@ -351,7 +418,7 @@ const chooseTarget = (b: Battle, a: Army): void => {
   a.pursuing = false;
   const enemies = known(b, a.side).filter(e => e.seen.status !== 'routing' || dist(a, e.seen) < CONTACT);
   if (enemies.length === 0) { a.targetId = null; return; }
-  const free = a.slot.startsWith('free');
+  const free = waiting(a);
   const holdRadius = free ? 14 : 26;
   const candidates = a.stance === 'hold' || free
     ? enemies.filter(e => dist({ x: a.homeX, y: a.homeY }, e.seen) < holdRadius || dist(a, e.seen) < CONTACT + 2)
@@ -370,7 +437,17 @@ const enemyGeneral = (b: Battle): void => {
   const mine = b.armies.filter(a => a.side === 'enemy');
   const seen = known(b, 'enemy');
   const seenCenter = seen.find(e => e.army.slot === 'center');
+  // Archers it can see, close enough to be shooting at its armies.
+  const shooters = seen.filter(e => e.army.kind === 'archer' && e.seen.status === 'ready'
+    && mine.some(m => m.status === 'ready' && dist(m, e.seen) <= UNIT.archer.range + 2));
   for (const f of mine.filter(a => a.slot.startsWith('free') && a.status === 'ready' && !b.enemyCommitted.includes(a.id))) {
+    if (f.kind !== 'archer' && shooters.length > 0 && b.tick > 300) {
+      const prey = shooters.sort((p, q) => dist(f, p.seen) - dist(f, q.seen))[0];
+      commit(f, { kind: 'attack', targetId: prey.army.id, via: [] });
+      b.enemyCommitted.push(f.id);
+      enemyLog(b, `화살을 쏘는 아군 궁병을 잡으라고 ${armyName(f)}을(를) 보냈다.`);
+      continue;
+    }
     if (f.kind === 'cavalry') {
       if (b.tick < 150 || !seenCenter) continue;
       // Exposure on each edge: the player's wing there is broken, missing, or busy.
@@ -387,21 +464,21 @@ const enemyGeneral = (b: Battle): void => {
       const edgeY = top ? 9 : FIELD.height - 9;
       const archers = seen.find(e => e.army.kind === 'archer' && e.seen.status === 'ready');
       const goal = archers ?? seenCenter;
-      f.order = { kind: 'attack', targetId: goal.army.id, via: [{ x: 84, y: edgeY }, { x: goal.seen.x - 16, y: (edgeY + goal.seen.y) / 2 }] };
+      commit(f, { kind: 'attack', targetId: goal.army.id, via: [{ x: 84, y: edgeY }, { x: goal.seen.x - 16, y: (edgeY + goal.seen.y) / 2 }] });
       b.enemyCommitted.push(f.id);
       enemyLog(b, `${armyName(f)}을(를) ${top ? '위쪽' : '아래쪽'} 숲길로 돌려 ${archers ? '아군 궁병' : '아군 중앙 뒤'}을(를) 노렸다.`);
     } else {
       const ownWingBroken = mine.find(a => (a.slot === 'left' || a.slot === 'right') && a.status !== 'ready');
       const ownCenter = mine.find(a => a.slot === 'center')!;
       if (ownWingBroken) {
-        f.order = { kind: 'move', x: ownWingBroken.homeX - 6, y: ownWingBroken.homeY, hold: true };
+        commit(f, { kind: 'move', x: ownWingBroken.homeX - 6, y: ownWingBroken.homeY, hold: true });
         f.stance = 'hold';
         f.homeX = ownWingBroken.homeX - 6;
         f.homeY = ownWingBroken.homeY;
         b.enemyCommitted.push(f.id);
         enemyLog(b, `${armyName(f)}(으)로 무너진 ${SLOT_NAME[ownWingBroken.slot]} 자리를 메웠다.`);
-      } else if (ownCenter.status === 'ready' && ownCenter.morale < 50 && seenCenter) {
-        f.order = { kind: 'attack', targetId: seenCenter.army.id, via: [{ x: seenCenter.seen.x + 12, y: seenCenter.seen.y + (f.y < 45 ? -10 : 10) }] };
+      } else if (ownCenter.status === 'ready' && ownCenter.morale < 62 && seenCenter && inContact(b, ownCenter).length > 0) {
+        commit(f, { kind: 'attack', targetId: seenCenter.army.id, via: [{ x: seenCenter.seen.x + 12, y: seenCenter.seen.y + (f.y < 45 ? -10 : 10) }] });
         b.enemyCommitted.push(f.id);
         enemyLog(b, `흔들리는 중앙을 돕기 위해 ${armyName(f)}을(를) 투입했다.`);
       }
@@ -500,6 +577,7 @@ const move = (b: Battle, a: Army): void => {
     return;
   }
   if (b.tick < a.stopUntil || hasEffect(a, 'hold', b.tick)) return;
+  updateFollow(b, a);
   if (canShoot(a) && skirmish(b, a)) return;
 
   const order = a.order;
@@ -540,7 +618,7 @@ const move = (b: Battle, a: Army): void => {
     return;
   }
   // No enemy in sight: an attacking army marches up its own lane to find one.
-  if (a.stance === 'attack' && !a.slot.startsWith('free')) {
+  if (a.stance === 'attack' && !waiting(a)) {
     stepToward(b, a, a.side === 'player' ? FIELD.width - 30 : 30, laneY(a), 0.5);
     return;
   }
@@ -604,15 +682,16 @@ const combat = (b: Battle): void => {
     if (contacts.length === 0 || ridingPast(a)) continue;
     const victim = contacts.find(c => c.id === a.targetId) ?? contacts.reduce((p, q) => dist(a, p) <= dist(a, q) ? p : q);
     let mult = UNIT[a.kind].melee * (0.5 + a.morale / 200) * (0.55 + a.cohesion / 220) * (1 - a.fatigue / 250) * powerMods(b, a, victim);
-    const charging = a.kind === 'cavalry' && b.tick <= a.chargeUntil;
-    if (charging) mult *= UNIT.cavalry.charge;
     const { mult: sideMult, where } = sideMultiplier(b, victim, a);
-    const braced = a.kind === 'cavalry' && victim.kind === 'infantry' && where === 'front' && victim.cohesion > 55;
-    if (braced) mult *= BRACED;
+    const braced = bracedAgainst(a, victim, where);
+    const charging = a.kind === 'cavalry' && b.tick <= a.chargeUntil && !braced;
+    if (charging) mult *= UNIT.cavalry.charge;
+    // A spear line caught from the side loses its edge against horses.
+    mult *= a.kind === 'cavalry' && victim.kind === 'spear' && !braced ? 1 : MATCHUP[a.kind][victim.kind];
     if (victim.status === 'routing') mult *= 1.6;
     const noise = 0.85 + rand(b) * 0.3;
     const men = a.men * K * mult * sideMult * noise;
-    const shock = charging && !braced ? 0.25 : 0;
+    const shock = charging ? 0.25 : 0;
     const morale = (where === 'front' ? 0.02 : where === 'flank' ? 0.08 : 0.14) + shock;
     const cohesion = (where === 'front' ? 0.08 : where === 'flank' ? 0.25 : 0.4) + shock;
     add(victim, men, morale, cohesion);
@@ -763,7 +842,7 @@ const detectCrisis = (b: Battle): void => {
   // 1. An enemy army we can see is closing on one of our armies from the side or rear.
   const range = flankWarnRange(b);
   for (const [enemyId, seen] of Object.entries(b.perception.player)) {
-    if (!seen.visible || seen.status !== 'ready' || seen.tick === seen.ptick) continue;
+    if (!seen.visible || seen.status !== 'ready' || seen.tick === seen.ptick || seen.kind === 'archer') continue;
     const key = `flank:${enemyId}`;
     if (key in b.raised && b.tick - b.raised[key] < 300) continue;
     const vx = (seen.x - seen.px) / (seen.tick - seen.ptick);
@@ -906,13 +985,13 @@ const sendFree = (b: Battle, free: Army, crisis: Crisis, fast: boolean): void =>
   const army = armyById(b, crisis.armyId)!;
   const enemy = armyById(b, crisis.enemyId);
   if (crisis.kind === 'wing') {
-    free.order = { kind: 'move', x: army.homeX, y: army.homeY, hold: true };
+    commit(free, { kind: 'move', x: army.homeX, y: army.homeY, hold: true });
     free.stance = 'hold';
   } else if (crisis.kind === 'center') {
     const foe = inContact(b, army)[0];
-    if (foe) free.order = { kind: 'attack', targetId: foe.id, via: [] };
+    if (foe) commit(free, attackOrder(b, free, foe));
   } else if (enemy) {
-    free.order = { kind: 'attack', targetId: enemy.id, via: [] };
+    commit(free, { kind: 'attack', targetId: enemy.id, via: [] });
   }
   free.stance = 'attack';
   if (fast) free.effects.push({ kind: 'speed', value: 1.6, until: b.tick + 300 });
@@ -1033,10 +1112,13 @@ export const orderFree = (b: Battle, armyId: string, lane: Lane): boolean => {
   b.inputs.push({ tick: b.tick, crisisId: 0, optionId: `order:${armyId}:${lane}` });
   b.envoys -= freeOrderCost;
   const laneArmy = armyById(b, `player-${lane}`)!;
-  const foe = laneArmy.status === 'ready' ? inContact(b, laneArmy)[0] : undefined;
-  if (foe) free.order = { kind: 'attack', targetId: foe.id, via: [] };
+  // The enemy the lane is fighting, or the nearest one we can see coming at it.
+  const foe = laneArmy.status !== 'ready' ? undefined : inContact(b, laneArmy)[0]
+    ?? known(b, 'player').filter(e => e.seen.visible && e.seen.status === 'ready' && dist(laneArmy, e.seen) < 18)
+      .sort((p, q) => dist(laneArmy, p.seen) - dist(laneArmy, q.seen))[0]?.army;
+  if (foe) commit(free, attackOrder(b, free, foe));
   else {
-    free.order = { kind: 'move', x: laneArmy.status === 'ready' ? laneArmy.x - 8 : laneArmy.homeX, y: laneArmy.homeY, hold: true };
+    commit(free, { kind: 'move', x: laneArmy.status === 'ready' ? laneArmy.x - 8 : laneArmy.homeX, y: laneArmy.homeY, hold: true });
     free.homeY = laneArmy.homeY;
   }
   free.stance = 'attack';
@@ -1053,9 +1135,8 @@ export const brokenShare = (b: Battle, side: Side): number => {
   return all.filter(a => a.status !== 'ready').reduce((s, a) => s + a.maxMen, 0) / total;
 };
 export const DEFEAT_SHARE = 0.6;
-const strength = (b: Battle, side: Side): number =>
-  b.armies.filter(a => a.side === side && a.status === 'ready').reduce((s, a) => s + a.men * (0.5 + a.morale / 100), 0);
-
+/** At the time limit, one side wins only if its foe has this much more of its army broken. */
+export const TIMEOUT_MARGIN = 0.2;
 const checkEnd = (b: Battle): void => {
   const p = brokenShare(b, 'player') >= DEFEAT_SHARE;
   const e = brokenShare(b, 'enemy') >= DEFEAT_SHARE;
@@ -1063,9 +1144,12 @@ const checkEnd = (b: Battle): void => {
     const winner: Side | 'draw' = p && e ? 'draw' : p ? 'enemy' : 'player';
     b.result = { winner, tick: b.tick, reason: `${winner === 'enemy' ? '아군' : '적군'} 병력의 60% 이상이 무너졌다` };
   } else if (b.tick >= TIME_LIMIT) {
-    const ps = strength(b, 'player');
-    const es = strength(b, 'enemy');
-    b.result = { winner: ps > es * 1.15 ? 'player' : es > ps * 1.15 ? 'enemy' : 'draw', tick: b.tick, reason: '시간이 다 되어 남은 전력으로 판정' };
+    const gap = brokenShare(b, 'enemy') - brokenShare(b, 'player');
+    b.result = {
+      winner: gap >= TIMEOUT_MARGIN ? 'player' : gap <= -TIMEOUT_MARGIN ? 'enemy' : 'draw',
+      tick: b.tick,
+      reason: `시간 종료 · 무너진 병력 아군 ${Math.round(brokenShare(b, 'player') * 100)}% / 적 ${Math.round(brokenShare(b, 'enemy') * 100)}%`,
+    };
   }
   if (b.result) log(b, b.result.winner === 'player' ? '승리!' : b.result.winner === 'enemy' ? '패배.' : '무승부.', b.result.winner === 'player' ? 'good' : 'bad');
 };
