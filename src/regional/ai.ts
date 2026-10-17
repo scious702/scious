@@ -1,3 +1,4 @@
+import type { BattlePowerModifiers } from './battle.ts';
 import type {
   CommanderDoctrine,
   ControlPointKind,
@@ -688,6 +689,7 @@ export function proposeCommandForForce(
 export function executeProposedCommand(
   world: RegionalWorldState,
   proposal: ProposedCommand,
+  battleModifiers?: BattlePowerModifiers,
 ): unknown {
   assertCampaignActionOpen(world);
   if (proposal.factionId !== currentFactionId(world)) {
@@ -720,7 +722,7 @@ export function executeProposedCommand(
   }
   if (!proposal.targetTerritoryId) throw new RegionalCommandError('proposal target is required');
   if (proposal.kind === 'ATTACK') {
-    return attackForce(world, proposal.forceId, proposal.targetTerritoryId);
+    return attackForce(world, proposal.forceId, proposal.targetTerritoryId, battleModifiers);
   }
   if (proposal.kind === 'SCOUT') {
     return scoutTerritory(world, proposal.forceId, proposal.targetTerritoryId);

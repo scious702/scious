@@ -19,8 +19,8 @@ import {
   decodeHumanSessionSave,
   endHumanPlayerPhase,
   executeHumanCommand,
+  humanFieldBattleSetup,
   listHumanLegalCommands,
-  resolveHumanBattleTactics,
   serializeRegionalWorldState,
 } from '../regional/index.ts';
 import type {
@@ -34,7 +34,8 @@ import type {
   HumanPlayView,
   HumanPublicDevelopment,
   HumanScenarioId,
-  TacticalBattlePresentationState,
+  FieldBattleOrders,
+  FieldBattleSetup,
   TerritoryId,
 } from '../regional/index.ts';
 import { describeResult, factionName } from './text.ts';
@@ -65,20 +66,14 @@ export interface BattleReport {
   commandBudgetAfter?: number;
   activeFrontDepthAfter?: number | null;
   territoryOwnerAfter?: FactionId;
+  /** Field battles: who was wounded, who earned merit (names resolved). */
+  aftermath?: { draw: boolean; wounded: string[]; leaderWounded: string | null; merit: { name: string; points: number }[]; seconds: number };
 }
 
-/** An attack the player has committed to and is fighting through tactics. */
-export interface TacticalBattle {
+/** An attack the player has committed to and will fight as a field battle. */
+export interface FieldBattle {
   command: HumanLegalCommand;
-  beforeView: HumanPlayView;
-  opponentFactionId: FactionId;
-  opponentForceId: string;
-  opponentCommanderId: string;
-  opponentEstimatedStrength: number;
-  strategy?: GrandStrategy;
-  state?: TacticalBattlePresentationState;
-  playbackClash: 1 | 2 | 3 | null;
-  encounterAcknowledged: boolean;
+  setup: FieldBattleSetup;
 }
 
 export type MapFlashKind = 'scout' | 'front' | 'capture' | 'hold' | 'move' | 'withdraw';
@@ -117,7 +112,9 @@ export class Game {
   reactions: StrategicReaction[] = [];
   seenReactionIds = new Set<string>();
   pendingAttack: HumanLegalCommand | null = null;
-  tactical: TacticalBattle | null = null;
+  field: FieldBattle | null = null;
+  /** Set by the app: opens the battle screen for a field battle. */
+  onField: ((field: FieldBattle) => void) | null = null;
   recruitingForceId: string | null = null;
   message = '지도를 보고 부대를 선택하세요.';
   winnerDismissed = false;
@@ -235,24 +232,15 @@ export class Game {
     const command = this.pendingAttack;
     if (!command || !this.session) return;
     this.pendingAttack = null;
-    const view = this.view;
     try {
       const contact = beginHumanBattleContact(this.session, command);
       if (contact.kind === 'unopposed') {
         this.execute(command);
         return;
       }
-      this.tactical = {
-        command,
-        beforeView: view,
-        opponentFactionId: contact.defenderFactionId,
-        opponentForceId: contact.defenderForceId,
-        opponentCommanderId: contact.defenderCommanderId,
-        opponentEstimatedStrength: contact.estimatedStrength,
-        playbackClash: null,
-        encounterAcknowledged: true,
-      };
+      this.field = { command, setup: humanFieldBattleSetup(this.session) };
       await this.persistBattle();
+      this.onField?.(this.field);
     } catch (error) {
       this.message = `전투 접촉 실패: ${errorText(error)}`;
     }
@@ -265,6 +253,7 @@ export class Game {
     const historyStart = this.session.world.history.length;
     const beforeStrength = before.ownForces.find(f => f.id === command.forceId)?.strength ?? 0;
     const contact = this.session.pendingBattleContact;
+    const roster = this.field?.setup.roster ?? [];
     try {
       const result = executeHumanCommand(this.session, command);
       if (command.kind === 'ATTACK') this.clearBattleCommitment();
@@ -273,8 +262,8 @@ export class Game {
       const after = this.view;
       this.message = describeResult(result, before, after, beforeStrength);
       this.pendingAttack = null;
-      this.tactical = null;
-      this.battleReports = command.kind === 'ATTACK' ? [reportFromAttack(before, result, contact)] : [];
+      this.field = null;
+      this.battleReports = command.kind === 'ATTACK' ? [reportFromAttack(before, result, contact, roster)] : [];
       this.selectedTerritoryId = command.targetTerritoryId;
       if (!this.legal.some(c => c.forceId === command.forceId)) this.selectFirstReadyForce();
       if (developments.length > 0) this.queueReactions(developments, after);
@@ -294,7 +283,7 @@ export class Game {
       const before = this.view;
       const advanced = endHumanPlayerPhase(this.session);
       this.pendingAttack = null;
-      this.tactical = null;
+      this.field = null;
       this.selectedForceId = null;
       this.selectedTerritoryId = null;
       this.absorbDevelopments(advanced.publicDevelopments, before);
@@ -338,59 +327,11 @@ export class Game {
 
   // ---- battle ----
 
-  async chooseStrategy(strategy: GrandStrategy): Promise<void> {
-    const battle = this.tactical;
-    if (!battle || !this.session) return;
-    battle.state = resolveHumanBattleTactics(this.session, battle.command, strategy, []);
-    battle.strategy = strategy;
-    battle.playbackClash = null;
-    battle.encounterAcknowledged = true;
-    await this.persistBattleOrReport();
-  }
-
-  async chooseTactic(tactic: ClashTactic): Promise<void> {
-    const battle = this.tactical;
-    if (!this.session || !battle?.state || battle.state.clashes.length >= 3) return;
-    const clash = (battle.state.clashes.length + 1) as 1 | 2 | 3;
-    const hadEncounter = Boolean(battle.state.encounter);
-    battle.state = resolveHumanBattleTactics(
-      this.session,
-      battle.command,
-      battle.state.spec.attacker.strategy,
-      [...battle.state.clashes.map(c => c.attackerTactic), tactic],
-    );
-    battle.playbackClash = clash;
-    if (!hadEncounter && battle.state.encounter) battle.encounterAcknowledged = false;
-    await this.persistBattleOrReport();
-  }
-
-  /** Called by the battle stage when a clash animation finishes (or is skipped). */
-  finishPlayback(clash: 1 | 2 | 3): void {
-    const battle = this.tactical;
-    if (!battle || battle.playbackClash !== clash) return;
-    battle.playbackClash = null;
-    if (battle.state?.encounter && !battle.encounterAcknowledged) { this.onChange(); return; }
-    if (battle.state?.clashes.length === 3) { this.resolveBattle(); return; }
-    this.onChange();
-  }
-
-  async acknowledgeEncounter(): Promise<void> {
-    const battle = this.tactical;
-    if (!battle) return;
-    battle.encounterAcknowledged = true;
-    await this.persistBattleOrReport(false);
-    if (battle.state?.clashes.length === 3) { this.resolveBattle(); return; }
-    this.onChange();
-  }
-
-  resolveBattle(): void {
-    const battle = this.tactical;
-    if (!battle?.state || battle.state.clashes.length !== 3 || !battle.strategy) return;
-    const [a, b, c] = battle.state.clashes;
-    this.execute({
-      ...battle.command,
-      battleTactics: { strategy: battle.strategy, clashes: [a.attackerTactic, b.attackerTactic, c.attackerTactic] },
-    });
+  /** The field battle is over: settle it in the world (which replays it to check). */
+  finishField(orders: FieldBattleOrders): void {
+    const field = this.field;
+    if (!field) return;
+    this.execute({ ...field.command, fieldBattle: orders });
   }
 
   // ---- save / load ----
@@ -457,7 +398,7 @@ export class Game {
       const before = buildHumanPlayView(restored);
       const advanced = !before.winnerFactionId && !before.defeatReason && before.activeFactionId !== restored.playerFactionId
         ? advanceToPlayerPhase(restored) : undefined;
-      const battle = this.tacticalFromSave(restored, decoded.battleReplay);
+      const battle = this.fieldFromSave(restored);
       if (battle) {
         // Persist before switching sessions so a failure keeps the running game.
         const payload = commitmentPayload(restored, battle, restored.scenarioId!, decoded.seenMomentIds);
@@ -467,10 +408,11 @@ export class Game {
       this.scenarioId = restored.scenarioId!;
       this.session = restored;
       this.seenReactionIds = new Set(decoded.seenMomentIds);
-      this.tactical = battle;
+      this.field = battle;
       this.message = '저장된 전황을 불러왔습니다.';
       if (advanced) this.absorbDevelopments(advanced.publicDevelopments, before);
       if (!battle) this.selectFirstReadyForce();
+      else this.onField?.(battle);
     } catch (error) {
       this.message = `불러오기 실패: ${errorText(error)}`;
     }
@@ -489,16 +431,17 @@ export class Game {
       }
       const decoded = decodeHumanSessionSave(raw);
       if ('selectionRequired' in decoded) throw new Error('전투 저장에 플레이어가 없습니다.');
-      const battle = this.tacticalFromSave(decoded.session, decoded.battleReplay);
+      const battle = this.fieldFromSave(decoded.session);
       if (!battle) throw new Error('복원할 전투가 없습니다.');
       this.resetUiState();
       this.scenarioId = decoded.session.scenarioId ?? this.scenarioId;
       this.session = decoded.session;
       this.seenReactionIds = new Set(decoded.seenMomentIds);
-      this.tactical = battle;
+      this.field = battle;
       this.selectedForceId = battle.command.forceId;
       this.selectedTerritoryId = battle.command.targetTerritoryId;
-      this.message = '새로고침 전에 치르던 전투를 이어갑니다.';
+      this.message = '새로고침 전에 시작한 전투가 있습니다. 편성부터 다시 치릅니다.';
+      this.onField?.(battle);
     } catch (error) {
       if (!this.session) {
         try { this.clearBattleCommitment(); } catch { /* keep the original error */ }
@@ -509,10 +452,8 @@ export class Game {
 
   // ---- internals ----
 
-  private tacticalFromSave(
-    restored: HumanPlaySession,
-    replay: { attackerStrategy?: GrandStrategy; attackerTactics: ClashTactic[]; encounterAcknowledged: boolean } | undefined,
-  ): TacticalBattle | null {
+  /** A save or reload with a committed contact resumes at the field battle's plan. */
+  private fieldFromSave(restored: HumanPlaySession): FieldBattle | null {
     const contact = restored.pendingBattleContact;
     if (!contact) return null;
     const command: HumanLegalCommand = {
@@ -521,21 +462,7 @@ export class Game {
       targetTerritoryId: contact.targetTerritoryId,
       description: '저장된 접촉 전투',
     };
-    const battle: TacticalBattle = {
-      command,
-      beforeView: buildHumanPlayView(restored),
-      opponentFactionId: contact.defenderFactionId,
-      opponentForceId: contact.defenderForceId,
-      opponentCommanderId: contact.defenderCommanderId,
-      opponentEstimatedStrength: contact.estimatedStrength,
-      playbackClash: null,
-      encounterAcknowledged: replay?.encounterAcknowledged ?? false,
-    };
-    if (replay?.attackerStrategy) {
-      battle.state = resolveHumanBattleTactics(restored, command, replay.attackerStrategy, replay.attackerTactics);
-      battle.strategy = replay.attackerStrategy;
-    }
-    return battle;
+    return { command, setup: humanFieldBattleSetup(restored) };
   }
 
   private absorbDevelopments(developments: HumanPublicDevelopment[], before: HumanPlayView): void {
@@ -575,7 +502,7 @@ export class Game {
     this.reactions = [];
     this.seenReactionIds = new Set();
     this.pendingAttack = null;
-    this.tactical = null;
+    this.field = null;
     this.recruitingForceId = null;
     this.winnerDismissed = false;
     this.modal = null;
@@ -610,19 +537,10 @@ export class Game {
   }
 
   private async persistBattle(): Promise<void> {
-    const battle = this.tactical;
+    const battle = this.field;
     if (!this.session?.pendingBattleContact || !battle) return;
     const payload = commitmentPayload(this.session, battle, this.scenarioId, [...this.seenReactionIds]);
     await this.withLock(() => writeBattleCommitment(localStorage, BATTLE_COMMITMENT_KEY, JSON.stringify(payload)));
-  }
-
-  private async persistBattleOrReport(notify = true): Promise<void> {
-    try {
-      await this.persistBattle();
-    } catch (error) {
-      this.message = `전투 저장 실패: ${errorText(error)}`;
-    }
-    if (notify) this.onChange();
   }
 
   private async withLock<T>(operation: () => Promise<T>): Promise<T> {
@@ -639,7 +557,7 @@ export class Game {
 
 const commitmentPayload = (
   session: HumanPlaySession,
-  battle: TacticalBattle,
+  battle: FieldBattle,
   scenarioId: HumanScenarioId,
   seenMomentIds: readonly string[],
 ): BattleCommitmentFile => ({
@@ -651,10 +569,9 @@ const commitmentPayload = (
   world: serializeRegionalWorldState(session.world),
   forceId: battle.command.forceId,
   targetTerritoryId: battle.command.targetTerritoryId,
-  ...(battle.strategy ? { attackerStrategy: battle.strategy } : {}),
-  attackerTactics: battle.state?.clashes.map(c => c.attackerTactic) ?? [],
+  attackerTactics: [],
   seenMomentIds: [...seenMomentIds],
-  encounterAcknowledged: battle.encounterAcknowledged,
+  encounterAcknowledged: false,
 });
 
 const flashFor = (result: HumanCommandResult, before: HumanPlayView): MapFlash => {
@@ -679,7 +596,10 @@ const reportFromAttack = (
   before: HumanPlayView,
   result: HumanCommandResult,
   contact?: HumanBattleContact,
+  roster: { id: string; name: string }[] = [],
 ): BattleReport => {
+  const nameOf = (id: string) => roster.find(c => c.id === id)?.name ?? id;
+  const field = result.fieldBattle;
   const ownForce = before.ownForces.find(f => f.id === result.forceId);
   const target = before.territories.find(t => t.id === result.targetTerritoryId)!;
   const opponentFactionId = contact?.defenderFactionId ?? (
@@ -718,6 +638,15 @@ const reportFromAttack = (
     commandBudgetAfter: result.commandBudgetAfter,
     activeFrontDepthAfter: result.activeFrontDepthAfter,
     territoryOwnerAfter: result.territoryOwnerAfter,
+    ...(field ? {
+      aftermath: {
+        draw: field.draw,
+        wounded: field.wounded.map(nameOf),
+        leaderWounded: field.leaderWounded ? nameOf(roster[0]?.id ?? '') : null,
+        merit: Object.entries(field.merit).sort((a, b) => b[1] - a[1]).map(([id, points]) => ({ name: nameOf(id), points })),
+        seconds: Math.round(field.lengthTicks / 15),
+      },
+    } : {}),
   };
 };
 

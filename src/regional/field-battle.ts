@@ -1,0 +1,272 @@
+// Field battles: a committed player attack fought out in the real-time battle
+// (src/arena). The world never trusts a result handed to it; it rebuilds the
+// battle from the same seed, plan and recorded inputs and reads the outcome.
+import {
+  COMMANDERS,
+  ENEMY_PRESETS,
+  SLOTS,
+  UNIT_KINDS,
+  type AbilityId,
+  type ArmyPlan,
+  type Commander,
+  type EnemyPreset,
+  type Slot,
+  type Tag,
+} from '../arena/roster.ts';
+import { replay, runHeadless, terrainById, type Battle, type Input } from '../arena/sim.ts';
+import { counterattackControlPointKind, invasionControlPointKind, ownerBonusForBattle, type BattlePowerModifiers } from './battle.ts';
+import { tacticalBattleSeed } from './battle-tactics.ts';
+import { CAMPAIGN_FACTION_CONTENT } from './campaign-content.ts';
+import { estimateObservedStrength } from './knowledge.ts';
+import { RegionalCommandError } from './transitions.ts';
+import type { CommanderDoctrine, FactionId, RegionalWorldState, TerritoryId } from './types.ts';
+
+/** What the player sends with the ATTACK that resolves a field battle. */
+export interface FieldBattleOrders {
+  plan: ArmyPlan[];
+  inputs: Input[];
+}
+
+/** Persistent record of an officer: wounds keep them out; merit accumulates. */
+export interface OfficerState { woundedUntilRound?: number; merit: number }
+
+/** How long a wound keeps a commander out of battle, in rounds. */
+export const WOUND_ROUNDS = 3;
+
+/** Share of the attacking force in each army. */
+export const ARMY_SHARE: Record<Slot, number> = { center: 0.3, left: 0.2, right: 0.2, free1: 0.15, free2: 0.15 };
+
+const DOCTRINE_TAGS: Record<CommanderDoctrine, Tag[]> = {
+  aggressive: ['aggressive'],
+  balanced: ['steadfast'],
+  cautious: ['cautious', 'steadfast'],
+};
+const DOCTRINE_ABILITY: Record<CommanderDoctrine, AbilityId> = {
+  aggressive: 'frontal_push',
+  balanced: 'shield_wall',
+  cautious: 'orderly_retreat',
+};
+const DOCTRINE_PRESET: Record<CommanderDoctrine, string> = {
+  aggressive: 'aggressive',
+  balanced: 'mobile',
+  cautious: 'steadfast',
+};
+
+const officerKey = (factionId: FactionId, commanderId: string): string => `${factionId}:${commanderId}`;
+
+export const officerState = (world: RegionalWorldState, factionId: FactionId, commanderId: string): OfficerState =>
+  world.officers?.[officerKey(factionId, commanderId)] ?? { merit: 0 };
+
+export const isWounded = (world: RegionalWorldState, factionId: FactionId, commanderId: string): boolean =>
+  (officerState(world, factionId, commanderId).woundedUntilRound ?? -1) >= world.round;
+
+/** The campaign commander of a force, as a battle commander. */
+export const campaignCommander = (world: RegionalWorldState, factionId: FactionId, commanderId: string): Commander => {
+  const doctrine = world.commanders[commanderId]?.doctrine ?? 'balanced';
+  const content = CAMPAIGN_FACTION_CONTENT[factionId]?.commanders[commanderId];
+  return {
+    id: commanderId,
+    name: content?.name ?? commanderId,
+    tags: DOCTRINE_TAGS[doctrine],
+    ability: DOCTRINE_ABILITY[doctrine],
+    line: content?.oneLine ?? '',
+  };
+};
+
+const terrainForTerritory = (name: string, territoryId: TerritoryId): string => {
+  if (/산록|협곡|구릉|고원|광산|산악/.test(name)) return 'hills';
+  if (/하곡|하류|연안|강|만|반도/.test(name)) return 'river';
+  if (/숲|산림|삼림/.test(name)) return 'woods';
+  if (/분지|평야|도시/.test(name)) return 'plain';
+  let h = 0;
+  for (const ch of territoryId) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  return ['plain', 'hills', 'river', 'woods'][h % 4];
+};
+
+export interface FieldBattleSetup {
+  /** The player attacks, or defends against an attack. */
+  role: 'attacker' | 'defender';
+  seed: number;
+  territoryId: TerritoryId;
+  terrainId: string;
+  /** Enemy order of battle. Hidden from the player unless `scouted`. */
+  enemy: EnemyPreset;
+  /** Player commanders that may take part (force commander first). */
+  roster: Commander[];
+  /** Commanders who cannot fight this battle (wounded). */
+  unavailable: string[];
+  forceCommanderId: string;
+  men: Record<Slot, number>;
+  /** Holding-ground morale bonus: who owns the ground decides who gets it. */
+  playerBonus: number;
+  enemyBonus: number;
+  /** The player scouted this territory recently enough to know the enemy's unit mix. */
+  scouted: boolean;
+  enemyEstimate: number;
+}
+
+const split = (strength: number): Record<Slot, number> => {
+  const men = Object.fromEntries(SLOTS.map(s => [s, Math.floor(strength * ARMY_SHARE[s])])) as Record<Slot, number>;
+  men.center += strength - SLOTS.reduce((sum, s) => sum + men[s], 0);
+  return men;
+};
+
+interface SetupInput {
+  playerForceId: string;
+  enemyForceId: string;
+  targetTerritoryId: TerritoryId;
+  /** Who started it: the player attacking, or defending against an attack. */
+  role: 'attacker' | 'defender';
+  enemyEstimate: number;
+}
+
+const buildSetup = (world: RegionalWorldState, playerFactionId: FactionId, input: SetupInput): FieldBattleSetup => {
+  const own = world.forces[input.playerForceId];
+  const foe = world.forces[input.enemyForceId];
+  const territory = world.territories[input.targetTerritoryId];
+  if (!own || !foe || !territory) throw new RegionalCommandError('field battle participants are missing');
+  const attacker = input.role === 'attacker' ? own : foe;
+  const foeDoctrine = world.commanders[foe.commanderId]?.doctrine ?? 'balanced';
+  const template = ENEMY_PRESETS.find(p => p.id === DOCTRINE_PRESET[foeDoctrine]) ?? ENEMY_PRESETS[0];
+  const enemyMen = split(foe.strength);
+  const enemy: EnemyPreset = {
+    ...template,
+    name: `${CAMPAIGN_FACTION_CONTENT[foe.factionId]?.name ?? foe.factionId} 군`,
+    // An attacking enemy comes on along the whole line.
+    armies: template.armies.map(a => ({
+      ...a,
+      men: Math.max(1, enemyMen[a.slot]),
+      stance: input.role === 'defender' && !a.slot.startsWith('free') ? 'attack' : a.stance,
+    })),
+  };
+  // The side that owns the ground gets the territory's defense (and castle) as morale.
+  const counterattack = territory.ownerFactionId === attacker.factionId;
+  const controlPoint = counterattack
+    ? counterattackControlPointKind(world, territory.id)
+    : invasionControlPointKind(world, territory.id);
+  const bonus = ownerBonusForBattle(territory.defense, controlPoint);
+  const playerOwnsGround = territory.ownerFactionId === playerFactionId;
+  const force = campaignCommander(world, playerFactionId, own.commanderId);
+  const roster = [force, ...COMMANDERS];
+  const report = world.knowledge[playerFactionId]?.enemyForceReports[foe.id];
+  return {
+    role: input.role,
+    seed: (tacticalBattleSeed(world.round, attacker.id, territory.id) ^ world.seed) >>> 0,
+    terrainId: terrainForTerritory(territory.name, territory.id),
+    territoryId: territory.id,
+    enemy,
+    roster,
+    unavailable: roster.filter(c => c.id !== force.id && isWounded(world, playerFactionId, c.id)).map(c => c.id),
+    forceCommanderId: force.id,
+    men: split(own.strength),
+    playerBonus: playerOwnsGround ? bonus : 0,
+    enemyBonus: playerOwnsGround ? 0 : bonus,
+    scouted: Boolean(report && world.round - report.observedAtRound <= 1),
+    enemyEstimate: input.enemyEstimate,
+  };
+};
+
+/** Setup for a player attack that met a defender (the pending contact). */
+export const fieldBattleSetup = (
+  world: RegionalWorldState,
+  playerFactionId: FactionId,
+  contact: { attackerForceId: string; targetTerritoryId: TerritoryId; defenderForceId: string; estimatedStrength: number },
+): FieldBattleSetup => buildSetup(world, playerFactionId, {
+  playerForceId: contact.attackerForceId,
+  enemyForceId: contact.defenderForceId,
+  targetTerritoryId: contact.targetTerritoryId,
+  role: 'attacker',
+  enemyEstimate: contact.estimatedStrength,
+});
+
+/** Setup for defending against an enemy attack on one of the player's forces. */
+export const defenseBattleSetup = (
+  world: RegionalWorldState,
+  playerFactionId: FactionId,
+  defense: { attackerForceId: string; defenderForceId: string; targetTerritoryId: TerritoryId },
+): FieldBattleSetup => buildSetup(world, playerFactionId, {
+  playerForceId: defense.defenderForceId,
+  enemyForceId: defense.attackerForceId,
+  targetTerritoryId: defense.targetTerritoryId,
+  role: 'defender',
+  enemyEstimate: estimateObservedStrength(world.forces[defense.attackerForceId]?.strength ?? 0),
+});
+
+/** Checks the player's plan against the setup and fixes the numbers the player does not choose. */
+export const normalizeFieldPlan = (setup: FieldBattleSetup, plan: ArmyPlan[]): ArmyPlan[] => {
+  if (!Array.isArray(plan) || plan.length !== SLOTS.length) throw new RegionalCommandError('field plan needs five armies');
+  const seats: Record<Slot, number> = { center: 3, left: 1, right: 1, free1: 0, free2: 0 };
+  const known = new Set(setup.roster.map(c => c.id));
+  const used = new Set<string>();
+  const out = SLOTS.map(slot => {
+    const p = plan.find(x => x?.slot === slot);
+    if (!p) throw new RegionalCommandError(`field plan is missing ${slot}`);
+    if (!UNIT_KINDS.includes(p.kind)) throw new RegionalCommandError('field plan has an unknown unit kind');
+    if (p.stance !== 'attack' && p.stance !== 'hold') throw new RegionalCommandError('field plan has an unknown stance');
+    const commanders = (Array.isArray(p.commanders) ? p.commanders : []).slice(0, seats[slot]).map(id => (typeof id === 'string' ? id : ''));
+    for (const id of commanders.filter(Boolean)) {
+      if (!known.has(id)) throw new RegionalCommandError(`unknown commander ${id}`);
+      if (setup.unavailable.includes(id)) throw new RegionalCommandError(`${id} is wounded`);
+      if (used.has(id)) throw new RegionalCommandError(`${id} is seated twice`);
+      used.add(id);
+    }
+    return { slot, kind: p.kind, stance: p.stance, men: setup.men[slot], veteran: false, commanders };
+  });
+  if (out[0].commanders[0] !== setup.forceCommanderId) {
+    throw new RegionalCommandError('the force commander must lead the center');
+  }
+  return out;
+};
+
+/** Replays the field battle exactly as the player fought it (finishing it if inputs stop early). */
+export const runFieldBattle = (setup: FieldBattleSetup, orders: FieldBattleOrders): Battle => {
+  const plan = normalizeFieldPlan(setup, orders.plan);
+  if (!Array.isArray(orders.inputs)) throw new RegionalCommandError('field battle inputs must be a list');
+  const options = { terrain: setup.terrainId, roster: setup.roster, defenderBonus: setup.enemyBonus, attackerBonus: setup.playerBonus };
+  const battle = replay(setup.seed, plan, setup.enemy, orders.inputs, Number.MAX_SAFE_INTEGER, options);
+  return battle.result ? battle : runHeadless(battle);
+};
+
+const lossRate = (battle: Battle, side: 'player' | 'enemy'): number => {
+  const armies = battle.armies.filter(a => a.side === side);
+  const total = armies.reduce((s, a) => s + a.maxMen, 0);
+  // Men in broken armies are partly lost as stragglers.
+  const lost = armies.reduce((s, a) => s + (a.maxMen - a.men) + (a.status === 'ready' ? 0 : a.men * 0.15), 0);
+  return Math.min(0.6, Math.max(0.03, lost / total));
+};
+
+export interface FieldOutcome {
+  winner: 'attacker' | 'defender';
+  attackerLossRate: number;
+  defenderLossRate: number;
+}
+
+/** The battle's verdict for the world. A draw leaves the ground with the defender. */
+export const fieldOutcome = (battle: Battle, role: 'attacker' | 'defender' = 'attacker'): FieldOutcome => {
+  const own = Math.round(lossRate(battle, 'player') * 1000) / 1000;
+  const foe = Math.round(lossRate(battle, 'enemy') * 1000) / 1000;
+  const playerWon = battle.result?.winner === 'player';
+  return role === 'attacker'
+    ? { winner: playerWon ? 'attacker' : 'defender', attackerLossRate: own, defenderLossRate: foe }
+    : { winner: battle.result?.winner === 'enemy' ? 'attacker' : 'defender', attackerLossRate: foe, defenderLossRate: own };
+};
+
+export const fieldModifiers = (outcome: FieldOutcome): BattlePowerModifiers => ({
+  attackerMultiplier: 1,
+  defenderMultiplier: 1,
+  fieldOutcome: outcome,
+});
+
+/** After the battle: wounds keep officers out for a while; merit adds up. */
+export const recordOfficers = (world: RegionalWorldState, factionId: FactionId, battle: Battle, forceCommanderId: string): void => {
+  world.officers ??= {};
+  for (const [id, points] of Object.entries(battle.merit)) {
+    const key = officerKey(factionId, id);
+    world.officers[key] = { ...officerState(world, factionId, id), merit: officerState(world, factionId, id).merit + points };
+  }
+  // The force's own commander keeps leading it, wounded or not; only officers sit out.
+  for (const id of battle.wounded.filter(w => w !== forceCommanderId)) {
+    const key = officerKey(factionId, id);
+    world.officers[key] = { ...officerState(world, factionId, id), woundedUntilRound: world.round + WOUND_ROUNDS };
+  }
+};

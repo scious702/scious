@@ -1,3 +1,4 @@
+import type { ProposedCommand } from './ai.ts';
 import type {
   FactionId,
   ForceState,
@@ -7,6 +8,16 @@ import type {
 } from './types.ts';
 import { attackForce } from './battle.ts';
 import type { BattlePowerModifiers } from './battle.ts';
+import {
+  defenseBattleSetup,
+  fieldBattleSetup,
+  fieldModifiers,
+  fieldOutcome,
+  recordOfficers,
+  runFieldBattle,
+  type FieldBattleOrders,
+  type FieldBattleSetup,
+} from './field-battle.ts';
 import {
   PROTOTYPE_COMMANDER_DOCTRINES,
   PROTOTYPE_COMMANDER_TACTICS,
@@ -72,6 +83,21 @@ export interface HumanPlaySession {
   rotateFactionOrderEachRound: boolean;
   scenarioId?: HumanScenarioId;
   pendingBattleContact?: HumanBattleContact;
+  /** The player fights enemy attacks on their forces as field battles (the AI phase pauses for them). */
+  fieldDefense?: boolean;
+  /** An enemy attack waiting for the player's defense battle. */
+  pendingDefense?: HumanDefenseContact;
+}
+
+export interface HumanDefenseContact {
+  round: number;
+  attackerFactionId: FactionId;
+  attackerForceId: string;
+  defenderForceId: string;
+  targetTerritoryId: TerritoryId;
+  proposal: ProposedCommand;
+  /** Where the paused AI phase picks up after the battle. */
+  resume: { forceIds: string[]; nextIndex: number; decisionOrdinal: number };
 }
 
 export interface HumanBattleContact {
@@ -166,6 +192,8 @@ export interface HumanCommand {
     strategy: GrandStrategy;
     clashes: [ClashTactic, ClashTactic, ClashTactic];
   };
+  /** A committed contact fought as a real-time field battle: the plan and the player's inputs. */
+  fieldBattle?: FieldBattleOrders;
 }
 
 export interface HumanLegalCommand extends HumanCommand {
@@ -193,6 +221,17 @@ export interface HumanCommandResult {
     forceId: string;
     estimatedStrength: number;
     status: ForceStatus | 'destroyed';
+  };
+  /** Field battles only: what happened to the player's commanders. */
+  fieldBattle?: {
+    winner: 'attacker' | 'defender';
+    draw: boolean;
+    /** Officers wounded: out for a few rounds. */
+    wounded: string[];
+    /** The force's own commander was hurt but keeps leading it. */
+    leaderWounded: boolean;
+    merit: Record<string, number>;
+    lengthTicks: number;
   };
   scoutObservation?: {
     territoryId: TerritoryId;
@@ -350,6 +389,8 @@ export function resolveHumanBattleTactics(
 }
 
 export interface HumanAdvanceResult {
+  /** The AI phase paused: an enemy attack waits for the player's defense battle. */
+  awaitingDefense?: boolean;
   winnerFactionId?: FactionId;
   defeatReason?: 'country_eliminated' | 'no_forces';
   playerTurnReady: boolean;
@@ -1074,6 +1115,13 @@ export function listHumanLegalCommands(session: HumanPlaySession): HumanLegalCom
   return result;
 }
 
+/** Setup for fighting the pending contact as a field battle. */
+export function humanFieldBattleSetup(session: HumanPlaySession): FieldBattleSetup {
+  const contact = session.pendingBattleContact;
+  if (!contact) throw new RegionalCommandError('field battle requires a committed battle contact');
+  return fieldBattleSetup(session.world, session.playerFactionId, contact);
+}
+
 export function beginHumanBattleContact(
   session: HumanPlaySession,
   command: HumanCommand,
@@ -1149,8 +1197,11 @@ export function executeHumanCommand(
   command: HumanCommand,
 ): HumanCommandResult {
   canIssueHumanCommand(session);
-  if (command.battleTactics && command.kind !== 'ATTACK') {
+  if ((command.battleTactics || command.fieldBattle) && command.kind !== 'ATTACK') {
     throw new RegionalCommandError('battle tactics are only valid for ATTACK');
+  }
+  if (command.battleTactics && command.fieldBattle) {
+    throw new RegionalCommandError('a battle is fought either by tactics or on the field, not both');
   }
   if (session.pendingBattleContact) {
     const contact = session.pendingBattleContact;
@@ -1161,10 +1212,10 @@ export function executeHumanCommand(
     ) {
       throw new RegionalCommandError('pending battle contact must be resolved before another command');
     }
-    if (!command.battleTactics) {
-      throw new RegionalCommandError('pending battle contact requires three-clash battle tactics');
+    if (!command.battleTactics && !command.fieldBattle) {
+      throw new RegionalCommandError('pending battle contact requires battle tactics or a field battle');
     }
-  } else if (command.battleTactics) {
+  } else if (command.battleTactics || command.fieldBattle) {
     throw new RegionalCommandError('battle tactics require committed battle contact');
   }
   const { world, playerFactionId } = session;
@@ -1174,19 +1225,38 @@ export function executeHumanCommand(
   }
 
   let outcome: HumanCommandResult['outcome'];
+  let fieldReport: HumanCommandResult['fieldBattle'];
   let scoutObservation: HumanCommandResult['scoutObservation'];
   let opponentObservationAfter: HumanCommandResult['opponentObservationAfter'];
   if(command.kind==='RECRUIT'){
     if(!command.recruitmentMode)throw new RegionalCommandError('RECRUIT requires recruitment mode');
     recruitWesternForce(world,command.forceId,command.targetTerritoryId,command.recruitmentMode);outcome='recruited';
   }else if (command.kind === 'ATTACK') {
-    const tacticalModifiers = tacticalModifiersForHumanAttack(session, command);
+    let tacticalModifiers = tacticalModifiersForHumanAttack(session, command);
+    let field: ReturnType<typeof runFieldBattle> | undefined;
+    let fieldSetup: FieldBattleSetup | undefined;
+    if (command.fieldBattle) {
+      fieldSetup = humanFieldBattleSetup(session);
+      field = runFieldBattle(fieldSetup, command.fieldBattle);
+      tacticalModifiers = fieldModifiers(fieldOutcome(field));
+    }
     const result = attackForce(
       world,
       command.forceId,
       command.targetTerritoryId,
       tacticalModifiers,
     );
+    if (field && fieldSetup) {
+      recordOfficers(world, playerFactionId, field, fieldSetup.forceCommanderId);
+      fieldReport = {
+        winner: fieldOutcome(field).winner,
+        draw: field.result?.winner === 'draw',
+        wounded: field.wounded.filter(id => id !== fieldSetup!.forceCommanderId),
+        leaderWounded: field.wounded.includes(fieldSetup.forceCommanderId),
+        merit: { ...field.merit },
+        lengthTicks: field.tick,
+      };
+    }
     session.pendingBattleContact = undefined;
     if ('battle' in result) {
       outcome = result.battle.winner === 'attacker'
@@ -1250,26 +1320,44 @@ export function executeHumanCommand(
     activeFrontDepthAfter: target.activeFront?.depth ?? null,
     ...(opponentObservationAfter ? { opponentObservationAfter } : {}),
     ...(scoutObservation ? { scoutObservation } : {}),
+    ...(fieldReport ? { fieldBattle: fieldReport } : {}),
   };
 }
 
-const runCurrentAiPhase = (session: HumanPlaySession): FactionId | undefined => {
+/** The player's force an AI attack would fight, if any. */
+const playerDefenderFor = (session: HumanPlaySession, proposal: ProposedCommand): ForceState | undefined => {
+  const { world, playerFactionId } = session;
+  if (proposal.kind !== 'ATTACK' || !proposal.targetTerritoryId) return undefined;
+  const target = world.territories[proposal.targetTerritoryId];
+  if (!target) return undefined;
+  const defender = target.ownerFactionId === proposal.factionId
+    ? (target.activeFront ? world.forces[target.activeFront.attackerForceId] : undefined)
+    : ownerReadyForceAt(world, target.id);
+  return defender && defender.factionId === playerFactionId && defender.status === 'ready' ? defender : undefined;
+};
+
+type AiPhaseResume = HumanDefenseContact['resume'];
+
+const runCurrentAiPhase = (session: HumanPlaySession, resume?: AiPhaseResume): FactionId | 'awaiting_defense' | undefined => {
   const { world, playerFactionId } = session;
   const factionId = currentFactionId(world);
-  const recruitment = proposeWesternRecruitment(world);
-  if (recruitment) {
-    appendRegionalHistory(world, 'ai_choice', { factionId, forceId: recruitment.forceId, kind: recruitment.kind,
-      targetTerritoryId: recruitment.targetTerritoryId, priorityBand: recruitment.priorityBand, rationale: recruitment.rationale, decisionOrdinal: 0 });
-    executeProposedCommand(world, recruitment);
-    return winnerForSession(session);
+  if (!resume) {
+    const recruitment = proposeWesternRecruitment(world);
+    if (recruitment) {
+      appendRegionalHistory(world, 'ai_choice', { factionId, forceId: recruitment.forceId, kind: recruitment.kind,
+        targetTerritoryId: recruitment.targetTerritoryId, priorityBand: recruitment.priorityBand, rationale: recruitment.rationale, decisionOrdinal: 0 });
+      executeProposedCommand(world, recruitment);
+      return winnerForSession(session);
+    }
   }
-  const forceIds = Object.values(world.forces)
+  const forceIds = resume?.forceIds ?? Object.values(world.forces)
     .filter(force => force.factionId === factionId)
     .map(force => force.id)
     .sort();
-  let decisionOrdinal = 0;
+  let decisionOrdinal = resume?.decisionOrdinal ?? 0;
 
-  for (const forceId of forceIds) {
+  for (let index = resume?.nextIndex ?? 0; index < forceIds.length; index += 1) {
+    const forceId = forceIds[index];
     if (world.factions[factionId].commandBudget <= 0) break;
     if (!world.forces[forceId]) continue;
     const proposal = proposeSeededCommandForForce(
@@ -1288,6 +1376,19 @@ const runCurrentAiPhase = (session: HumanPlaySession): FactionId | undefined => 
       rationale: proposal.rationale,
       decisionOrdinal: decisionOrdinal - 1,
     });
+    const defender = session.fieldDefense ? playerDefenderFor(session, proposal) : undefined;
+    if (defender) {
+      session.pendingDefense = {
+        round: world.round,
+        attackerFactionId: factionId,
+        attackerForceId: forceId,
+        defenderForceId: defender.id,
+        targetTerritoryId: proposal.targetTerritoryId!,
+        proposal,
+        resume: { forceIds, nextIndex: index + 1, decisionOrdinal },
+      };
+      return 'awaiting_defense';
+    }
     const historyBeforeCommand = world.history.length;
     executeProposedCommand(world, proposal);
     const playerBattle = world.history.slice(historyBeforeCommand).find(entry => {
@@ -1310,6 +1411,9 @@ export function advanceToPlayerPhase(session: HumanPlaySession): HumanAdvanceRes
   if (!session.world.factionOrder.includes(session.playerFactionId)) throw new RegionalCommandError('unknown player faction');
   if (session.pendingBattleContact) {
     throw new RegionalCommandError('pending battle contact must be resolved before phase advancement');
+  }
+  if (session.pendingDefense) {
+    throw new RegionalCommandError('pending defense battle must be fought before phase advancement');
   }
   const historyStartIndex = session.world.history.length;
   let aiPhasesResolved = 0;
@@ -1340,6 +1444,14 @@ export function advanceToPlayerPhase(session: HumanPlaySession): HumanAdvanceRes
     }
 
     const aiWinner = runCurrentAiPhase(session);
+    if (aiWinner === 'awaiting_defense') {
+      return {
+        awaitingDefense: true,
+        playerTurnReady: false,
+        aiPhasesResolved,
+        publicDevelopments: buildHumanPublicDevelopments(session, historyStartIndex),
+      };
+    }
     aiPhasesResolved += 1;
     if (aiWinner) {
       return {
@@ -1354,6 +1466,85 @@ export function advanceToPlayerPhase(session: HumanPlaySession): HumanAdvanceRes
     });
   }
   throw new RegionalCommandError('advanceToPlayerPhase exceeded phase guard');
+}
+
+/** Setup for the defense battle the AI phase is waiting for. */
+export function humanDefenseSetup(session: HumanPlaySession): FieldBattleSetup {
+  const defense = session.pendingDefense;
+  if (!defense) throw new RegionalCommandError('no defense battle is pending');
+  return defenseBattleSetup(session.world, session.playerFactionId, defense);
+}
+
+export interface HumanDefenseResult {
+  /** Who held the ground. */
+  held: boolean;
+  draw: boolean;
+  territoryId: TerritoryId;
+  ownForceId: string;
+  ownStrengthBefore: number;
+  ownStrengthAfter: number;
+  attackerFactionId: FactionId;
+  attackerForceId: string;
+  attackerEstimateBefore: number;
+  attackerEstimateAfter: number;
+  wounded: string[];
+  leaderWounded: boolean;
+  merit: Record<string, number>;
+  lengthTicks: number;
+  /** The rest of the enemy turns after the battle. */
+  advance: HumanAdvanceResult;
+}
+
+/** Settles the paused enemy attack with the player's defense battle, then carries on with the AI phases. */
+export function resolveHumanDefense(session: HumanPlaySession, orders: FieldBattleOrders): HumanDefenseResult {
+  const defense = session.pendingDefense;
+  if (!defense) throw new RegionalCommandError('no defense battle is pending');
+  const { world, playerFactionId } = session;
+  const historyStartIndex = world.history.length;
+  const setup = humanDefenseSetup(session);
+  const battle = runFieldBattle(setup, orders);
+  const outcome = fieldOutcome(battle, 'defender');
+  const own = world.forces[defense.defenderForceId];
+  const foe = world.forces[defense.attackerForceId];
+  const ownStrengthBefore = own?.strength ?? 0;
+  const attackerEstimateBefore = estimateObservedStrength(foe?.strength ?? 0);
+  executeProposedCommand(world, defense.proposal, fieldModifiers(outcome));
+  observeTerritoryForFaction(world, playerFactionId, defense.targetTerritoryId);
+  recordOfficers(world, playerFactionId, battle, setup.forceCommanderId);
+  session.pendingDefense = undefined;
+  const report: Omit<HumanDefenseResult, 'advance'> = {
+    held: outcome.winner === 'defender',
+    draw: battle.result?.winner === 'draw',
+    territoryId: defense.targetTerritoryId,
+    ownForceId: defense.defenderForceId,
+    ownStrengthBefore,
+    ownStrengthAfter: world.forces[defense.defenderForceId]?.strength ?? 0,
+    attackerFactionId: defense.attackerFactionId,
+    attackerForceId: defense.attackerForceId,
+    attackerEstimateBefore,
+    attackerEstimateAfter: estimateObservedStrength(world.forces[defense.attackerForceId]?.strength ?? 0),
+    wounded: battle.wounded.filter(id => id !== setup.forceCommanderId),
+    leaderWounded: battle.wounded.includes(setup.forceCommanderId),
+    merit: { ...battle.merit },
+    lengthTicks: battle.tick,
+  };
+  const withEarlier = (rest: HumanAdvanceResult): HumanAdvanceResult => ({
+    ...rest,
+    publicDevelopments: buildHumanPublicDevelopments(session, historyStartIndex),
+  });
+  const winnerFactionId = winnerForSession(session);
+  if (winnerFactionId) {
+    return { ...report, advance: withEarlier({ winnerFactionId, playerTurnReady: false, aiPhasesResolved: 0, publicDevelopments: [] }) };
+  }
+  // Finish the paused AI phase, then go on to the player's turn as usual.
+  const rest = runCurrentAiPhase(session, defense.resume);
+  if (rest === 'awaiting_defense') {
+    return { ...report, advance: withEarlier({ awaitingDefense: true, playerTurnReady: false, aiPhasesResolved: 0, publicDevelopments: [] }) };
+  }
+  if (rest) return { ...report, advance: withEarlier({ winnerFactionId: rest, playerTurnReady: false, aiPhasesResolved: 1, publicDevelopments: [] }) };
+  advanceFactionPhase(world, { rotateFactionOrderOnNewRound: session.rotateFactionOrderEachRound });
+  const advance = advanceToPlayerPhase(session);
+  return { ...report, advance: withEarlier({ ...advance, aiPhasesResolved: advance.aiPhasesResolved + 1 }) };
 }
 
 export function endHumanPlayerPhase(session: HumanPlaySession): HumanAdvanceResult {

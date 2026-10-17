@@ -2,7 +2,7 @@
 // frame, and routes clicks. Every clickable element carries data-act; the
 // ACTIONS table below is the one place that maps those to game calls.
 import { HUMAN_SCENARIOS, buildHumanFunSessionSummary } from '../regional/index.ts';
-import type { ClashTactic, FactionId, GrandStrategy, HumanScenarioId, TerritoryId } from '../regional/index.ts';
+import type { FactionId, HumanScenarioId, TerritoryId } from '../regional/index.ts';
 import type { Slot, Stance, UnitKind } from '../arena/roster.ts';
 import type { Lane } from '../arena/sim.ts';
 import { Arena, type Speed } from './arena.ts';
@@ -10,7 +10,7 @@ import { Game } from './game.ts';
 import { renderFrame, type Frame } from './layout.ts';
 import { mapFit, mapZoom, resetMapCamera } from './map.ts';
 import { arenaFrame, drawArenaStage } from './screens/arena.ts';
-import { battleReportFrame, preBattleFrame, tacticalFrame } from './screens/battle.ts';
+import { battleReportFrame, preBattleFrame } from './screens/battle.ts';
 import { reactionFrame, winnerOverlay } from './screens/events.ts';
 import { setupForm, setupFrame } from './screens/setup.ts';
 import { strategyFrame } from './screens/strategy.ts';
@@ -28,12 +28,13 @@ const requestRender = (): void => {
 };
 const game = new Game(requestRender);
 const arena = new Arena(requestRender, () => drawArenaStage(arena));
+// A committed campaign attack is fought on the battle screen; its result goes back to the game.
+game.onField = field => arena.openCampaign(field.setup, orders => game.finishField(orders));
 
 /** Which screen to show. Order matters: an active battle wins over queued reports, and so on. */
 const currentFrame = (): Frame => {
   if (arena.active) return arenaFrame(arena);
   if (!game.session) return setupFrame(game);
-  if (game.tactical) return tacticalFrame(game, game.tactical);
   if (game.battleReports[0]) return battleReportFrame(game, game.battleReports[0]);
   if (game.reactions[0]) return reactionFrame(game, game.reactions[0]);
   if (game.pendingAttack) return preBattleFrame(game, game.pendingAttack);
@@ -98,16 +99,12 @@ const ACTIONS: Record<string, Action> = {
   // battle
   'attack-confirm': () => game.confirmAttack(),
   'attack-cancel': () => game.cancelAttack(),
-  strategy: el => game.chooseStrategy(el.dataset.id as GrandStrategy),
-  tactic: el => game.chooseTactic(el.dataset.id as ClashTactic),
-  'playback-skip': el => game.finishPlayback(Number(el.dataset.id) as 1 | 2 | 3),
-  'encounter-ok': () => game.acknowledgeEncounter(),
-  'battle-resolve': () => game.resolveBattle(),
   'report-ok': () => game.dismissBattleReport(),
   'reaction-ok': () => game.dismissReaction(),
   // battle arena
   'arena-open': () => { game.setModal(null); arena.open(); },
   'arena-close': () => arena.close(),
+  'arena-report': () => arena.report(),
   'arena-reset': () => arena.resetPlan(),
   'arena-start': () => arena.start(),
   'arena-plan': () => arena.backToPlan(),
@@ -126,6 +123,7 @@ const CHANGES: Record<string, (el: HTMLInputElement | HTMLSelectElement) => void
   'arena-stance': el => arena.setStance(el.dataset.slot as Slot, el.value as Stance),
   'arena-preset': el => arena.setPreset(el.value),
   'arena-seed': el => arena.setSeed(Number(el.value)),
+  'arena-terrain': el => arena.setTerrain(el.value),
 };
 
 app.addEventListener('click', event => {

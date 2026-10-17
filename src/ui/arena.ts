@@ -1,8 +1,10 @@
-// Battle arena controller: the pre-battle plan, the running battle and its
-// clock. Like Game, it never touches the DOM; the stage canvas and the panel
-// are drawn from it.
-import { DEFAULT_PLAYER_PLAN, ENEMY_PRESETS, commanderById, type ArmyPlan, type Slot, type Stance, type UnitKind } from '../arena/roster.ts';
-import { TICKS_PER_SECOND, choose, createBattle, orderFree, step, type Battle, type Lane } from '../arena/sim.ts';
+// Battle screen controller: the pre-battle plan, the running battle and its
+// clock. Used two ways: the free-standing battle arena (pick any enemy and
+// field), and campaign field battles (setup fixed by the world, result sent
+// back to the campaign). Like Game, it never touches the DOM.
+import { COMMANDERS, DEFAULT_PLAYER_PLAN, ENEMY_PRESETS, SLOTS, type ArmyPlan, type Commander, type EnemyPreset, type Slot, type Stance, type UnitKind } from '../arena/roster.ts';
+import { TERRAINS, TICKS_PER_SECOND, choose, createBattle, orderFree, step, type Battle, type BattleOptions, type Lane } from '../arena/sim.ts';
+import { normalizeFieldPlan, type FieldBattleOrders, type FieldBattleSetup } from '../regional/index.ts';
 
 export type ArenaPhase = 'setup' | 'battle' | 'result';
 export const SPEEDS = [0, 1, 2, 4] as const;
@@ -13,14 +15,35 @@ export const SLOT_SEATS: Record<Slot, number> = { center: 3, left: 1, right: 1, 
 
 const clonePlan = (plan: ArmyPlan[]): ArmyPlan[] => plan.map(p => ({ ...p, commanders: [...p.commanders] }));
 
+/** A campaign field battle: the world fixed the setup; the result goes back to it. */
+export interface CampaignBattle {
+  setup: FieldBattleSetup;
+  finish: (orders: FieldBattleOrders) => void;
+}
+
+/** Default plan for a campaign battle: force commander leads the center, healthy officers fill the rest. */
+const campaignPlan = (setup: FieldBattleSetup): ArmyPlan[] => {
+  const free = setup.roster.filter(c => c.id !== setup.forceCommanderId && !setup.unavailable.includes(c.id)).map(c => c.id);
+  const seats: Record<Slot, string[]> = {
+    center: [setup.forceCommanderId, free[0] ?? '', free[1] ?? ''],
+    left: [free[2] ?? ''],
+    right: [free[3] ?? ''],
+    free1: [],
+    free2: [],
+  };
+  return DEFAULT_PLAYER_PLAN.map(p => ({ ...p, men: setup.men[p.slot], veteran: false, commanders: seats[p.slot] }));
+};
+
 export class Arena {
   active = false;
   phase: ArenaPhase = 'setup';
   plan: ArmyPlan[] = clonePlan(DEFAULT_PLAYER_PLAN);
   presetId = ENEMY_PRESETS[0].id;
+  terrainId = TERRAINS[0].id;
   seed = 1;
   battle: Battle | null = null;
   speed: Speed = 1;
+  campaign: CampaignBattle | null = null;
 
   private timer: ReturnType<typeof setInterval> | null = null;
   private last = 0;
@@ -33,7 +56,28 @@ export class Arena {
    */
   constructor(private readonly onChange: () => void, private readonly onFrame: () => void) {}
 
+  /** Commanders this battle can use. */
+  get roster(): Commander[] { return this.campaign?.setup.roster ?? COMMANDERS; }
+  commander(id: string | undefined): Commander | undefined { return this.roster.find(c => c.id === id); }
+  isUnavailable(id: string): boolean { return Boolean(this.campaign?.setup.unavailable.includes(id)); }
+  get enemy(): EnemyPreset { return this.campaign?.setup.enemy ?? ENEMY_PRESETS.find(p => p.id === this.presetId) ?? ENEMY_PRESETS[0]; }
+
   open(): void {
+    this.campaign = null;
+    this.plan = clonePlan(DEFAULT_PLAYER_PLAN);
+    this.active = true;
+    this.phase = 'setup';
+    this.onChange();
+  }
+
+  /** Opens the battle screen for a campaign contact. */
+  openCampaign(setup: FieldBattleSetup, finish: (orders: FieldBattleOrders) => void): void {
+    this.stopClock();
+    this.campaign = { setup, finish };
+    this.plan = campaignPlan(setup);
+    this.seed = setup.seed;
+    this.terrainId = setup.terrainId;
+    this.battle = null;
     this.active = true;
     this.phase = 'setup';
     this.onChange();
@@ -43,19 +87,34 @@ export class Arena {
     this.stopClock();
     this.active = false;
     this.battle = null;
+    this.campaign = null;
     this.phase = 'setup';
     this.onChange();
+  }
+
+  /** Campaign: hand the fought battle to the world and leave the battle screen. */
+  report(): void {
+    const campaign = this.campaign;
+    const battle = this.battle;
+    if (!campaign || !battle?.result) return;
+    const orders: FieldBattleOrders = { plan: clonePlan(this.plan), inputs: [...battle.inputs] };
+    this.close();
+    campaign.finish(orders);
   }
 
   // ---- plan editing ----
 
   setKind(slot: Slot, kind: UnitKind): void { this.army(slot).kind = kind; this.onChange(); }
   setStance(slot: Slot, stance: Stance): void { this.army(slot).stance = stance; this.onChange(); }
-  setPreset(id: string): void { if (ENEMY_PRESETS.some(p => p.id === id)) this.presetId = id; this.onChange(); }
-  setSeed(seed: number): void { if (Number.isFinite(seed)) this.seed = Math.trunc(seed); }
+  setPreset(id: string): void { if (!this.campaign && ENEMY_PRESETS.some(p => p.id === id)) this.presetId = id; this.onChange(); }
+  setTerrain(id: string): void { if (!this.campaign && TERRAINS.some(t => t.id === id)) this.terrainId = id; this.onChange(); }
+  setSeed(seed: number): void { if (!this.campaign && Number.isFinite(seed)) this.seed = Math.trunc(seed); }
 
   /** Puts a commander in a seat (or empties it with ''); if they sit elsewhere, the two swap. */
   seat(slot: Slot, seat: number, commanderId: string): void {
+    if (this.campaign && slot === 'center' && seat === 0) return;
+    if (commanderId && this.isUnavailable(commanderId)) return;
+    if (this.campaign && commanderId === this.campaign.setup.forceCommanderId) return;
     const target = this.army(slot);
     const previous = target.commanders[seat] ?? '';
     if (commanderId) {
@@ -68,9 +127,12 @@ export class Arena {
     this.onChange();
   }
 
-  resetPlan(): void { this.plan = clonePlan(DEFAULT_PLAYER_PLAN); this.onChange(); }
+  resetPlan(): void {
+    this.plan = this.campaign ? campaignPlan(this.campaign.setup) : clonePlan(DEFAULT_PLAYER_PLAN);
+    this.onChange();
+  }
 
-  /** The plan as the simulation needs it: wings without a commander are allowed but warned about. */
+  /** Things worth a second look before the battle. */
   get warnings(): string[] {
     const out: string[] = [];
     const center = this.army('center');
@@ -83,8 +145,16 @@ export class Arena {
 
   // ---- battle ----
 
+  private options(): BattleOptions {
+    const setup = this.campaign?.setup;
+    return setup
+      ? { terrain: setup.terrainId, roster: setup.roster, defenderBonus: setup.enemyBonus, attackerBonus: setup.playerBonus }
+      : { terrain: this.terrainId };
+  }
+
   start(): void {
-    this.battle = createBattle(this.seed, clonePlan(this.plan), this.presetId);
+    const plan = this.campaign ? normalizeFieldPlan(this.campaign.setup, this.plan) : clonePlan(this.plan);
+    this.battle = createBattle(this.seed, plan, this.enemy, this.options());
     this.phase = 'battle';
     this.speed = 1;
     this.startClock();
@@ -92,11 +162,13 @@ export class Arena {
   }
 
   rematch(sameSeed: boolean): void {
+    if (this.campaign) return;
     if (!sameSeed) this.seed += 1;
     this.start();
   }
 
   backToPlan(): void {
+    if (this.campaign) return;
     this.stopClock();
     this.battle = null;
     this.phase = 'setup';
@@ -164,4 +236,4 @@ export class Arena {
   }
 }
 
-export const commanderLabel = (id: string): string => commanderById(id)?.name ?? '';
+export { SLOTS };

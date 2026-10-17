@@ -260,6 +260,17 @@ export function validateRegionalWorldState(world: RegionalWorldState): void {
     if (!commanderUse.has(commander.id)) fail(`${commanderKey} is not assigned to a Force`);
   }
 
+  if (world.officers !== undefined) {
+    if (!world.officers || typeof world.officers !== 'object' || Array.isArray(world.officers)) fail('officers must be an object');
+    for (const [key, officer] of Object.entries(world.officers)) {
+      const [factionId] = key.split(':');
+      if (!world.factions[factionId as FactionId]) fail(`officer ${key} has unknown faction`);
+      if (!officer || typeof officer !== 'object') fail(`officer ${key} must be an object`);
+      if (!Number.isFinite(officer.merit) || officer.merit < 0) fail(`officer ${key} has invalid merit`);
+      if (officer.woundedUntilRound !== undefined && !Number.isInteger(officer.woundedUntilRound)) fail(`officer ${key} has invalid wound`);
+    }
+  }
+
   for (const factionId of factionIds) {
     const knowledge = world.knowledge[factionId];
     if (!knowledge || typeof knowledge !== 'object') fail(`${factionId} is missing FactionKnowledge`);

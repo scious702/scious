@@ -99,6 +99,8 @@ export interface RegionalWorldState {
   territories: Record<string, TerritoryState>;
   forces: Record<string, ForceState>;
   commanders: Record<string, CommanderState>;
+  /** Field-battle officers by "faction:commander": wounds and merit. Absent in older saves. */
+  officers?: Record<string, { woundedUntilRound?: number; merit: number }>;
   knowledge: Record<FactionId, FactionKnowledge>;
   history: RegionalHistoryEntry[];
 }

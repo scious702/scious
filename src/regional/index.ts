@@ -21,3 +21,4 @@ export * from './western-content.ts';
 export * from './campaign-rules.ts';
 export * from './play-session-save.ts';
 export * from './western-recruitment.ts';
+export * from './field-battle.ts';

@@ -44,6 +44,8 @@ export interface BattleInput {
 export interface BattlePowerModifiers {
   attackerMultiplier: number;
   defenderMultiplier: number;
+  /** A field battle already decided winner and losses; the formula only checks inputs. */
+  fieldOutcome?: { winner: 'attacker' | 'defender'; attackerLossRate: number; defenderLossRate: number };
 }
 
 export interface BattleRecord extends BattleInput {
@@ -60,6 +62,7 @@ export interface BattleRecord extends BattleInput {
   defenderLoss: number;
   attackerStrengthAfter: number;
   defenderStrengthAfter: number;
+  fieldOutcome?: BattlePowerModifiers['fieldOutcome'];
 }
 
 export interface AppliedBattleResult {
@@ -143,7 +146,19 @@ export function resolveBattle(
   if (!Number.isFinite(attackerPower) || !Number.isFinite(defenderPower) || !Number.isFinite(powerRatio)) {
     battleFail('battle powers and powerRatio must be finite');
   }
-  const { band, attackerLossRate, defenderLossRate } = lossRatesForRatio(powerRatio);
+  const field = modifiers.fieldOutcome;
+  if (field) {
+    const rates = [field.attackerLossRate, field.defenderLossRate];
+    if (!rates.every(r => Number.isFinite(r) && r >= 0 && r < 1)) battleFail('field battle loss rates must be in [0, 1)');
+    if (field.winner !== 'attacker' && field.winner !== 'defender') battleFail('field battle winner is invalid');
+  }
+  const formula = lossRatesForRatio(powerRatio);
+  const attackerLossRate = field?.attackerLossRate ?? formula.attackerLossRate;
+  const defenderLossRate = field?.defenderLossRate ?? formula.defenderLossRate;
+  const band: BattleBand = !field ? formula.band
+    : field.winner === 'attacker'
+      ? (defenderLossRate - attackerLossRate >= 0.1 ? 'clear_attack_win' : 'costly_attack_win')
+      : (attackerLossRate - defenderLossRate >= 0.1 ? 'strong_defender_hold' : 'close_defender_hold');
   const attackerLoss = integerLoss(input.attackerStrength, attackerLossRate);
   const defenderLoss = integerLoss(input.defenderStrength, defenderLossRate);
 
@@ -155,13 +170,14 @@ export function resolveBattle(
     defenderPower,
     powerRatio,
     band,
-    winner: powerRatio >= ATTACK_WIN_THRESHOLD ? 'attacker' : 'defender',
+    winner: field?.winner ?? (powerRatio >= ATTACK_WIN_THRESHOLD ? 'attacker' : 'defender'),
     attackerLossRate,
     defenderLossRate,
     attackerLoss,
     defenderLoss,
     attackerStrengthAfter: input.attackerStrength - attackerLoss,
     defenderStrengthAfter: input.defenderStrength - defenderLoss,
+    ...(field ? { fieldOutcome: { ...field } } : {}),
   };
 }
 
@@ -220,14 +236,15 @@ export function applyBattleRecord(
     {
       attackerMultiplier: record.attackerTacticalMultiplier,
       defenderMultiplier: record.defenderTacticalMultiplier,
+      ...(record.fieldOutcome ? { fieldOutcome: record.fieldOutcome } : {}),
     },
   );
   for (const key of Object.keys(currentRecord) as (keyof BattleRecord)[]) {
     const expected = currentRecord[key];
-    if (
-      (typeof expected === 'number' && !Number.isFinite(expected)) ||
-      record[key] !== expected
-    ) battleFail(`invalid battle record ${key}`);
+    const same = typeof expected === 'object'
+      ? JSON.stringify(record[key]) === JSON.stringify(expected)
+      : record[key] === expected;
+    if ((typeof expected === 'number' && !Number.isFinite(expected)) || !same) battleFail(`invalid battle record ${key}`);
   }
 
   attacker.strength = record.attackerStrengthAfter;
@@ -255,7 +272,7 @@ export function applyBattleRecord(
   return history.id;
 }
 
-const invasionControlPointKind = (
+export const invasionControlPointKind = (
   world: RegionalWorldState,
   territoryId: TerritoryId,
 ): ControlPointKind => {
@@ -264,7 +281,7 @@ const invasionControlPointKind = (
   return territory.controlPoints[Math.min(index, territory.controlPoints.length - 1)].kind;
 };
 
-const counterattackControlPointKind = (
+export const counterattackControlPointKind = (
   world: RegionalWorldState,
   territoryId: TerritoryId,
 ): ControlPointKind => {

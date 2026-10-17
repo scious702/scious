@@ -1,8 +1,8 @@
 // Battle arena stage: a top-down field drawn on a canvas. Armies are blocks.
 // The enemy is drawn only as the player perceives it (seen now, or a faded
 // "last seen" ghost).
-import { KIND_NAME, SLOT_NAME, commanderById, type ArmyPlan, type Slot, type UnitKind } from '../arena/roster.ts';
-import { FIELD, FORESTS, armyById, playerView, type Army, type Battle } from '../arena/sim.ts';
+import { KIND_NAME, SLOT_NAME, type ArmyPlan, type Commander, type Slot, type UnitKind } from '../arena/roster.ts';
+import { FIELD, armyById, playerView, type Army, type Battle, type Terrain } from '../arena/sim.ts';
 import type { Stage } from './layout.ts';
 
 const COLORS = {
@@ -32,7 +32,7 @@ const fitView = (c: HTMLCanvasElement): View => {
   return { scale, ox: (w - FIELD.width * scale) / 2, oy: (h - FIELD.height * scale) / 2 };
 };
 
-const drawField = (ctx: CanvasRenderingContext2D, v: View): void => {
+const drawField = (ctx: CanvasRenderingContext2D, v: View, terrain: Terrain): void => {
   ctx.fillStyle = '#20281c';
   ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height);
   ctx.fillStyle = COLORS.ground;
@@ -45,7 +45,32 @@ const drawField = (ctx: CanvasRenderingContext2D, v: View): void => {
     ctx.lineTo(v.ox + x * v.scale, v.oy + FIELD.height * v.scale);
     ctx.stroke();
   }
-  for (const f of FORESTS) {
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(v.ox, v.oy, FIELD.width * v.scale, FIELD.height * v.scale);
+  ctx.clip();
+  for (const h of terrain.hills) {
+    // Contour rings: higher ground is lighter.
+    for (let k = 0; k < 3; k++) {
+      ctx.fillStyle = ['#56603b', '#646d44', '#737b4d'][k];
+      ctx.beginPath();
+      ctx.arc(v.ox + h.x * v.scale, v.oy + h.y * v.scale, h.r * v.scale * (1 - k * 0.3), 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+  const r = terrain.river;
+  if (r) {
+    ctx.fillStyle = '#2f5d7a';
+    ctx.fillRect(v.ox + (r.x - r.halfWidth) * v.scale, v.oy, r.halfWidth * 2 * v.scale, FIELD.height * v.scale);
+    ctx.fillStyle = '#7b8a5a';
+    for (const f of r.fords) ctx.fillRect(v.ox + (r.x - r.halfWidth) * v.scale, v.oy + (f - r.fordHalf) * v.scale, r.halfWidth * 2 * v.scale, r.fordHalf * 2 * v.scale);
+    ctx.fillStyle = '#f2ecd8aa';
+    ctx.font = `${Math.max(10, 2.2 * v.scale)}px "Malgun Gothic", sans-serif`;
+    ctx.textAlign = 'center';
+    for (const f of r.fords) ctx.fillText('여울', v.ox + r.x * v.scale, v.oy + (f + 0.8) * v.scale);
+  }
+  ctx.restore();
+  for (const f of terrain.forests) {
     ctx.save();
     ctx.beginPath();
     ctx.rect(v.ox, v.oy, FIELD.width * v.scale, FIELD.height * v.scale);
@@ -70,7 +95,7 @@ const drawField = (ctx: CanvasRenderingContext2D, v: View): void => {
   }
 };
 
-const blockSize = (men: number): { w: number; d: number } => ({ w: 4 + men / 110, d: 3.4 });
+const blockSize = (men: number): { w: number; d: number } => ({ w: 4 + Math.sqrt(Math.max(0, men)) / 3.5, d: 3.4 });
 
 interface Block {
   x: number; y: number; facing: number; men: number; kind: UnitKind;
@@ -174,9 +199,8 @@ const drawBlock = (ctx: CanvasRenderingContext2D, v: View, b: Block, t: number):
 };
 
 const shortName = (a: Army): string => {
-  const lead = commanderById(a.commanders[0] ?? '');
   const slot = SLOT_NAME[a.slot].replace('군', '');
-  return lead ? `${slot}·${lead.name}` : SLOT_NAME[a.slot];
+  return a.leadName ? `${slot}·${a.leadName}` : SLOT_NAME[a.slot];
 };
 
 const drawOrders = (ctx: CanvasRenderingContext2D, v: View, b: Battle): void => {
@@ -234,7 +258,7 @@ export const drawArena = (b: Battle): void => {
   if (!ctx) return;
   const v = fitView(canvas);
   const t = performance.now();
-  drawField(ctx, v);
+  drawField(ctx, v, b.terrain);
   drawOrders(ctx, v, b);
   drawArrows(ctx, v, b, t);
   const crisis = b.crisis;
@@ -256,12 +280,12 @@ export const drawArena = (b: Battle): void => {
 };
 
 /** Draws the deployment preview before battle: only our own lines are known. */
-export const drawPlan = (plan: ArmyPlan[]): void => {
+export const drawPlan = (plan: ArmyPlan[], terrain: Terrain, roster: Record<string, Commander>): void => {
   if (!canvas) return;
   const ctx = canvas.getContext('2d');
   if (!ctx) return;
   const v = fitView(canvas);
-  drawField(ctx, v);
+  drawField(ctx, v, terrain);
   const homes: Record<Slot, [number, number]> = { center: [34, 45], left: [34, 22], right: [34, 68], free1: [22, 33], free2: [22, 57] };
   // Reserves keep pace behind the center: show that link.
   ctx.save();
@@ -276,7 +300,7 @@ export const drawPlan = (plan: ArmyPlan[]): void => {
   ctx.restore();
   for (const p of plan) {
     const [x, y] = homes[p.slot];
-    const lead = commanderById(p.commanders[0] ?? '');
+    const lead = roster[p.commanders[0] ?? ''];
     drawBlock(ctx, v, {
       x, y, facing: 0, men: p.men, kind: p.kind, side: 'player',
       label: `${SLOT_NAME[p.slot]}${lead ? `·${lead.name}` : ''}`, sub: `${KIND_NAME[p.kind]} ${p.men}`,
