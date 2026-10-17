@@ -34,7 +34,7 @@ export const drawArenaStage = (arena: Arena): void => {
   else drawPlan(arena.plan, terrainById(arena.terrainId), rosterMap(arena));
 };
 
-const title = (arena: Arena): string => arena.campaign ? '야전' : '전투 시험장';
+const title = (arena: Arena): string => !arena.campaign ? '전투 시험장' : arena.campaign.setup.role === 'defender' ? '방어전' : '야전';
 const closeButton = (arena: Arena): string => arena.campaign ? '' : '<button class="ghost" data-act="arena-close">캠페인 화면으로</button>';
 
 // ---- plan ----
@@ -95,7 +95,7 @@ const planFrame = (arena: Arena): Frame => {
   const right = setup
     ? `<p><b>전장</b> ${esc(terrain.name)}${setup.enemyBonus ? ` · 적이 땅을 지킴 (사기 +${Math.round(setup.enemyBonus * 40)})` : ''}${setup.playerBonus ? ` · 아군 땅 (사기 +${Math.round(setup.playerBonus * 40)})` : ''}</p>
        ${scoutReport(arena)}
-       <p class="muted">공격 부대 병력 ${num(Object.values(setup.men).reduce((a, b) => a + b, 0))}을(를) 다섯 군대로 나눴습니다. 전령 ${START_ENVOYS}개로 시작합니다.</p>
+       <p class="muted">${setup.role === 'defender' ? '적이 공격해 옵니다. 지키는' : '공격하는'} 부대 병력 ${num(Object.values(setup.men).reduce((a, b) => a + b, 0))}을(를) 다섯 군대로 나눴습니다. 전령 ${START_ENVOYS}개로 시작합니다.</p>
        <div class="orders"><button class="primary big" data-act="arena-start">전투 개시</button></div>`
     : `<label>상대
           <select data-change="arena-preset">${ENEMY_PRESETS.map(p => `<option value="${p.id}" ${p.id === arena.presetId ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select></label>
@@ -199,7 +199,9 @@ const resultFrame = (arena: Arena): Frame => {
   const wounded = b.wounded.map(id => esc(b.roster[id]?.name ?? id)).join(', ');
   const right = arena.campaign
     ? `<div class="orders"><button class="primary big" data-act="arena-report">결과를 전략 지도에 반영</button></div>
-       <p class="muted">${r.winner === 'player' ? '이겼으므로 영지 공략이 한 걸음 나아갑니다.' : '이기지 못했으므로 적이 땅을 지킵니다.'} 병력 손실은 이 전투 그대로 반영됩니다.</p>`
+       <p class="muted">${arena.campaign.setup.role === 'defender'
+         ? (r.winner === 'enemy' ? '방어선이 뚫려 적이 한 걸음 나아갑니다.' : '땅을 지켰습니다.')
+         : (r.winner === 'player' ? '이겼으므로 영지 공략이 한 걸음 나아갑니다.' : '이기지 못했으므로 적이 땅을 지킵니다.')} 병력 손실은 이 전투 그대로 반영됩니다.</p>`
     : `<div class="orders">
           <button class="primary big" data-act="arena-rematch" data-id="same">같은 조건으로 다시</button>
           <button data-act="arena-rematch" data-id="next">다른 시드로 다시</button>

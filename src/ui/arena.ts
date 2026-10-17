@@ -7,7 +7,7 @@ import { TERRAINS, TICKS_PER_SECOND, choose, createBattle, orderFree, step, type
 import { normalizeFieldPlan, type FieldBattleOrders, type FieldBattleSetup } from '../regional/index.ts';
 
 export type ArenaPhase = 'setup' | 'battle' | 'result';
-export const SPEEDS = [0, 1, 2, 4] as const;
+export const SPEEDS = [0, 1, 2, 4, 8] as const;
 export type Speed = (typeof SPEEDS)[number];
 
 /** How many commanders each slot takes. */
@@ -31,7 +31,9 @@ const campaignPlan = (setup: FieldBattleSetup): ArmyPlan[] => {
     free1: [],
     free2: [],
   };
-  return DEFAULT_PLAYER_PLAN.map(p => ({ ...p, men: setup.men[p.slot], veteran: false, commanders: seats[p.slot] }));
+  // Defending: the line holds its ground and lets the enemy come.
+  const stance = (p: ArmyPlan): Stance => setup.role === 'defender' && !p.slot.startsWith('free') ? 'hold' : p.stance;
+  return DEFAULT_PLAYER_PLAN.map(p => ({ ...p, stance: stance(p), men: setup.men[p.slot], veteran: setup.veteran, commanders: seats[p.slot] }));
 };
 
 export class Arena {
@@ -210,7 +212,8 @@ export class Arena {
     const b = this.battle;
     if (!b) return;
     const now = performance.now();
-    const dt = Math.min(0.25, (now - this.last) / 1000);
+    // Catch up after a slow or throttled frame (background tabs tick about once a second).
+    const dt = Math.min(1, (now - this.last) / 1000);
     this.last = now;
     const hadCrisis = Boolean(b.crisis);
     const logLength = b.log.length;

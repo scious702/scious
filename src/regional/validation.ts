@@ -271,6 +271,13 @@ export function validateRegionalWorldState(world: RegionalWorldState): void {
     }
   }
 
+  if (world.forceExperience !== undefined) {
+    if (!world.forceExperience || typeof world.forceExperience !== 'object' || Array.isArray(world.forceExperience)) fail('forceExperience must be an object');
+    for (const [forceId, battles] of Object.entries(world.forceExperience)) {
+      if (!Number.isInteger(battles) || battles < 0) fail(`forceExperience ${forceId} must be a non-negative integer`);
+    }
+  }
+
   for (const factionId of factionIds) {
     const knowledge = world.knowledge[factionId];
     if (!knowledge || typeof knowledge !== 'object') fail(`${factionId} is missing FactionKnowledge`);

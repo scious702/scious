@@ -200,4 +200,16 @@ check('FB09_SAME_DEFENSE_SAME_WORLD', () => {
   assert.equal(serializeRegionalWorldState(a.world), serializeRegionalWorldState(b.world));
 });
 
-console.log(`Field battle: ${passed}/9 PASS`);
+check('FB10_FORCES_THAT_COME_THROUGH_FIELD_BATTLES_TURN_VETERAN', () => {
+  const a = clone(session);
+  executeHumanCommand(a, { ...command, fieldBattle: orders });
+  assert.equal(a.world.forceExperience?.[command.forceId], 1, 'one battle of experience');
+  const b = clone(session);
+  b.world.forceExperience = { [command.forceId]: 2 };
+  const seasoned = humanFieldBattleSetup(b);
+  assert.equal(seasoned.veteran, true);
+  assert.ok(normalizeFieldPlan(seasoned, plan).every(p => p.veteran), 'all armies fight as veterans');
+  assert.equal(humanFieldBattleSetup(clone(session)).veteran, false);
+});
+
+console.log(`Field battle: ${passed}/10 PASS`);

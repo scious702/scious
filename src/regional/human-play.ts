@@ -13,6 +13,7 @@ import {
   fieldBattleSetup,
   fieldModifiers,
   fieldOutcome,
+  recordExperience,
   recordOfficers,
   runFieldBattle,
   type FieldBattleOrders,
@@ -1248,6 +1249,7 @@ export function executeHumanCommand(
     );
     if (field && fieldSetup) {
       recordOfficers(world, playerFactionId, field, fieldSetup.forceCommanderId);
+      recordExperience(world, [command.forceId, session.pendingBattleContact?.defenderForceId ?? '']);
       fieldReport = {
         winner: fieldOutcome(field).winner,
         draw: field.result?.winner === 'draw',
@@ -1511,6 +1513,7 @@ export function resolveHumanDefense(session: HumanPlaySession, orders: FieldBatt
   executeProposedCommand(world, defense.proposal, fieldModifiers(outcome));
   observeTerritoryForFaction(world, playerFactionId, defense.targetTerritoryId);
   recordOfficers(world, playerFactionId, battle, setup.forceCommanderId);
+  recordExperience(world, [defense.defenderForceId, defense.attackerForceId]);
   session.pendingDefense = undefined;
   const report: Omit<HumanDefenseResult, 'advance'> = {
     held: outcome.winner === 'defender',

@@ -19,8 +19,10 @@ import {
   decodeHumanSessionSave,
   endHumanPlayerPhase,
   executeHumanCommand,
+  humanDefenseSetup,
   humanFieldBattleSetup,
   listHumanLegalCommands,
+  resolveHumanDefense,
   serializeRegionalWorldState,
 } from '../regional/index.ts';
 import type {
@@ -36,6 +38,7 @@ import type {
   HumanScenarioId,
   FieldBattleOrders,
   FieldBattleSetup,
+  HumanAdvanceResult,
   TerritoryId,
 } from '../regional/index.ts';
 import { describeResult, factionName } from './text.ts';
@@ -70,11 +73,10 @@ export interface BattleReport {
   aftermath?: { draw: boolean; wounded: string[]; leaderWounded: string | null; merit: { name: string; points: number }[]; seconds: number };
 }
 
-/** An attack the player has committed to and will fight as a field battle. */
-export interface FieldBattle {
-  command: HumanLegalCommand;
-  setup: FieldBattleSetup;
-}
+/** A field battle the player is about to fight: their own attack, or a defense against an enemy attack. */
+export type FieldBattle =
+  | { kind: 'attack'; command: HumanLegalCommand; setup: FieldBattleSetup }
+  | { kind: 'defense'; setup: FieldBattleSetup; before: HumanPlayView };
 
 export type MapFlashKind = 'scout' | 'front' | 'capture' | 'hold' | 'move' | 'withdraw';
 export interface MapFlash { territoryId: TerritoryId; kind: MapFlashKind; label: string }
@@ -135,7 +137,7 @@ export class Game {
 
   get view(): HumanPlayView { return buildHumanPlayView(this.session!); }
   get legal(): HumanLegalCommand[] { return this.session ? listHumanLegalCommands(this.session) : []; }
-  get battleLocked(): boolean { return Boolean(this.session?.pendingBattleContact); }
+  get battleLocked(): boolean { return Boolean(this.session?.pendingBattleContact || this.session?.pendingDefense); }
   get hasSave(): boolean {
     try { return Boolean(localStorage.getItem(SAVE_KEY)); } catch { return false; }
   }
@@ -151,10 +153,12 @@ export class Game {
       playerFactionId,
       rotateFactionOrderEachRound: HUMAN_PLAY_CANDIDATE_ROTATE_FACTION_ORDER_EACH_ROUND,
       scenarioId,
+      fieldDefense: true,
     };
     const before = this.view;
     const opening = advanceToPlayerPhase(this.session);
     this.absorbDevelopments(opening.publicDevelopments, before);
+    this.awaitDefense(opening, before);
     this.message = opening.aiPhasesResolved > 0
       ? `전쟁이 시작되었습니다. 첫 차례 전에 다른 세력 ${opening.aiPhasesResolved}곳이 움직였습니다.`
       : '전쟁이 시작되었습니다. 지도를 보고 첫 명령을 정하세요.';
@@ -238,7 +242,7 @@ export class Game {
         this.execute(command);
         return;
       }
-      this.field = { command, setup: humanFieldBattleSetup(this.session) };
+      this.field = { kind: 'attack', command, setup: humanFieldBattleSetup(this.session) };
       await this.persistBattle();
       this.onField?.(this.field);
     } catch (error) {
@@ -287,6 +291,7 @@ export class Game {
       this.selectedForceId = null;
       this.selectedTerritoryId = null;
       this.absorbDevelopments(advanced.publicDevelopments, before);
+      if (this.awaitDefense(advanced, before)) { this.onChange(); return; }
       this.message = advanced.winnerFactionId
         ? `${factionName(advanced.winnerFactionId)}이(가) 캠페인 승리 조건을 달성했습니다.`
         : `다른 세력 ${advanced.aiPhasesResolved}곳의 차례가 끝났습니다. 다시 당신의 차례입니다.`;
@@ -331,7 +336,52 @@ export class Game {
   finishField(orders: FieldBattleOrders): void {
     const field = this.field;
     if (!field) return;
-    this.execute({ ...field.command, fieldBattle: orders });
+    if (field.kind === 'attack') this.execute({ ...field.command, fieldBattle: orders });
+    else this.finishDefense(field, orders);
+  }
+
+  /** If the enemy turn stopped for a defense battle, open it. Returns true when it did. */
+  private awaitDefense(advanced: HumanAdvanceResult, before: HumanPlayView): boolean {
+    if (!advanced.awaitingDefense || !this.session) return false;
+    const setup = humanDefenseSetup(this.session);
+    this.field = { kind: 'defense', setup, before };
+    const territory = this.session.world.territories[setup.territoryId];
+    this.message = `${factionName(this.session.pendingDefense!.attackerFactionId)}이(가) ${territory?.name ?? ''}의 아군을 공격해 옵니다. 방어전을 치릅니다.`;
+    this.onField?.(this.field);
+    return true;
+  }
+
+  private finishDefense(field: Extract<FieldBattle, { kind: 'defense' }>, orders: FieldBattleOrders): void {
+    if (!this.session) return;
+    try {
+      const result = resolveHumanDefense(this.session, orders);
+      this.field = null;
+      const developments = result.advance.publicDevelopments;
+      this.lastDevelopments = developments;
+      const roster = field.setup.roster;
+      const nameOf = (id: string) => roster.find(c => c.id === id)?.name ?? id;
+      const reports = reportsFromDevelopments(developments, field.before);
+      const own = reports.find(r => r.territoryId === result.territoryId && r.perspective === 'defense');
+      if (own) {
+        own.aftermath = {
+          draw: result.draw,
+          wounded: result.wounded.map(nameOf),
+          leaderWounded: result.leaderWounded ? nameOf(field.setup.forceCommanderId) : null,
+          merit: Object.entries(result.merit).sort((a, b) => b[1] - a[1]).map(([id, points]) => ({ name: nameOf(id), points })),
+          seconds: Math.round(result.lengthTicks / 15),
+        };
+      }
+      this.battleReports = reports;
+      this.queueReactions(developments, this.view);
+      this.message = result.held ? '방어에 성공했습니다.' : '방어선이 뚫렸습니다.';
+      if (this.awaitDefense(result.advance, this.view)) { this.onChange(); return; }
+      if (result.advance.winnerFactionId) this.message += ` ${factionName(result.advance.winnerFactionId)}이(가) 캠페인 승리 조건을 달성했습니다.`;
+      else if (result.advance.playerTurnReady) this.message += ' 다시 당신의 차례입니다.';
+      this.selectFirstReadyForce();
+    } catch (error) {
+      this.message = `방어전 처리 실패: ${errorText(error)}`;
+    }
+    this.onChange();
   }
 
   // ---- save / load ----
@@ -395,6 +445,7 @@ export class Game {
       if ('selectionRequired' in decoded) throw new Error('플레이할 세력을 먼저 고르세요.');
       this.pendingRawSave = null;
       const restored = decoded.session;
+      restored.fieldDefense = true;
       const before = buildHumanPlayView(restored);
       const advanced = !before.winnerFactionId && !before.defeatReason && before.activeFactionId !== restored.playerFactionId
         ? advanceToPlayerPhase(restored) : undefined;
@@ -411,8 +462,8 @@ export class Game {
       this.field = battle;
       this.message = '저장된 전황을 불러왔습니다.';
       if (advanced) this.absorbDevelopments(advanced.publicDevelopments, before);
-      if (!battle) this.selectFirstReadyForce();
-      else this.onField?.(battle);
+      if (battle) this.onField?.(battle);
+      else if (!(advanced && this.awaitDefense(advanced, before))) this.selectFirstReadyForce();
     } catch (error) {
       this.message = `불러오기 실패: ${errorText(error)}`;
     }
@@ -431,6 +482,7 @@ export class Game {
       }
       const decoded = decodeHumanSessionSave(raw);
       if ('selectionRequired' in decoded) throw new Error('전투 저장에 플레이어가 없습니다.');
+      decoded.session.fieldDefense = true;
       const battle = this.fieldFromSave(decoded.session);
       if (!battle) throw new Error('복원할 전투가 없습니다.');
       this.resetUiState();
@@ -438,8 +490,10 @@ export class Game {
       this.session = decoded.session;
       this.seenReactionIds = new Set(decoded.seenMomentIds);
       this.field = battle;
-      this.selectedForceId = battle.command.forceId;
-      this.selectedTerritoryId = battle.command.targetTerritoryId;
+      if (battle.kind === 'attack') {
+        this.selectedForceId = battle.command.forceId;
+        this.selectedTerritoryId = battle.command.targetTerritoryId;
+      }
       this.message = '새로고침 전에 시작한 전투가 있습니다. 편성부터 다시 치릅니다.';
       this.onField?.(battle);
     } catch (error) {
@@ -453,7 +507,7 @@ export class Game {
   // ---- internals ----
 
   /** A save or reload with a committed contact resumes at the field battle's plan. */
-  private fieldFromSave(restored: HumanPlaySession): FieldBattle | null {
+  private fieldFromSave(restored: HumanPlaySession): Extract<FieldBattle, { kind: 'attack' }> | null {
     const contact = restored.pendingBattleContact;
     if (!contact) return null;
     const command: HumanLegalCommand = {
@@ -462,7 +516,7 @@ export class Game {
       targetTerritoryId: contact.targetTerritoryId,
       description: '저장된 접촉 전투',
     };
-    return { command, setup: humanFieldBattleSetup(restored) };
+    return { kind: 'attack', command, setup: humanFieldBattleSetup(restored) };
   }
 
   private absorbDevelopments(developments: HumanPublicDevelopment[], before: HumanPlayView): void {
@@ -538,7 +592,7 @@ export class Game {
 
   private async persistBattle(): Promise<void> {
     const battle = this.field;
-    if (!this.session?.pendingBattleContact || !battle) return;
+    if (!this.session?.pendingBattleContact || !battle || battle.kind !== 'attack') return;
     const payload = commitmentPayload(this.session, battle, this.scenarioId, [...this.seenReactionIds]);
     await this.withLock(() => writeBattleCommitment(localStorage, BATTLE_COMMITMENT_KEY, JSON.stringify(payload)));
   }
@@ -557,7 +611,7 @@ export class Game {
 
 const commitmentPayload = (
   session: HumanPlaySession,
-  battle: FieldBattle,
+  battle: Extract<FieldBattle, { kind: 'attack' }>,
   scenarioId: HumanScenarioId,
   seenMomentIds: readonly string[],
 ): BattleCommitmentFile => ({

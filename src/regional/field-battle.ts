@@ -33,6 +33,12 @@ export interface OfficerState { woundedUntilRound?: number; merit: number }
 /** How long a wound keeps a commander out of battle, in rounds. */
 export const WOUND_ROUNDS = 3;
 
+/** Field battles a force must come through before its men fight as veterans. */
+export const VETERAN_BATTLES = 2;
+
+export const isVeteranForce = (world: RegionalWorldState, forceId: string): boolean =>
+  (world.forceExperience?.[forceId] ?? 0) >= VETERAN_BATTLES;
+
 /** Share of the attacking force in each army. */
 export const ARMY_SHARE: Record<Slot, number> = { center: 0.3, left: 0.2, right: 0.2, free1: 0.15, free2: 0.15 };
 
@@ -102,6 +108,9 @@ export interface FieldBattleSetup {
   enemyBonus: number;
   /** The player scouted this territory recently enough to know the enemy's unit mix. */
   scouted: boolean;
+  /** Seasoned forces fight as veterans (morale and attack). */
+  veteran: boolean;
+  enemyVeteran: boolean;
   enemyEstimate: number;
 }
 
@@ -136,6 +145,7 @@ const buildSetup = (world: RegionalWorldState, playerFactionId: FactionId, input
     armies: template.armies.map(a => ({
       ...a,
       men: Math.max(1, enemyMen[a.slot]),
+      veteran: a.veteran || isVeteranForce(world, foe.id),
       stance: input.role === 'defender' && !a.slot.startsWith('free') ? 'attack' : a.stance,
     })),
   };
@@ -162,6 +172,8 @@ const buildSetup = (world: RegionalWorldState, playerFactionId: FactionId, input
     playerBonus: playerOwnsGround ? bonus : 0,
     enemyBonus: playerOwnsGround ? 0 : bonus,
     scouted: Boolean(report && world.round - report.observedAtRound <= 1),
+    veteran: isVeteranForce(world, own.id),
+    enemyVeteran: isVeteranForce(world, foe.id),
     enemyEstimate: input.enemyEstimate,
   };
 };
@@ -210,7 +222,7 @@ export const normalizeFieldPlan = (setup: FieldBattleSetup, plan: ArmyPlan[]): A
       if (used.has(id)) throw new RegionalCommandError(`${id} is seated twice`);
       used.add(id);
     }
-    return { slot, kind: p.kind, stance: p.stance, men: setup.men[slot], veteran: false, commanders };
+    return { slot, kind: p.kind, stance: p.stance, men: setup.men[slot], veteran: setup.veteran, commanders };
   });
   if (out[0].commanders[0] !== setup.forceCommanderId) {
     throw new RegionalCommandError('the force commander must lead the center');
@@ -258,6 +270,12 @@ export const fieldModifiers = (outcome: FieldOutcome): BattlePowerModifiers => (
 });
 
 /** After the battle: wounds keep officers out for a while; merit adds up. */
+/** Both forces that came through a field battle gain experience. */
+export const recordExperience = (world: RegionalWorldState, forceIds: string[]): void => {
+  world.forceExperience ??= {};
+  for (const id of forceIds) if (world.forces[id]) world.forceExperience[id] = (world.forceExperience[id] ?? 0) + 1;
+};
+
 export const recordOfficers = (world: RegionalWorldState, factionId: FactionId, battle: Battle, forceCommanderId: string): void => {
   world.officers ??= {};
   for (const [id, points] of Object.entries(battle.merit)) {
