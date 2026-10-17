@@ -150,7 +150,7 @@ export class Arena {
   private options(): BattleOptions {
     const setup = this.campaign?.setup;
     return setup
-      ? { terrain: setup.terrainId, roster: setup.roster, defenderBonus: setup.enemyBonus, attackerBonus: setup.playerBonus }
+      ? { terrain: setup.terrainId, roster: setup.roster, defenderBonus: setup.enemyBonus, attackerBonus: setup.playerBonus, bonds: setup.bonds }
       : { terrain: this.terrainId };
   }
 

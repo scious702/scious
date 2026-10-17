@@ -12,7 +12,9 @@ import {
   defenseBattleSetup,
   fieldBattleSetup,
   fieldModifiers,
+  aiFieldOutcome,
   fieldOutcome,
+  recordBonds,
   recordExperience,
   recordOfficers,
   runFieldBattle,
@@ -88,6 +90,8 @@ export interface HumanPlaySession {
   fieldDefense?: boolean;
   /** An enemy attack waiting for the player's defense battle. */
   pendingDefense?: HumanDefenseContact;
+  /** Battles between AI factions are fought unseen on the field battle rules too (instead of the formula). */
+  fieldBattlesForAll?: boolean;
 }
 
 export interface HumanDefenseContact {
@@ -1249,6 +1253,7 @@ export function executeHumanCommand(
     );
     if (field && fieldSetup) {
       recordOfficers(world, playerFactionId, field, fieldSetup.forceCommanderId);
+      recordBonds(world, playerFactionId, field);
       recordExperience(world, [command.forceId, session.pendingBattleContact?.defenderForceId ?? '']);
       fieldReport = {
         winner: fieldOutcome(field).winner,
@@ -1326,16 +1331,21 @@ export function executeHumanCommand(
   };
 }
 
-/** The player's force an AI attack would fight, if any. */
-const playerDefenderFor = (session: HumanPlaySession, proposal: ProposedCommand): ForceState | undefined => {
-  const { world, playerFactionId } = session;
+/** The force an AI attack would fight, if any. */
+const defenderFor = (world: RegionalWorldState, proposal: ProposedCommand): ForceState | undefined => {
   if (proposal.kind !== 'ATTACK' || !proposal.targetTerritoryId) return undefined;
   const target = world.territories[proposal.targetTerritoryId];
   if (!target) return undefined;
   const defender = target.ownerFactionId === proposal.factionId
     ? (target.activeFront ? world.forces[target.activeFront.attackerForceId] : undefined)
     : ownerReadyForceAt(world, target.id);
-  return defender && defender.factionId === playerFactionId && defender.status === 'ready' ? defender : undefined;
+  return defender && defender.status === 'ready' && defender.factionId !== proposal.factionId ? defender : undefined;
+};
+
+/** The player's force an AI attack would fight, if any. */
+const playerDefenderFor = (session: HumanPlaySession, proposal: ProposedCommand): ForceState | undefined => {
+  const defender = defenderFor(session.world, proposal);
+  return defender?.factionId === session.playerFactionId ? defender : undefined;
 };
 
 type AiPhaseResume = HumanDefenseContact['resume'];
@@ -1392,7 +1402,15 @@ const runCurrentAiPhase = (session: HumanPlaySession, resume?: AiPhaseResume): F
       return 'awaiting_defense';
     }
     const historyBeforeCommand = world.history.length;
-    executeProposedCommand(world, proposal);
+    // AI against AI: fought out unseen on the same field battle rules.
+    const aiDefender = session.fieldBattlesForAll ? defenderFor(world, proposal) : undefined;
+    if (aiDefender && aiDefender.factionId !== playerFactionId) {
+      const outcome = aiFieldOutcome(world, forceId, aiDefender.id, proposal.targetTerritoryId!);
+      executeProposedCommand(world, proposal, fieldModifiers(outcome));
+      recordExperience(world, [forceId, aiDefender.id]);
+    } else {
+      executeProposedCommand(world, proposal);
+    }
     const playerBattle = world.history.slice(historyBeforeCommand).find(entry => {
       if (entry.kind !== 'battle_resolved') return false;
       const data = entry.data ?? {};
@@ -1513,6 +1531,7 @@ export function resolveHumanDefense(session: HumanPlaySession, orders: FieldBatt
   executeProposedCommand(world, defense.proposal, fieldModifiers(outcome));
   observeTerritoryForFaction(world, playerFactionId, defense.targetTerritoryId);
   recordOfficers(world, playerFactionId, battle, setup.forceCommanderId);
+  recordBonds(world, playerFactionId, battle);
   recordExperience(world, [defense.defenderForceId, defense.attackerForceId]);
   session.pendingDefense = undefined;
   const report: Omit<HumanDefenseResult, 'advance'> = {

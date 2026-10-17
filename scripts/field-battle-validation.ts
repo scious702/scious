@@ -212,4 +212,27 @@ check('FB10_FORCES_THAT_COME_THROUGH_FIELD_BATTLES_TURN_VETERAN', () => {
   assert.equal(humanFieldBattleSetup(clone(session)).veteran, false);
 });
 
-console.log(`Field battle: ${passed}/10 PASS`);
+check('FB11_COMMANDERS_WHO_FIGHT_TOGETHER_FORM_BONDS', () => {
+  const a = clone(session);
+  executeHumanCommand(a, { ...command, fieldBattle: orders });
+  const [chief, deputy] = plan[0].commanders;
+  const key = `${a.playerFactionId}:${[chief, deputy].sort().join('|')}`;
+  assert.equal(a.world.bonds?.[key], 1);
+  const b = clone(session);
+  b.world.bonds = { [key]: 3 };
+  const setupB = humanFieldBattleSetup(b);
+  const battle = createBattle(setupB.seed, normalizeFieldPlan(setupB, plan), setupB.enemy, { roster: setupB.roster, bonds: setupB.bonds });
+  assert.ok(battle.combos.includes('comrades'), 'comrades combo after enough battles together');
+});
+
+check('FB12_AI_BATTLES_USE_THE_FIELD_RULES_WHEN_ASKED', () => {
+  const a = newSession(4, 'cardora');
+  const b = newSession(4, 'cardora');
+  a.fieldBattlesForAll = true;
+  for (let i = 0; i < 3; i++) { endHumanPlayerPhase(a); endHumanPlayerPhase(b); }
+  const fought = Object.keys(a.world.forceExperience ?? {}).length;
+  assert.ok(fought > 0, 'AI forces gained field experience');
+  assert.equal(b.world.forceExperience, undefined, 'formula path unchanged without the option');
+});
+
+console.log(`Field battle: ${passed}/12 PASS`);

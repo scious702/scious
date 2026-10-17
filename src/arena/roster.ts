@@ -70,7 +70,7 @@ export const commanderById = (id: string): Commander | undefined => COMMANDERS.f
 
 export interface CenterTeam { chief?: Tag[]; deputy?: Tag[]; staff?: Tag[] }
 
-export type ComboId = 'offensive_rhythm' | 'cautious_clash' | 'spear_shield' | 'iron_wall' | 'reins';
+export type ComboId = 'offensive_rhythm' | 'cautious_clash' | 'spear_shield' | 'iron_wall' | 'reins' | 'comrades';
 
 export interface Combo { id: ComboId; name: string; effect: string }
 
@@ -80,6 +80,7 @@ export const COMBOS: Record<ComboId, Combo> = {
   spear_shield: { id: 'spear_shield', name: '창과 방패', effect: '중앙군 대형 손실 30% 감소' },
   iron_wall: { id: 'iron_wall', name: '철벽', effect: '중앙군 측면·후방 피해 감소' },
   reins: { id: 'reins', name: '고삐', effect: '중앙군 전진 10% 느림 · 공격력 +10%' },
+  comrades: { id: 'comrades', name: '전우의 호흡', effect: '여러 번 함께 싸운 지휘관들: 중앙군 공격력 +10% · 대형 손실 15% 감소' },
 };
 
 const has = (tags: Tag[] | undefined, ...wanted: Tag[]): boolean => Boolean(tags?.some(t => wanted.includes(t)));

@@ -50,7 +50,8 @@
     "verify:western:standards": "node scripts/western-battle-standards-validation.mjs",
     "verify:visual-assets:delivery": "node scripts/visual-assets-delivery-validation.mjs --dist && node scripts/visual-assets-delivery-regression.mjs",
     "verify:arena": "tsx scripts/arena-validation.ts",
-    "verify:field-battle": "tsx scripts/field-battle-validation.ts"
+    "verify:field-battle": "tsx scripts/field-battle-validation.ts",
+    "verify:campaign": "tsx scripts/campaign-playthrough.ts 40"
   },
   "devDependencies": {
     "@types/node": "^22.14.0",

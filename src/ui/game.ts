@@ -154,6 +154,7 @@ export class Game {
       rotateFactionOrderEachRound: HUMAN_PLAY_CANDIDATE_ROTATE_FACTION_ORDER_EACH_ROUND,
       scenarioId,
       fieldDefense: true,
+      fieldBattlesForAll: true,
     };
     const before = this.view;
     const opening = advanceToPlayerPhase(this.session);
@@ -446,6 +447,7 @@ export class Game {
       this.pendingRawSave = null;
       const restored = decoded.session;
       restored.fieldDefense = true;
+      restored.fieldBattlesForAll = true;
       const before = buildHumanPlayView(restored);
       const advanced = !before.winnerFactionId && !before.defeatReason && before.activeFactionId !== restored.playerFactionId
         ? advanceToPlayerPhase(restored) : undefined;
@@ -483,6 +485,7 @@ export class Game {
       const decoded = decodeHumanSessionSave(raw);
       if ('selectionRequired' in decoded) throw new Error('전투 저장에 플레이어가 없습니다.');
       decoded.session.fieldDefense = true;
+      decoded.session.fieldBattlesForAll = true;
       const battle = this.fieldFromSave(decoded.session);
       if (!battle) throw new Error('복원할 전투가 없습니다.');
       this.resetUiState();

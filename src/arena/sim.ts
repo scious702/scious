@@ -156,6 +156,8 @@ export interface Battle {
   /** What the enemy general decided. Hidden until the battle ends. */
   enemyLog: LogEntry[];
   enemyCommitted: string[];
+  /** Nobody is watching (AI against AI): the player side is run by a general too, and no crises stop the battle. */
+  autoPlayer: boolean;
   result: BattleResult | null;
 }
 
@@ -328,6 +330,7 @@ const enemyHome = (slot: Slot): [number, number] => {
 const makeArmy = (
   side: Side, slot: Slot, kind: UnitKind, men: number, veteran: boolean, stance: Stance, commanders: string[], tags: Tag[],
 ): Army => {
+  men = Math.max(1, Math.floor(Number.isFinite(men) ? men : 1));
   const [x, y] = side === 'player' ? PLAYER_HOMES[slot] : enemyHome(slot);
   const morale = veteran ? 82 : 72;
   return {
@@ -348,6 +351,10 @@ export const centerTeam = (plan: ArmyPlan[], roster: Record<string, Commander> =
   return { chief, deputy, staff };
 };
 
+/** Battles fought together in the center before two commanders read each other without words. */
+export const COMRADE_BOND = 3;
+export const bondKey = (a: string, b: string): string => [a, b].sort().join('|');
+
 export interface BattleOptions {
   terrain?: Terrain | string;
   /** Player-side commanders by id (default: the arena's eight). */
@@ -356,6 +363,10 @@ export interface BattleOptions {
   defenderBonus?: number;
   /** The same for the player when the player holds the ground (counterattacks). */
   attackerBonus?: number;
+  /** Both sides run by generals; for battles between AI factions. */
+  autoPlayer?: boolean;
+  /** How well pairs of commanders know each other from fighting together ("a|b" sorted → battles). */
+  bonds?: Record<string, number>;
 }
 
 export const createBattle = (seed: number, plan: ArmyPlan[], enemy: EnemyPreset | string, options: BattleOptions = {}): Battle => {
@@ -376,8 +387,13 @@ export const createBattle = (seed: number, plan: ArmyPlan[], enemy: EnemyPreset 
     terrain, roster, wounded: [], merit: {}, damageBy: {},
     armies, perception: { player: {}, enemy: {} }, combos: centerCombos(centerTeam(plan, roster)),
     envoys: START_ENVOYS, usedAbilities: [], crisis: null, crisisSeq: 0, raised: {}, inputs: [],
-    log: [], enemyLog: [], enemyCommitted: [], result: null,
+    log: [], enemyLog: [], enemyCommitted: [], autoPlayer: Boolean(options.autoPlayer), result: null,
   };
+  // Commanders who have fought side by side in the center before: their own combo.
+  const centerIds = (plan.find(p => p.slot === 'center')?.commanders ?? []).filter(Boolean);
+  if (centerIds.some((x, i) => centerIds.slice(i + 1).some(y => (options.bonds?.[bondKey(x, y)] ?? 0) >= COMRADE_BOND))) {
+    b.combos.push('comrades');
+  }
   for (const [side, bonus] of [['enemy', options.defenderBonus], ['player', options.attackerBonus]] as const) {
     if (!bonus) continue;
     for (const a of b.armies.filter(x => x.side === side)) {
@@ -490,10 +506,18 @@ const chooseTarget = (b: Battle, a: Army): void => {
   a.targetId = best?.id ?? null;
 };
 
-/** The enemy general: runs the enemy's free armies from what the enemy has seen. */
-const enemyGeneral = (b: Battle): void => {
-  const mine = b.armies.filter(a => a.side === 'enemy');
-  const seen = known(b, 'enemy');
+/**
+ * A general: runs one side's reserves from what that side has seen. The enemy
+ * always has one; the player side gets one only in battles nobody watches
+ * (AI against AI).
+ */
+const general = (b: Battle, side: Side): void => {
+  const foe = other(side);
+  // +1 when "forward" is toward larger x (the player side), -1 for the enemy.
+  const fwd = side === 'player' ? 1 : -1;
+  const note = (text: string) => (side === 'enemy' ? enemyLog(b, text) : log(b, text));
+  const mine = b.armies.filter(a => a.side === side);
+  const seen = known(b, side);
   const seenCenter = seen.find(e => e.army.slot === 'center');
   // Archers it can see, close enough to be shooting at its armies.
   const shooters = seen.filter(e => e.army.kind === 'archer' && e.seen.status === 'ready'
@@ -503,18 +527,19 @@ const enemyGeneral = (b: Battle): void => {
       const prey = shooters.sort((p, q) => dist(f, p.seen) - dist(f, q.seen))[0];
       commit(f, { kind: 'attack', targetId: prey.army.id, via: [] });
       b.enemyCommitted.push(f.id);
-      enemyLog(b, `화살을 쏘는 아군 궁병을 잡으라고 ${armyName(f)}을(를) 보냈다.`);
+      note(`화살을 쏘는 적 궁병을 잡으라고 ${armyName(f)}을(를) 보냈다.`);
       continue;
     }
     if (f.kind === 'cavalry') {
       if (b.tick < 150 || !seenCenter) continue;
-      // Exposure on each edge: the player's wing there is broken, missing, or busy.
+      // Exposure on each edge: the other side's wing there is broken, missing, busy or pushed far forward.
       const exposure = (top: boolean): boolean => {
-        const wing = b.armies.find(a => a.side === 'player' && a.slot === (top ? 'left' : 'right'))!;
-        const wingSeen = b.perception.enemy[wing.id];
+        const wing = b.armies.find(a => a.side === foe && (a.slot === 'left' || a.slot === 'right') && (a.homeY < FIELD.height / 2) === top);
+        const wingSeen = wing ? b.perception[side][wing.id] : undefined;
         if (!wingSeen || wingSeen.status !== 'ready') return true;
         const busy = mine.some(m => m.status === 'ready' && dist(m, wingSeen) < CONTACT + 1);
-        return busy || wingSeen.x > 70;
+        const advanced = side === 'enemy' ? wingSeen.x > 70 : wingSeen.x < FIELD.width - 70;
+        return busy || advanced;
       };
       const options = [true, false].filter(exposure);
       if (options.length === 0 || rand(b) > b.flankEagerness * 0.25) continue;
@@ -522,23 +547,25 @@ const enemyGeneral = (b: Battle): void => {
       const edgeY = top ? 9 : FIELD.height - 9;
       const archers = seen.find(e => e.army.kind === 'archer' && e.seen.status === 'ready');
       const goal = archers ?? seenCenter;
-      commit(f, { kind: 'attack', targetId: goal.army.id, via: [{ x: 84, y: edgeY }, { x: goal.seen.x - 16, y: (edgeY + goal.seen.y) / 2 }] });
+      const midX = side === 'enemy' ? 84 : FIELD.width - 84;
+      commit(f, { kind: 'attack', targetId: goal.army.id, via: [{ x: midX, y: edgeY }, { x: goal.seen.x + fwd * 16, y: (edgeY + goal.seen.y) / 2 }] });
       b.enemyCommitted.push(f.id);
-      enemyLog(b, `${armyName(f)}을(를) ${top ? '위쪽' : '아래쪽'} 숲길로 돌려 ${archers ? '아군 궁병' : '아군 중앙 뒤'}을(를) 노렸다.`);
+      note(`${armyName(f)}을(를) ${top ? '위쪽' : '아래쪽'} 숲길로 돌려 ${archers ? '상대 궁병' : '상대 중앙 뒤'}을(를) 노렸다.`);
     } else {
       const ownWingBroken = mine.find(a => (a.slot === 'left' || a.slot === 'right') && a.status !== 'ready');
       const ownCenter = mine.find(a => a.slot === 'center')!;
       if (ownWingBroken) {
-        commit(f, { kind: 'move', x: ownWingBroken.homeX - 6, y: ownWingBroken.homeY, hold: true });
+        const x = ownWingBroken.homeX + fwd * 6;
+        commit(f, { kind: 'move', x, y: ownWingBroken.homeY, hold: true });
         f.stance = 'hold';
-        f.homeX = ownWingBroken.homeX - 6;
+        f.homeX = x;
         f.homeY = ownWingBroken.homeY;
         b.enemyCommitted.push(f.id);
-        enemyLog(b, `${armyName(f)}(으)로 무너진 ${SLOT_NAME[ownWingBroken.slot]} 자리를 메웠다.`);
+        note(`${armyName(f)}(으)로 무너진 ${SLOT_NAME[ownWingBroken.slot]} 자리를 메웠다.`);
       } else if (ownCenter.status === 'ready' && ownCenter.morale < 62 && seenCenter && inContact(b, ownCenter).length > 0) {
-        commit(f, { kind: 'attack', targetId: seenCenter.army.id, via: [{ x: seenCenter.seen.x + 12, y: seenCenter.seen.y + (f.y < 45 ? -10 : 10) }] });
+        commit(f, { kind: 'attack', targetId: seenCenter.army.id, via: [{ x: seenCenter.seen.x - fwd * 12, y: seenCenter.seen.y + (f.y < 45 ? -10 : 10) }] });
         b.enemyCommitted.push(f.id);
-        enemyLog(b, `흔들리는 중앙을 돕기 위해 ${armyName(f)}을(를) 투입했다.`);
+        note(`흔들리는 중앙을 돕기 위해 ${armyName(f)}을(를) 투입했다.`);
       }
     }
   }
@@ -722,6 +749,7 @@ const powerMods = (b: Battle, a: Army, victim: Army): number => {
   if (a.side === 'player' && a.slot === 'center') {
     if (b.combos.includes('offensive_rhythm') && victim.morale < 50) m *= 1.15;
     if (b.combos.includes('reins')) m *= 1.1;
+    if (b.combos.includes('comrades')) m *= 1.1;
   }
   return m;
 };
@@ -801,6 +829,7 @@ const combat = (b: Battle): void => {
     const lossScale = UNIT[v.kind].moraleTaken * (v.veteran ? 0.8 : 1) * (v.tags.includes('inspiring') ? 0.85 : 1);
     let cohesionScale = UNIT[v.kind].cohesionTaken * effect(v, 'cohesionLoss', b.tick) * (v.tags.includes('steadfast') ? 0.7 : 1);
     if (v.side === 'player' && v.slot === 'center' && b.combos.includes('spear_shield')) cohesionScale *= 0.7;
+    if (v.side === 'player' && v.slot === 'center' && b.combos.includes('comrades')) cohesionScale *= 0.85;
     const men = Math.min(v.men, d.men);
     v.men -= men;
     if (v.status === 'ready') {
@@ -909,7 +938,7 @@ const pursuitCheck = (b: Battle): void => {
     if (a.status !== 'ready' || a.pursuing) continue;
     const target = armyById(b, a.targetId ?? undefined);
     if (!target || target.status !== 'routing') continue;
-    if (a.side === 'enemy') {
+    if (a.side === 'enemy' || b.autoPlayer) {
       if (a.tags.includes('aggressive')) {
         a.pursuing = true;
         enemyLog(b, `${armyName(a)}이(가) 무너진 상대를 쫓아갔다.`);
@@ -1285,13 +1314,16 @@ export const step = (b: Battle): void => {
   perceive(b, 'player');
   perceive(b, 'enemy');
   if (b.tick % 10 === 0) for (const a of b.armies) chooseTarget(b, a);
-  if (b.tick % 20 === 0) enemyGeneral(b);
+  if (b.tick % 20 === 0) {
+    general(b, 'enemy');
+    if (b.autoPlayer) general(b, 'player');
+  }
   for (const a of b.armies) move(b, a);
   separate(b);
   combat(b);
   updateStatus(b);
   pursuitCheck(b);
-  detectCrisis(b);
+  if (!b.autoPlayer) detectCrisis(b);
   checkEnd(b);
   b.tick += 1;
 };

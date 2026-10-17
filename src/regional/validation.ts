@@ -271,6 +271,12 @@ export function validateRegionalWorldState(world: RegionalWorldState): void {
     }
   }
 
+  if (world.bonds !== undefined) {
+    if (!world.bonds || typeof world.bonds !== 'object' || Array.isArray(world.bonds)) fail('bonds must be an object');
+    for (const [key, n] of Object.entries(world.bonds)) {
+      if (!Number.isInteger(n) || n < 0) fail(`bond ${key} must be a non-negative integer`);
+    }
+  }
   if (world.forceExperience !== undefined) {
     if (!world.forceExperience || typeof world.forceExperience !== 'object' || Array.isArray(world.forceExperience)) fail('forceExperience must be an object');
     for (const [forceId, battles] of Object.entries(world.forceExperience)) {

@@ -15,7 +15,7 @@ import {
   type Slot,
 } from '../../arena/roster.ts';
 import {
-  LANE_NAME, START_ENVOYS, TERRAINS, armyName, brokenShare, centerTeam, crisisOptions, freeOrderCost, planBehaviour, playerArmies, terrainById, time, type Lane,
+  COMRADE_BOND, LANE_NAME, START_ENVOYS, TERRAINS, bondKey, armyName, brokenShare, centerTeam, crisisOptions, freeOrderCost, planBehaviour, playerArmies, terrainById, time, type Lane,
 } from '../../arena/sim.ts';
 import { SLOT_SEATS, SPEEDS, type Arena } from '../arena.ts';
 import { arenaStage, drawArena, drawPlan } from '../arena-stage.ts';
@@ -90,6 +90,14 @@ const planFrame = (arena: Arena): Frame => {
 
   const combos = centerCombos(centerTeam(arena.plan, rosterMap(arena)));
   const center = arena.plan.find(p => p.slot === 'center')!;
+  // Commanders who have fought together in the center before.
+  const bonds = arena.campaign?.setup.bonds ?? {};
+  const centerIds = center.commanders.filter(Boolean);
+  const pairs = centerIds.flatMap((x, i) => centerIds.slice(i + 1).map(y => ({ x, y, n: bonds[bondKey(x, y)] ?? 0 }))).filter(p => p.n > 0);
+  if (pairs.some(p => p.n >= COMRADE_BOND)) combos.push('comrades');
+  const bondLine = pairs.length
+    ? `<p class="muted">함께 싸운 횟수: ${pairs.map(p => `${esc(arena.commander(p.x)?.name ?? '')}·${esc(arena.commander(p.y)?.name ?? '')} ${p.n}회`).join(' · ')} (${COMRADE_BOND}회부터 「전우의 호흡」)</p>`
+    : '';
   const terrain = terrainById(arena.terrainId);
   const setup = arena.campaign?.setup;
   const right = setup
@@ -121,6 +129,7 @@ const planFrame = (arena: Arena): Frame => {
             const c = arena.commander(id);
             return c ? `${SEAT_NAMES.center[i]} ${esc(c.name)}(${tagText(c)}): ${ROLE_NOTE[i]}` : '';
           }).filter(Boolean).join(' · ')}</p>
+          ${bondLine}
           ${arena.warnings.map(w => `<p class="message warn">${esc(w)}</p>`).join('')}
         </div>`,
       right,

@@ -159,8 +159,10 @@ export function resolveBattle(
     : field.winner === 'attacker'
       ? (defenderLossRate - attackerLossRate >= 0.1 ? 'clear_attack_win' : 'costly_attack_win')
       : (attackerLossRate - defenderLossRate >= 0.1 ? 'strong_defender_hold' : 'close_defender_hold');
-  const attackerLoss = integerLoss(input.attackerStrength, attackerLossRate);
-  const defenderLoss = integerLoss(input.defenderStrength, defenderLossRate);
+  // A field battle never wipes a force out by rounding; routs and destruction stay with the campaign rules.
+  const survive = (strength: number, loss: number) => (field ? Math.min(loss, strength - 1) : loss);
+  const attackerLoss = survive(input.attackerStrength, integerLoss(input.attackerStrength, attackerLossRate));
+  const defenderLoss = survive(input.defenderStrength, integerLoss(input.defenderStrength, defenderLossRate));
 
   return {
     ...input,
