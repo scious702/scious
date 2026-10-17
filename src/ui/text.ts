@@ -174,17 +174,23 @@ export const describeResult = (
   return `${role}의 ${target} 공격이 해결되었습니다. ${strength}.`;
 };
 
-/** Fixes "이(가)", "을(를)", "은(는)", "(으)로" after a Hangul word. */
+/** Final consonant of the last syllable as read aloud: 0 none, 8 ㄹ, other values any other. */
+const finalOf = (ch: string): number => {
+  if (/[가-힣]/.test(ch)) return (ch.charCodeAt(0) - 0xac00) % 28;
+  // Digits read in Sino-Korean: 영 일 이 삼 사 오 육 칠 팔 구. A trailing 0 reads 십/백/천/만.
+  return [21, 8, 0, 16, 0, 0, 1, 8, 8, 0][Number(ch)];
+};
+
+/** Fixes "이(가)", "을(를)", "은(는)", "과(와)", "(으)로" after Hangul or digits. */
 export const josa = (text: string): string =>
-  text.replace(/([가-힣])(이\(가\)|을\(를\)|은\(는\)|과\(와\)|\(으\)로)/g, (_, ch: string, mark: string) => {
-    const code = ch.charCodeAt(0) - 0xac00;
-    const final = code % 28;
-    const has = final !== 0;
+  text.replace(/([가-힣]|\d+)(이\(가\)|을\(를\)|은\(는\)|과\(와\)|\(으\)로)/g, (_, word: string, mark: string) => {
+    const last = word.length > 1 && /^\d+$/.test(word) && word.endsWith('0') ? 1 : finalOf(word.at(-1)!);
+    const has = last !== 0;
     switch (mark) {
-      case '이(가)': return ch + (has ? '이' : '가');
-      case '을(를)': return ch + (has ? '을' : '를');
-      case '은(는)': return ch + (has ? '은' : '는');
-      case '과(와)': return ch + (has ? '과' : '와');
-      default: return ch + (has && final !== 8 ? '으로' : '로');
+      case '이(가)': return word + (has ? '이' : '가');
+      case '을(를)': return word + (has ? '을' : '를');
+      case '은(는)': return word + (has ? '은' : '는');
+      case '과(와)': return word + (has ? '과' : '와');
+      default: return word + (has && last !== 8 ? '으로' : '로');
     }
   });

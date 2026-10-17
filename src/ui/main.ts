@@ -3,9 +3,13 @@
 // ACTIONS table below is the one place that maps those to game calls.
 import { HUMAN_SCENARIOS, buildHumanFunSessionSummary } from '../regional/index.ts';
 import type { ClashTactic, FactionId, GrandStrategy, HumanScenarioId, TerritoryId } from '../regional/index.ts';
+import type { Slot, Stance, UnitKind } from '../arena/roster.ts';
+import type { Lane } from '../arena/sim.ts';
+import { Arena, type Speed } from './arena.ts';
 import { Game } from './game.ts';
 import { renderFrame, type Frame } from './layout.ts';
 import { mapFit, mapZoom, resetMapCamera } from './map.ts';
+import { arenaFrame, drawArenaStage } from './screens/arena.ts';
 import { battleReportFrame, preBattleFrame, tacticalFrame } from './screens/battle.ts';
 import { reactionFrame, winnerOverlay } from './screens/events.ts';
 import { setupForm, setupFrame } from './screens/setup.ts';
@@ -17,14 +21,17 @@ const app = document.querySelector<HTMLElement>('#app');
 if (!app) throw new Error('#app not found');
 
 let scheduled = false;
-const game = new Game(() => {
+const requestRender = (): void => {
   if (scheduled) return;
   scheduled = true;
   queueMicrotask(() => { scheduled = false; render(); });
-});
+};
+const game = new Game(requestRender);
+const arena = new Arena(requestRender, () => drawArenaStage(arena));
 
 /** Which screen to show. Order matters: an active battle wins over queued reports, and so on. */
 const currentFrame = (): Frame => {
+  if (arena.active) return arenaFrame(arena);
   if (!game.session) return setupFrame(game);
   if (game.tactical) return tacticalFrame(game, game.tactical);
   if (game.battleReports[0]) return battleReportFrame(game, game.battleReports[0]);
@@ -98,12 +105,27 @@ const ACTIONS: Record<string, Action> = {
   'battle-resolve': () => game.resolveBattle(),
   'report-ok': () => game.dismissBattleReport(),
   'reaction-ok': () => game.dismissReaction(),
+  // battle arena
+  'arena-open': () => { game.setModal(null); arena.open(); },
+  'arena-close': () => arena.close(),
+  'arena-reset': () => arena.resetPlan(),
+  'arena-start': () => arena.start(),
+  'arena-plan': () => arena.backToPlan(),
+  'arena-rematch': el => arena.rematch(el.dataset.id === 'same'),
+  'arena-speed': el => arena.setSpeed(Number(el.dataset.id) as Speed),
+  'arena-choose': el => arena.choose(el.dataset.id!),
+  'arena-send': el => arena.sendFree(el.dataset.id!, el.dataset.lane as Lane),
 };
 
 const CHANGES: Record<string, (el: HTMLInputElement | HTMLSelectElement) => void> = {
   'setup-scenario': el => { setupForm.scenarioId = el.value as HumanScenarioId; render(); },
   'setup-faction': el => { setupForm.factionId = el.value as FactionId; render(); },
   'setup-seed': el => { const n = Number(el.value); if (Number.isFinite(n)) setupForm.seed = Math.trunc(n); },
+  'arena-seat': el => arena.seat(el.dataset.slot as Slot, Number(el.dataset.seat), el.value),
+  'arena-kind': el => arena.setKind(el.dataset.slot as Slot, el.value as UnitKind),
+  'arena-stance': el => arena.setStance(el.dataset.slot as Slot, el.value as Stance),
+  'arena-preset': el => arena.setPreset(el.value),
+  'arena-seed': el => arena.setSeed(Number(el.value)),
 };
 
 app.addEventListener('click', event => {
@@ -115,6 +137,16 @@ app.addEventListener('click', event => {
   void Promise.resolve(action(el)).catch(error => console.error(error));
 });
 
+// Buttons inside panels that refresh while a battle runs fire on press, so a
+// refresh between press and release cannot swallow the click.
+app.addEventListener('pointerdown', event => {
+  if (event.button !== 0) return;
+  const el = (event.target as HTMLElement).closest<HTMLElement>('[data-press]');
+  if (!el || (el as HTMLButtonElement).disabled) return;
+  event.preventDefault();
+  void Promise.resolve(ACTIONS[el.dataset.press!]?.(el)).catch(error => console.error(error));
+});
+
 app.addEventListener('change', event => {
   const el = (event.target as HTMLElement).closest<HTMLInputElement | HTMLSelectElement>('[data-change]');
   if (el) CHANGES[el.dataset.change!]?.(el);
@@ -122,6 +154,10 @@ app.addEventListener('change', event => {
 
 document.addEventListener('keydown', event => {
   if (event.key === 'Escape' && game.modal) game.setModal(null);
+  if (event.key === ' ' && arena.active && arena.phase === 'battle' && !(event.target instanceof HTMLInputElement || event.target instanceof HTMLSelectElement)) {
+    event.preventDefault();
+    arena.setSpeed(arena.speed === 0 ? 1 : 0);
+  }
 });
 
 void game.restoreBattle().finally(render);

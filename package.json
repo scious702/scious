@@ -12,7 +12,7 @@
     "verify:critical-fixes": "tsx scripts/core-boundary-regression.ts && tsx scripts/knowledge-provenance-regression.ts && tsx scripts/battle-observation-regression.ts",
     "verify:graphics-launcher": "node scripts/graphics-launcher-validation.mjs",
     "verify:native-runner": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/native-test-runner-validation.ps1 && pnpm verify:graphics-launcher",
-    "verify:combat-slice": "pnpm lint && pnpm verify:battle-tactics && pnpm verify:strategic-reactions && pnpm verify:critical-fixes && pnpm verify:slice0 && pnpm verify:slice1 && pnpm verify:slice2 && pnpm verify:slice3 && pnpm verify:slice4 && pnpm verify:slice5 && pnpm verify:slice6 && pnpm verify:slice7 && pnpm verify:slice8 && pnpm verify:scenarios && pnpm verify:presentation-content && pnpm verify:sunken-gates && pnpm exec tsx scripts/codex-native-regression.ts && pnpm exec tsx scripts/negative-information-validation.ts && pnpm build:graphics && pnpm verify:visual-assets:delivery",
+    "verify:combat-slice": "pnpm lint && pnpm verify:arena && pnpm verify:battle-tactics && pnpm verify:strategic-reactions && pnpm verify:critical-fixes && pnpm verify:slice0 && pnpm verify:slice1 && pnpm verify:slice2 && pnpm verify:slice3 && pnpm verify:slice4 && pnpm verify:slice5 && pnpm verify:slice6 && pnpm verify:slice7 && pnpm verify:slice8 && pnpm verify:scenarios && pnpm verify:presentation-content && pnpm verify:sunken-gates && pnpm exec tsx scripts/codex-native-regression.ts && pnpm exec tsx scripts/negative-information-validation.ts && pnpm build:graphics && pnpm verify:visual-assets:delivery",
     "lint": "tsc -p tsconfig.json --noEmit",
     "verify:slice0": "tsx scripts/slice0-validation.ts",
     "verify:slice1": "tsx scripts/slice1-validation.ts",
@@ -48,7 +48,8 @@
     "verify:western:recruitment": "pnpm verify:western:recruitment:core && tsx scripts/western-recruitment-human-validation.ts && tsx scripts/western-recruitment-ai-validation.ts && tsx scripts/western-recruitment-save-validation.ts && tsx scripts/western-recruitment-cli-validation.ts && tsx scripts/western-recruitment-smoke.ts --rounds=8 && tsx scripts/western-recruitment-smoke.ts --rounds=40",
     "verify:western:objective": "tsx scripts/western-objective-connection-validation.ts",
     "verify:western:standards": "node scripts/western-battle-standards-validation.mjs",
-    "verify:visual-assets:delivery": "node scripts/visual-assets-delivery-validation.mjs --dist && node scripts/visual-assets-delivery-regression.mjs"
+    "verify:visual-assets:delivery": "node scripts/visual-assets-delivery-validation.mjs --dist && node scripts/visual-assets-delivery-regression.mjs",
+    "verify:arena": "tsx scripts/arena-validation.ts"
   },
   "devDependencies": {
     "@types/node": "^22.14.0",

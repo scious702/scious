@@ -49,6 +49,7 @@ export const modalOverlay = (game: Game): string | undefined => {
         <button data-act="load" ${locked ? 'disabled' : ''}>불러오기</button>
         <button data-act="copy-summary">세션 기록 복사</button>
         <button data-act="quit" ${locked ? 'disabled' : ''}>새 전쟁</button>
+        <button data-act="arena-open">전투 시험장</button>
       </div>
       ${locked ? '<p class="muted">전투 중에는 저장·불러오기·새 전쟁을 할 수 없습니다.</p>' : ''}`);
   }
