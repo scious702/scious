@@ -1,7 +1,7 @@
 // Battle arena stage: a top-down field drawn on a canvas. Armies are blocks.
 // The enemy is drawn only as the player perceives it (seen now, or a faded
 // "last seen" ghost).
-import { KIND_NAME, SLOT_NAME, commanderById, type ArmyPlan, type Slot } from '../arena/roster.ts';
+import { KIND_NAME, SLOT_NAME, commanderById, type ArmyPlan, type Slot, type UnitKind } from '../arena/roster.ts';
 import { FIELD, FORESTS, armyById, playerView, type Army, type Battle } from '../arena/sim.ts';
 import type { Stage } from './layout.ts';
 
@@ -73,7 +73,7 @@ const drawField = (ctx: CanvasRenderingContext2D, v: View): void => {
 const blockSize = (men: number): { w: number; d: number } => ({ w: 4 + men / 110, d: 3.4 });
 
 interface Block {
-  x: number; y: number; facing: number; men: number; kind: 'infantry' | 'cavalry';
+  x: number; y: number; facing: number; men: number; kind: UnitKind;
   side: 'player' | 'enemy'; label: string; sub?: string; morale?: number;
   ghost?: boolean; routing?: boolean; highlight?: boolean;
 }
@@ -104,6 +104,14 @@ const drawBlock = (ctx: CanvasRenderingContext2D, v: View, b: Block, t: number):
     ctx.closePath();
     ctx.fillStyle = fill;
     ctx.fill();
+  } else if (b.kind === 'archer') {
+    // A thin loose line with a bow-curve in front.
+    for (let k = -w / 2 + 1; k < w / 2 - 0.5; k += 1.6) ctx.fillRect(-0.25 * s, k * s, 0.5 * s, 0.5 * s);
+    ctx.strokeStyle = fill;
+    ctx.lineWidth = Math.max(1, 0.5 * s);
+    ctx.beginPath();
+    ctx.ellipse((d / 2) * s, 0, 1.4 * s, (w / 2) * s, 0, -Math.PI / 2, Math.PI / 2);
+    ctx.stroke();
   } else {
     for (let row = -1; row <= 1; row += 2) {
       for (let k = -w / 2 + 1; k < w / 2 - 0.5; k += 1.2) {
@@ -181,6 +189,31 @@ const drawOrders = (ctx: CanvasRenderingContext2D, v: View, b: Battle): void => 
   ctx.restore();
 };
 
+/** Arrow streaks from shooting archers (enemy archers only if the player sees them). */
+const drawArrows = (ctx: CanvasRenderingContext2D, v: View, b: Battle, t: number): void => {
+  ctx.save();
+  ctx.lineWidth = 1;
+  for (const a of b.armies) {
+    if (!a.shootingId || a.status !== 'ready') continue;
+    if (a.side === 'enemy' && !b.perception.player[a.id]?.visible) continue;
+    const target = armyById(b, a.shootingId);
+    if (!target) continue;
+    ctx.strokeStyle = a.side === 'player' ? '#dfe9ff' : '#ffd9d2';
+    for (let i = 0; i < 4; i++) {
+      const f = ((t / 700) + i / 4 + (a.x % 1)) % 1;
+      const x = a.x + (target.x - a.x) * f + Math.sin(i * 7) * 1.2;
+      const y = a.y + (target.y - a.y) * f + Math.cos(i * 5) * 1.2 - Math.sin(f * Math.PI) * 3;
+      const dx = (target.x - a.x) * 0.04;
+      const dy = (target.y - a.y) * 0.04;
+      ctx.beginPath();
+      ctx.moveTo(v.ox + x * v.scale, v.oy + y * v.scale);
+      ctx.lineTo(v.ox + (x + dx) * v.scale, v.oy + (y + dy) * v.scale);
+      ctx.stroke();
+    }
+  }
+  ctx.restore();
+};
+
 /** Draws a live battle. */
 export const drawArena = (b: Battle): void => {
   if (!canvas) return;
@@ -190,6 +223,7 @@ export const drawArena = (b: Battle): void => {
   const t = performance.now();
   drawField(ctx, v);
   drawOrders(ctx, v, b);
+  drawArrows(ctx, v, b, t);
   const crisis = b.crisis;
   for (const e of playerView(b)) {
     const enemy = armyById(b, e.id)!;
@@ -202,7 +236,7 @@ export const drawArena = (b: Battle): void => {
   for (const a of b.armies.filter(x => x.side === 'player' && x.status !== 'gone')) {
     drawBlock(ctx, v, {
       x: a.x, y: a.y, facing: a.facing, men: a.men, kind: a.kind, side: 'player',
-      label: shortName(a), sub: `${Math.round(a.men)}`, morale: a.morale,
+      label: shortName(a), sub: a.kind === 'archer' ? `${Math.round(a.men)} · 화살 ${Math.round(a.arrows / 9)}%` : `${Math.round(a.men)}`, morale: a.morale,
       routing: a.status === 'routing', highlight: crisis?.armyId === a.id,
     }, t);
   }

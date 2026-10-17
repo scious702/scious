@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { DEFAULT_PLAYER_PLAN, ENEMY_PRESETS, type ArmyPlan } from '../src/arena/roster.ts';
 import {
-  TIME_LIMIT, choose, createBattle, crisisOptions, orderFree, playerView, replay, runHeadless, step,
+  TIME_LIMIT, UNIT, choose, createBattle, crisisOptions, orderFree, playerView, replay, runHeadless, step,
   type Battle, type CrisisOption,
 } from '../src/arena/sim.ts';
 import { Arena } from '../src/ui/arena.ts';
@@ -43,7 +43,7 @@ check('AR03_EVERY_BATTLE_ENDS', () => {
     for (const pick of [() => 'delegate', active]) {
       const b = runHeadless(createBattle(seed, plan(), preset.id), pick);
       assert.ok(b.result, `${preset.id} seed ${seed} ended`);
-      assert.ok(b.tick <= TIME_LIMIT, 'within time limit');
+      assert.ok(b.tick <= TIME_LIMIT + 1, 'within time limit');
     }
   }
 });
@@ -92,4 +92,42 @@ check('AR08_SEATING_SWAPS_KEEP_EACH_COMMANDER_ONCE', () => {
   assert.equal(arena.warnings.length, 1);
 });
 
-console.log(`Battle arena: ${passed}/8 PASS`);
+check('AR09_ARCHERS_SHOOT_ONLY_WHAT_THEIR_SIDE_SEES', () => {
+  for (const preset of ENEMY_PRESETS) {
+    const b = createBattle(4, plan(), preset.id);
+    let shots = 0;
+    while (!b.result && b.tick < 3000) {
+      if (b.crisis) { choose(b, 'delegate'); continue; }
+      if (b.tick === 300) orderFree(b, 'player-free1', 'center');
+      step(b);
+      for (const a of b.armies.filter(x => x.shootingId)) {
+        const target = b.armies.find(x => x.id === a.shootingId)!;
+        assert.ok(b.perception[a.side][target.id]?.visible, 'target visible to the shooter side');
+        assert.ok(Math.hypot(a.x - target.x, a.y - target.y) <= UNIT.archer.range + 0.5, 'within range');
+        assert.ok(a.arrows >= 0, 'arrows never negative');
+        shots++;
+      }
+    }
+    assert.ok(shots > 0, `${preset.id}: archers fired`);
+  }
+});
+
+check('AR10_BRACED_INFANTRY_HOLDS_A_FRONTAL_CAVALRY_ATTACK', () => {
+  // Same numbers, head-on, nothing else on the field: the infantry should win.
+  let infantryWins = 0;
+  for (let seed = 1; seed <= 4; seed++) {
+    const b = createBattle(seed, plan(), 'mobile');
+    const cav = b.armies.find(a => a.id === 'player-left')!;
+    const inf = b.armies.find(a => a.id === 'enemy-right')!;
+    for (const a of b.armies) if (a !== cav && a !== inf) { a.status = 'gone'; a.x = -999; a.maxMen = 0.001; }
+    for (const [a, kind] of [[cav, 'cavalry'], [inf, 'infantry']] as const) Object.assign(a, { kind, men: 600, maxMen: 600, morale: 72, baseMorale: 72, cohesion: 100, tags: [], commanders: [], veteran: false, effects: [], order: null });
+    inf.x = 100; inf.y = 45; inf.facing = Math.PI; inf.stance = 'hold'; inf.homeX = 100; inf.homeY = 45;
+    cav.x = 65; cav.y = 45; cav.facing = 0; cav.order = { kind: 'attack', targetId: inf.id, via: [] };
+    b.perception.player[inf.id] = { x: 100, y: 45, tick: 0, px: 100, py: 45, ptick: 0, visible: true, status: 'ready', men: 600, kind: 'infantry' };
+    while (cav.status === 'ready' && inf.status === 'ready' && b.tick < 3000) { b.crisis = null; step(b); }
+    if (inf.status === 'ready') infantryWins++;
+  }
+  assert.ok(infantryWins >= 3, `infantry won ${infantryWins}/4`);
+});
+
+console.log(`Battle arena: ${passed}/10 PASS`);

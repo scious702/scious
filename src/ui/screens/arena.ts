@@ -9,6 +9,7 @@ import {
   SLOT_NAME,
   STANCE_NAME,
   TAG_NAME,
+  UNIT_KINDS,
   centerCombos,
   commanderById,
   type Slot,
@@ -52,7 +53,7 @@ const planFrame = (arena: Arena): Frame => {
       <b class="plan-slot">${SLOT_NAME[p.slot]}</b>
       <label class="seat">병종
         <select data-change="arena-kind" data-slot="${p.slot}">
-          ${(['infantry', 'cavalry'] as const).map(k => `<option value="${k}" ${p.kind === k ? 'selected' : ''}>${KIND_NAME[k]} ${num(p.men)}${p.veteran ? ' (베테랑)' : ''}</option>`).join('')}
+          ${UNIT_KINDS.map(k => `<option value="${k}" ${p.kind === k ? 'selected' : ''}>${KIND_NAME[k]} ${num(p.men)}${p.veteran ? ' (베테랑)' : ''}</option>`).join('')}
         </select></label>
       ${commanded ? `<label class="seat">방침
         <select data-change="arena-stance" data-slot="${p.slot}">
@@ -111,6 +112,7 @@ const armyRows = (arena: Arena): string => {
       <div class="bars">
         <span class="bar men" title="병력"><i style="width:${Math.round(a.men / a.maxMen * 100)}%"></i></span><small>${Math.round(a.men)}</small>
         <span class="bar morale" title="사기"><i style="width:${Math.round(a.morale)}%"></i></span><small>사기 ${Math.round(a.morale)}</small>
+        ${a.kind === 'archer' ? `<span class="bar arrows" title="화살"><i style="width:${Math.round(a.arrows / 9)}%"></i></span><small>화살 ${Math.round(a.arrows / 9)}%</small>` : ''}
       </div>
       ${sendButtons}
     </div>`;

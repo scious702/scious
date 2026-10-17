@@ -106,8 +106,9 @@ export const SLOT_NAME: Record<Slot, string> = {
   free2: '제5군',
 };
 
-export type UnitKind = 'infantry' | 'cavalry';
-export const KIND_NAME: Record<UnitKind, string> = { infantry: '보병', cavalry: '기병' };
+export type UnitKind = 'infantry' | 'cavalry' | 'archer';
+export const KIND_NAME: Record<UnitKind, string> = { infantry: '보병', cavalry: '기병', archer: '궁병' };
+export const UNIT_KINDS: UnitKind[] = ['infantry', 'cavalry', 'archer'];
 
 export type Stance = 'attack' | 'hold';
 export const STANCE_NAME: Record<Stance, string> = { attack: '공세', hold: '수비' };
@@ -126,7 +127,7 @@ export const DEFAULT_PLAYER_PLAN: ArmyPlan[] = [
   { slot: 'center', kind: 'infantry', men: 900, veteran: true, stance: 'attack', commanders: ['karen', 'leon', 'erin'] },
   { slot: 'left', kind: 'infantry', men: 600, veteran: false, stance: 'attack', commanders: ['brita'] },
   { slot: 'right', kind: 'infantry', men: 600, veteran: false, stance: 'attack', commanders: ['mira'] },
-  { slot: 'free1', kind: 'infantry', men: 500, veteran: false, stance: 'hold', commanders: [] },
+  { slot: 'free1', kind: 'archer', men: 400, veteran: false, stance: 'hold', commanders: [] },
   { slot: 'free2', kind: 'cavalry', men: 400, veteran: false, stance: 'hold', commanders: [] },
 ];
 
@@ -162,7 +163,7 @@ export const ENEMY_PRESETS: EnemyPreset[] = [
       { slot: 'left', kind: 'infantry', men: 600, veteran: false, stance: 'attack', tags: ['aggressive'] },
       { slot: 'right', kind: 'infantry', men: 600, veteran: false, stance: 'attack', tags: ['cautious'] },
       { slot: 'free1', kind: 'cavalry', men: 500, veteran: true, stance: 'hold', tags: [] },
-      { slot: 'free2', kind: 'infantry', men: 400, veteran: false, stance: 'hold', tags: [] },
+      { slot: 'free2', kind: 'archer', men: 400, veteran: false, stance: 'hold', tags: [] },
     ],
   },
   {
@@ -175,7 +176,7 @@ export const ENEMY_PRESETS: EnemyPreset[] = [
       { slot: 'left', kind: 'infantry', men: 600, veteran: false, stance: 'hold', tags: ['steadfast'] },
       { slot: 'right', kind: 'infantry', men: 600, veteran: false, stance: 'hold', tags: ['cautious'] },
       { slot: 'free1', kind: 'infantry', men: 400, veteran: false, stance: 'hold', tags: [] },
-      { slot: 'free2', kind: 'infantry', men: 400, veteran: false, stance: 'hold', tags: [] },
+      { slot: 'free2', kind: 'archer', men: 400, veteran: false, stance: 'hold', tags: [] },
     ],
   },
   {
