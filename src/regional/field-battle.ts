@@ -25,6 +25,8 @@ import type { CommanderDoctrine, FactionId, RegionalWorldState, TerritoryId } fr
 export interface FieldBattleOrders {
   plan: ArmyPlan[];
   inputs: Input[];
+  /** Handed to the force commander instead of fought in person (full authority also runs the reserves). */
+  autonomy?: 'strict' | 'limited' | 'full';
 }
 
 /** Persistent record of an officer: wounds keep them out; merit accumulates. */
@@ -158,7 +160,9 @@ const buildSetup = (world: RegionalWorldState, playerFactionId: FactionId, input
     : invasionControlPointKind(world, territory.id);
   const bonus = ownerBonusForBattle(territory.defense, controlPoint);
   const playerOwnsGround = territory.ownerFactionId === playerFactionId;
-  const force = campaignCommander(world, playerFactionId, own.commanderId);
+  const life = world.lives?.[`${playerFactionId}:${own.commanderId}`];
+  // The battle is the real world: the officer's true skill counts, though no screen shows it.
+  const force = { ...campaignCommander(world, playerFactionId, own.commanderId), ...(life ? { prowess: life.hidden.prowess } : {}) };
   const roster = [force, ...COMMANDERS];
   const report = world.knowledge[playerFactionId]?.enemyForceReports[foe.id];
   return {
@@ -300,7 +304,10 @@ export const normalizeFieldPlan = (setup: FieldBattleSetup, plan: ArmyPlan[]): A
 export const runFieldBattle = (setup: FieldBattleSetup, orders: FieldBattleOrders): Battle => {
   const plan = normalizeFieldPlan(setup, orders.plan);
   if (!Array.isArray(orders.inputs)) throw new RegionalCommandError('field battle inputs must be a list');
-  const options = { terrain: setup.terrainId, roster: setup.roster, defenderBonus: setup.enemyBonus, attackerBonus: setup.playerBonus, bonds: setup.bonds };
+  const options = {
+    terrain: setup.terrainId, roster: setup.roster, defenderBonus: setup.enemyBonus, attackerBonus: setup.playerBonus, bonds: setup.bonds,
+    reserveGeneral: orders.autonomy === 'full',
+  };
   const battle = replay(setup.seed, plan, setup.enemy, orders.inputs, Number.MAX_SAFE_INTEGER, options);
   return battle.result ? battle : runHeadless(battle);
 };

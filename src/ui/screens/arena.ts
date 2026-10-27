@@ -104,7 +104,14 @@ const planFrame = (arena: Arena): Frame => {
     ? `<p><b>전장</b> ${esc(terrain.name)}${setup.enemyBonus ? ` · 적이 땅을 지킴 (사기 +${Math.round(setup.enemyBonus * 40)})` : ''}${setup.playerBonus ? ` · 아군 땅 (사기 +${Math.round(setup.playerBonus * 40)})` : ''}</p>
        ${scoutReport(arena)}
        <p class="muted">${setup.role === 'defender' ? '적이 공격해 옵니다. 지키는' : '공격하는'} 부대 병력 ${num(Object.values(setup.men).reduce((a, b) => a + b, 0))}을(를) 다섯 군대로 나눴습니다. 전령 ${START_ENVOYS}개로 시작합니다.</p>
-       <div class="orders"><button class="primary big" data-act="arena-start">전투 개시</button></div>`
+       <div class="orders"><button class="primary big" data-act="arena-start">직접 지휘 · 전투 개시</button></div>
+       ${arena.campaign?.delegate ? `<h3 class="slot-title">${esc(arena.roster.find(c => c.id === setup.forceCommanderId)?.name ?? '')}에게 맡기기</h3>
+       <p class="muted">위 편성 그대로 맡깁니다. 싸움은 장군의 판단대로 흘러가고, 결과는 장군의 보고로 받습니다.</p>
+       <div class="orders">
+         <button data-act="arena-handover" data-id="strict"><b>명령 엄수</b><small>계획대로만. 위기에 대응하지 않는다</small></button>
+         <button data-act="arena-handover" data-id="limited"><b>제한적 재량</b><small>장군이 자기 성향대로 판단한다</small></button>
+         <button data-act="arena-handover" data-id="full"><b>전권 위임</b><small>예비대까지 맡긴다</small></button>
+       </div>` : ''}`
     : `<label>상대
           <select data-change="arena-preset">${ENEMY_PRESETS.map(p => `<option value="${p.id}" ${p.id === arena.presetId ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select></label>
         <p class="muted">${esc(arena.enemy.summary)}</p>

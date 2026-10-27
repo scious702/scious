@@ -1,4 +1,6 @@
 import type { ProposedCommand } from './ai.ts';
+import { delegatedReport, learnFromReport } from './officer-lives.ts';
+import type { MissionReport } from '../delegation/campaign.ts';
 import {
   DEVELOP_COST, FEAST_COST, FEAST_UNREST, GIFT_COST, MAX_DEVELOPED, MAX_GOODWILL, mercenaries, reinforcement, TRUCE_COST, TRUCE_ROUNDS, truceBetween, wouldAcceptTruce, type TaxLevel,
 } from './economy.ts';
@@ -95,6 +97,8 @@ export interface HumanPlaySession {
   pendingDefense?: HumanDefenseContact;
   /** Battles between AI factions are fought unseen on the field battle rules too (instead of the formula). */
   fieldBattlesForAll?: boolean;
+  /** The last report from an officer who was handed a battle (for the screen; not part of the world). */
+  lastGeneralReport?: { commanderId: string; report: MissionReport };
 }
 
 export interface HumanDefenseContact {
@@ -1268,6 +1272,7 @@ export function executeHumanCommand(
     );
     if (field && fieldSetup) {
       recordOfficers(world, playerFactionId, field, fieldSetup.forceCommanderId);
+      hearGeneral(session, fieldSetup, command.fieldBattle!, field);
       recordBonds(world, playerFactionId, field);
       recordExperience(world, [command.forceId, session.pendingBattleContact?.defenderForceId ?? '']);
       fieldReport = {
@@ -1555,6 +1560,7 @@ export function resolveHumanDefense(session: HumanPlaySession, orders: FieldBatt
   executeProposedCommand(world, defense.proposal, fieldModifiers(outcome));
   observeTerritoryForFaction(world, playerFactionId, defense.targetTerritoryId);
   recordOfficers(world, playerFactionId, battle, setup.forceCommanderId);
+  hearGeneral(session, setup, orders, battle);
   recordBonds(world, playerFactionId, battle);
   recordExperience(world, [defense.defenderForceId, defense.attackerForceId]);
   session.pendingDefense = undefined;
@@ -1711,4 +1717,13 @@ export function holdHumanFeast(session: HumanPlaySession, territoryId: Territory
   eco.territories[territoryId].unrest = Math.max(0, eco.territories[territoryId].unrest - FEAST_UNREST);
   (eco.feastedThisRound ??= []).push(territoryId);
   appendRegionalHistory(session.world, 'feast_held', { factionId: session.playerFactionId, territoryId });
+}
+
+/** A battle handed to the officer: their report reaches the player, and what it showed goes into their record. */
+function hearGeneral(session: HumanPlaySession, setup: FieldBattleSetup, orders: FieldBattleOrders, battle: ReturnType<typeof runFieldBattle>): void {
+  session.lastGeneralReport = undefined;
+  const report = delegatedReport(session.world, session.playerFactionId, setup, orders, battle);
+  if (!report) return;
+  learnFromReport(session.world, session.playerFactionId, setup.forceCommanderId, report);
+  session.lastGeneralReport = { commanderId: setup.forceCommanderId, report };
 }

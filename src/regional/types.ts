@@ -103,6 +103,8 @@ export interface RegionalWorldState {
   officers?: Record<string, { woundedUntilRound?: number; merit: number }>;
   /** Statecraft (gold, food, taxes, unrest, truces). Absent: the campaign runs without an economy. */
   economy?: import('./economy.ts').EconomyState;
+  /** Hidden lives of the player's officers ("faction:commander"). Never shown; only their public traces are. */
+  lives?: Record<string, import('./officer-lives.ts').OfficerLife>;
   /** Field battles each force has come through. Seasoned forces fight as veterans. Absent in older saves. */
   forceExperience?: Record<string, number>;
   /** Battles fought together in the center, by "faction:commanderA|commanderB". Absent in older saves. */

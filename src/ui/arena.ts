@@ -21,6 +21,8 @@ export interface CampaignBattle {
   finish: (orders: FieldBattleOrders) => void;
   /** Label of the button that hands the result back. */
   doneLabel: string;
+  /** Hand the battle to the force commander instead (campaign officers with a record). */
+  delegate?: (plan: ArmyPlan[], autonomy: 'strict' | 'limited' | 'full') => FieldBattleOrders;
 }
 
 /** Default plan for a campaign battle: force commander leads the center, healthy officers fill the rest. */
@@ -75,9 +77,12 @@ export class Arena {
   }
 
   /** Opens the battle screen for a campaign contact. */
-  openCampaign(setup: FieldBattleSetup, finish: (orders: FieldBattleOrders) => void, doneLabel = '결과를 전략 지도에 반영'): void {
+  openCampaign(
+    setup: FieldBattleSetup, finish: (orders: FieldBattleOrders) => void, doneLabel = '결과를 전략 지도에 반영',
+    delegate?: CampaignBattle['delegate'],
+  ): void {
     this.stopClock();
-    this.campaign = { setup, finish, doneLabel };
+    this.campaign = { setup, finish, doneLabel, ...(delegate ? { delegate } : {}) };
     this.plan = campaignPlan(setup);
     this.seed = setup.seed;
     this.terrainId = setup.terrainId;
@@ -94,6 +99,15 @@ export class Arena {
     this.campaign = null;
     this.phase = 'setup';
     this.onChange();
+  }
+
+  /** Campaign: the force commander fights it by their own lights; the report comes back on the map. */
+  handOver(autonomy: 'strict' | 'limited' | 'full'): void {
+    const campaign = this.campaign;
+    if (!campaign?.delegate || this.phase !== 'setup') return;
+    const orders = campaign.delegate(clonePlan(this.plan), autonomy);
+    this.close();
+    campaign.finish(orders);
   }
 
   /** Campaign: hand the fought battle to the world and leave the battle screen. */

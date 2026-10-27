@@ -42,8 +42,10 @@ import type {
   TerritoryId,
 } from '../regional/index.ts';
 import { describeResult, factionName } from './text.ts';
+import type { MissionReport } from '../delegation/campaign.ts';
+import type { ArmyPlan } from '../arena/roster.ts';
 import {
-  TAX_NAME, TRUCE_ROUNDS, createEconomy, developHumanTerritory, reinforceHumanForce, hireHumanMercenaries, sendHumanGift, holdHumanFeast, proposeHumanTruce, setHumanTax, type TaxLevel,
+  TAX_NAME, TRUCE_ROUNDS, createEconomy, createOfficerLives, delegateFieldBattle, officerLife, developHumanTerritory, reinforceHumanForce, hireHumanMercenaries, sendHumanGift, holdHumanFeast, proposeHumanTruce, setHumanTax, type TaxLevel,
 } from '../regional/index.ts';
 
 const statecraftError = (e: unknown): string => {
@@ -99,7 +101,7 @@ export type FieldBattle =
 export type MapFlashKind = 'scout' | 'front' | 'capture' | 'hold' | 'move' | 'withdraw';
 export interface MapFlash { territoryId: TerritoryId; kind: MapFlashKind; label: string }
 
-export type Modal = 'menu' | 'factions' | 'chronicle' | 'pick-player' | 'statecraft' | null;
+export type Modal = 'menu' | 'factions' | 'chronicle' | 'pick-player' | 'statecraft' | 'general-report' | null;
 
 interface SaveFile {
   format: 'regional-control-graphics-v1' | 'regional-control-graphics-v2';
@@ -175,6 +177,7 @@ export class Game {
       fieldBattlesForAll: true,
     };
     this.session.world.economy = createEconomy(this.session.world, [playerFactionId]);
+    this.session.world.lives = createOfficerLives(this.session.world, playerFactionId);
     const before = this.view;
     const opening = advanceToPlayerPhase(this.session);
     this.absorbDevelopments(opening.publicDevelopments, before);
@@ -227,6 +230,28 @@ export class Game {
   setModal(modal: Modal): void {
     this.modal = modal;
     this.onChange();
+  }
+
+  // ---- officers ----
+
+  /** The last report of an officer who was handed a battle, until the player closes it. */
+  generalReport: { commanderId: string; report: MissionReport } | null = null;
+
+  canDelegate(setup: FieldBattleSetup): boolean {
+    return Boolean(this.session && officerLife(this.session.world, this.session.playerFactionId, setup.forceCommanderId));
+  }
+
+  delegateOrders(setup: FieldBattleSetup, plan: ArmyPlan[], autonomy: 'strict' | 'limited' | 'full'): FieldBattleOrders {
+    return delegateFieldBattle(this.session!.world, this.session!.playerFactionId, setup, plan, autonomy);
+  }
+
+  /** After a battle settles: if an officer was handed it, their report opens. */
+  private takeGeneralReport(): void {
+    const r = this.session?.lastGeneralReport;
+    if (!r) return;
+    this.session!.lastGeneralReport = undefined;
+    this.generalReport = r;
+    this.modal = 'general-report';
   }
 
   // ---- statecraft ----
@@ -332,6 +357,7 @@ export class Game {
       this.pendingAttack = null;
       this.field = null;
       this.battleReports = command.kind === 'ATTACK' ? [reportFromAttack(before, result, contact, roster)] : [];
+      this.takeGeneralReport();
       this.selectedTerritoryId = command.targetTerritoryId;
       if (!this.legal.some(c => c.forceId === command.forceId)) this.selectFirstReadyForce();
       if (developments.length > 0) this.queueReactions(developments, after);
@@ -436,6 +462,7 @@ export class Game {
         };
       }
       this.battleReports = reports;
+      this.takeGeneralReport();
       this.queueReactions(developments, this.view);
       this.message = result.held ? '방어에 성공했습니다.' : '방어선이 뚫렸습니다.';
       if (this.awaitDefense(result.advance, this.view)) { this.onChange(); return; }

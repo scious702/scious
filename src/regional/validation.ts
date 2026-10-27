@@ -271,6 +271,11 @@ export function validateRegionalWorldState(world: RegionalWorldState): void {
     }
   }
 
+  if (world.lives !== undefined) {
+    for (const [key, life] of Object.entries(world.lives)) {
+      if (!life?.hidden || !Array.isArray(life.known) || !Number.isFinite(life.hidden.prowess)) fail(`life ${key} is malformed`);
+    }
+  }
   if (world.economy !== undefined) {
     const eco = world.economy;
     if (!eco || typeof eco !== 'object' || !eco.factions || !eco.territories || !Array.isArray(eco.truces)) fail('economy is malformed');

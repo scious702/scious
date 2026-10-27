@@ -184,7 +184,7 @@ export const battleOptions = (general: General, autonomy: Autonomy, mission: Mis
 });
 
 /** How the general answers a crisis, given the authority handed over. */
-const generalPick = (general: General, autonomy: Autonomy) => (b: Battle, options: CrisisOption[]): string => {
+export const generalPick = (general: General, autonomy: Autonomy) => (b: Battle, options: CrisisOption[]): string => {
   if (autonomy === 'strict') {
     return options.some(o => o.id === 'deny') ? 'deny' : HOLD_ORDERS;
   }

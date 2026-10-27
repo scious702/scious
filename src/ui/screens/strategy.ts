@@ -1,6 +1,6 @@
 // Strategy screen: map on the stage; the panel holds the roster (left), what is
 // selected (center) and the orders for it (right).
-import { HUMAN_SCENARIOS, mercenaries, reinforcement, buildWesternRecruitmentView, listWesternRecruitmentCandidates } from '../../regional/index.ts';
+import { HUMAN_SCENARIOS, officerDossier, mercenaries, reinforcement, buildWesternRecruitmentView, listWesternRecruitmentCandidates } from '../../regional/index.ts';
 import type { HumanLegalCommand, HumanPlayView, TerritoryId } from '../../regional/index.ts';
 import { emblem, portrait } from '../art.ts';
 import type { Game } from '../game.ts';
@@ -154,6 +154,18 @@ const orderButton = (game: Game, view: HumanPlayView, legal: HumanLegalCommand[]
     <b>${commandName(c)}</b><span>${esc(territoryName(view, c.targetTerritoryId).split(' · ').at(-1)!)}</span><small>명령력 ${commandCost(c)}${extra}</small></button>`;
 };
 
+const KIND_NAME = { record: '기록', reputation: '평판', rumor: '소문', observed: '직접 확인' } as const;
+
+/** What the player knows of the selected force's commander: records, reputation, rumors, and what they saw. */
+const dossierHtml = (game: Game, commanderId: string): string => {
+  const view = game.view;
+  const items = officerDossier(game.session!.world, view.playerFactionId, commanderId);
+  if (items.length === 0) return '';
+  return `<details class="dossier" open><summary>${esc(commanderName(view.playerFactionId, commanderId))} · 인물 기록 ${items.length}</summary>
+    <ul class="intel">${[...items].reverse().map(i => `<li><small>${KIND_NAME[i.kind]}${i.learnedAt ? ` · R${i.learnedAt}` : ''}</small> ${esc(i.text)}</li>`).join('')}</ul>
+    <p class="muted">소문은 틀릴 수 있습니다. 전투를 맡겨 보면 "직접 확인"이 쌓입니다.</p></details>`;
+};
+
 export const strategyFrame = (game: Game): Frame => {
   const view = game.view;
   const legal = game.legal;
@@ -164,6 +176,7 @@ export const strategyFrame = (game: Game): Frame => {
     <p class="message" role="status">${esc(game.message)}</p>
     ${selected ? territoryDetail(view, selected) : factionBrief(game, view)}
     ${force && commander?.oneLine && !selected ? `<p class="flavor">${esc(commander.oneLine)}</p>` : ''}
+    ${force && game.session ? dossierHtml(game, force.commanderId) : ''}
     ${view.defeatReason ? `<p class="message bad">캠페인 종료 · ${view.defeatReason === 'no_forces' ? '지휘할 부대를 잃었습니다.' : '영지와 전선을 모두 잃었습니다.'}</p>` : ''}`;
   return {
     screen: 'strategy',

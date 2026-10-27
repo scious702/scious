@@ -3,11 +3,13 @@ import {
   DEVELOP_COST, HUMAN_SCENARIOS, FEAST_COST, GIFT_COST, MAX_DEVELOPED, MAX_GOODWILL, TAX_NAME, TRUCE_COST, TRUCE_ROUNDS, buildHumanPublicDevelopments, eventLine, ledger,
   territoryYield, truceBetween, type TaxLevel,
 } from '../../regional/index.ts';
+import { AUTONOMY_NAME } from '../../delegation/campaign.ts';
 import { emblem, pips } from '../art.ts';
 import type { Game } from '../game.ts';
 import {
   describeDevelopment,
   esc,
+  commanderName,
   factionCounts,
   knownTerritories,
   factionName,
@@ -128,6 +130,20 @@ export const modalOverlay = (game: Game): string | undefined => {
       <table class="faction-table"><thead><tr><th>세력</th><th>영지</th><th></th></tr></thead><tbody>${rows}</tbody></table>`);
   }
   if (game.modal === 'statecraft' && game.session.world.economy) return dialog('국정', statecraft(game));
+  if (game.modal === 'general-report' && game.generalReport) {
+    const { commanderId, report: r } = game.generalReport;
+    const name = commanderName(view.playerFactionId, commanderId);
+    return dialog(`${name}의 보고`, `
+      <p class="message">${esc(r.summary)}</p>
+      <h3 class="slot-title">공식 보고 <small>${esc(AUTONOMY_NAME[r.autonomy])}(으)로 맡김</small></h3>
+      <ul class="intel">${r.official.map(l => `<li>${esc(l)}</li>`).join('')}</ul>
+      <h3 class="slot-title">증언</h3>
+      <ul class="intel">${r.testimonies.map(t => `<li><b>${esc(t.who)}</b> ${esc(t.text)}</li>`).join('')}</ul>
+      <h3 class="slot-title">${esc(name)}의 기록에 남은 것</h3>
+      <ul class="intel">${r.observed.map(l => `<li>${esc(l)}</li>`).join('')}</ul>
+      <p class="muted">공식 보고와 증언이 다르면, 누가 맞는지는 직접 판단해야 합니다.</p>
+      <div class="orders"><button class="primary" data-act="modal-close">확인</button></div>`);
+  }
   if (game.modal === 'chronicle') {
     const all = buildHumanPublicDevelopments(game.session, 0);
     return dialog(`전황 기록 · ${all.length}건`, all.length === 0

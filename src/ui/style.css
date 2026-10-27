@@ -401,3 +401,6 @@ span.seat { align-self: center; font-size: 12px; }
 .state-log li { margin: 2px 0; }
 .diplo-row { display: flex; gap: 6px; align-items: stretch; }
 .diplo-row > button:first-child { flex: 1; }
+.dossier { margin-top: 8px; }
+.dossier summary { cursor: pointer; font-weight: 600; }
+.dossier small { color: #c9b98a; margin-right: 4px; }

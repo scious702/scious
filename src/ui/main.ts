@@ -32,7 +32,7 @@ const requestRender = (): void => {
 const game = new Game(requestRender);
 const arena = new Arena(requestRender, () => drawArenaStage(arena));
 // A committed campaign attack is fought on the battle screen; its result goes back to the game.
-game.onField = field => arena.openCampaign(field.setup, orders => game.finishField(orders));
+game.onField = field => arena.openCampaign(field.setup, orders => game.finishField(orders), undefined, game.canDelegate(field.setup) ? (plan, autonomy) => game.delegateOrders(field.setup, plan, autonomy) : undefined);
 const delegation = new Delegation(requestRender, (setup, finish, label) => arena.openCampaign(setup, finish, label));
 
 /** Which screen to show. Order matters: an active battle wins over queued reports, and so on. */
@@ -119,6 +119,7 @@ const ACTIONS: Record<string, Action> = {
   'arena-open': () => { game.setModal(null); arena.open(); },
   'arena-close': () => arena.close(),
   'arena-report': () => arena.report(),
+  'arena-handover': el => arena.handOver(el.dataset.id as 'strict' | 'limited' | 'full'),
   // first delegation
   'del-open': () => { game.setModal(null); delegation.open(); },
   'del-close': () => delegation.close(),
