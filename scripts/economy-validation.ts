@@ -10,6 +10,11 @@ import {
   createEconomy,
   createHumanScenarioWorld,
   developHumanTerritory,
+  breakHumanAlliance,
+  demandHumanTribute,
+  payHumanTribute,
+  proposeHumanAlliance,
+  buildHumanPlayView,
   hireHumanMercenaries,
   holdHumanFeast,
   sendHumanGift,
@@ -162,4 +167,48 @@ check('EC11_FEAST_CALMS_ONCE', () => {
   assert.throws(() => holdHumanFeast(s, id), /already feasted/);
 });
 
-console.log(`Economy: ${passed}/11 PASS`);
+check('EC12_ALLIANCE_NEEDS_GOODWILL_AND_HOLDS_THE_PEACE', () => {
+  const s = session();
+  const eco = s.world.economy!;
+  eco.factions.cardora.gold = 10000;
+  const target = s.world.factionOrder.find(f => f !== 'cardora')!;
+  assert.equal(proposeHumanAlliance(s, target), false, 'no goodwill, no alliance');
+  for (let i = 0; i < 3; i++) sendHumanGift(s, target);
+  assert.equal(proposeHumanAlliance(s, target), true, 'full goodwill: allied');
+  assert.ok(truceBetween(s.world, 'cardora', target) === undefined);
+  assert.ok(!listHumanLegalCommands(s).some(c => c.kind === 'ATTACK' && s.world.territories[c.targetTerritoryId].ownerFactionId === target));
+  assert.deepEqual(buildHumanPlayView(s).allyFactionIds, [target]);
+  const other = s.world.factionOrder.find(f => f !== 'cardora' && f !== target)!;
+  sendHumanGift(s, other);
+  breakHumanAlliance(s, target);
+  assert.equal(eco.goodwill![`cardora>${other}`], 0, 'breaking an alliance costs goodwill everywhere');
+  validateRegionalWorldState(s.world);
+});
+
+check('EC13_TRIBUTE_FROM_THE_WEAK_ONLY', () => {
+  const s = session();
+  const eco = s.world.economy!;
+  const target = s.world.factionOrder.find(f => f !== 'cardora')!;
+  assert.equal(demandHumanTribute(s, target), false, 'equal realms refuse');
+  assert.throws(() => demandHumanTribute(s, target), /already demanded/);
+  const s2 = session();
+  for (const f of Object.values(s2.world.forces)) if (f.factionId === target) f.strength = Math.max(1, Math.floor(f.strength / 4));
+  const goldBefore = s2.world.economy!.factions.cardora.gold;
+  assert.equal(demandHumanTribute(s2, target), true, 'a weak realm pays');
+  s2.world.round += 1;
+  settleEconomyRound(s2.world);
+  assert.ok(s2.world.economy!.factions.cardora.gold > goldBefore, 'tribute came in');
+  assert.ok(truceBetween(s2.world, 'cardora', target), 'and buys peace');
+  void eco;
+});
+
+check('EC14_PAYING_TRIBUTE_BUYS_PEACE_AND_GOODWILL', () => {
+  const s = session();
+  const target = s.world.factionOrder.find(f => f !== 'cardora')!;
+  payHumanTribute(s, target);
+  assert.ok(truceBetween(s.world, 'cardora', target));
+  assert.equal(s.world.economy!.goodwill![`cardora>${target}`], 1);
+  assert.throws(() => payHumanTribute(s, target), /already at truce/);
+});
+
+console.log(`Economy: ${passed}/14 PASS`);

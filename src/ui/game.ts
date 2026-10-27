@@ -45,7 +45,7 @@ import { describeResult, factionName } from './text.ts';
 import type { MissionReport } from '../delegation/campaign.ts';
 import type { ArmyPlan } from '../arena/roster.ts';
 import {
-  TAX_NAME, TRUCE_ROUNDS, appointFrontCommander, defaultFieldPlan, dismissFrontCommander, createEconomy, createOfficerLives, createCourts, couriersOnTheRoad, markCourierRead, unreadCourierReports, delegateFieldBattle, officerLife, developHumanTerritory, reinforceHumanForce, hireHumanMercenaries, sendHumanGift, holdHumanFeast, proposeHumanTruce, setHumanTax, type TaxLevel,
+  TAX_NAME, TRUCE_ROUNDS, appointFrontCommander, breakHumanAlliance, defaultFieldPlan, demandHumanTribute, payHumanTribute, proposeHumanAlliance, TRIBUTE_AMOUNT, TRIBUTE_ROUNDS, dismissFrontCommander, createEconomy, createOfficerLives, createCourts, couriersOnTheRoad, markCourierRead, unreadCourierReports, delegateFieldBattle, officerLife, developHumanTerritory, reinforceHumanForce, hireHumanMercenaries, sendHumanGift, holdHumanFeast, proposeHumanTruce, setHumanTax, type TaxLevel,
 } from '../regional/index.ts';
 import type { FrontAction } from '../regional/index.ts';
 import { CAMPAIGN_FACTION_CONTENT } from '../regional/campaign-content.ts';
@@ -69,6 +69,8 @@ const statecraftError = (e: unknown): string => {
   if (/no mercenaries/.test(m)) return '이번 라운드에는 용병을 더 구할 수 없습니다.';
   if (/goodwill already full/.test(m)) return '호의가 이미 가득합니다. 휴전을 제안해 보세요.';
   if (/already feasted/.test(m)) return '이 영지는 이번 라운드에 이미 잔치를 열었습니다.';
+  if (/already allied/.test(m)) return '이미 동맹입니다.';
+  if (/already demanded/.test(m)) return '이번 라운드에는 이미 요구했습니다.';
   if (/already at truce/.test(m)) return '이미 휴전 중입니다.';
   if (/own phase/.test(m)) return '내 차례에만 할 수 있습니다.';
   return m;
@@ -340,6 +342,21 @@ export class Game {
     this.statecraft(() => {
       holdHumanFeast(this.session!, territoryId);
       return `${this.session!.world.territories[territoryId].name.split(' · ').at(-1)}에서 잔치를 열었습니다. 민심이 가라앉습니다.`;
+    });
+  }
+
+  diplomacy(kind: 'ally' | 'break' | 'demand' | 'pay', factionId: FactionId): void {
+    const name = factionName(factionId);
+    this.statecraft(() => {
+      if (kind === 'ally') return proposeHumanAlliance(this.session!, factionId)
+        ? `${name}과(와) 동맹을 맺었습니다. 서로 공격하지 않고, 그들이 가진 땅 주변을 함께 봅니다.`
+        : `${name}이(가) 동맹을 거절했습니다. 호의가 더 필요하거나, 아직 우리가 필요하지 않다고 봅니다.`;
+      if (kind === 'break') { breakHumanAlliance(this.session!, factionId); return `${name}과(와)의 동맹을 깼습니다. 다른 나라들도 이 일을 들었습니다.`; }
+      if (kind === 'demand') return demandHumanTribute(this.session!, factionId)
+        ? `${name}이(가) 조공을 바치기로 했습니다. ${TRIBUTE_ROUNDS}라운드 동안 매 라운드 금 ${TRIBUTE_AMOUNT}, 그동안 서로 공격하지 않습니다.`
+        : `${name}이(가) 조공 요구를 거절했습니다. 그들의 호의도 사라졌습니다.`;
+      payHumanTribute(this.session!, factionId);
+      return `${name}에 조공을 바치기로 했습니다. ${TRIBUTE_ROUNDS}라운드 동안 매 라운드 금 ${TRIBUTE_AMOUNT}, 그동안 서로 공격하지 않습니다.`;
     });
   }
 

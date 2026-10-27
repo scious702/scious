@@ -3,7 +3,7 @@ import { delegateFieldBattle, delegatedReport, officerLife, sendCourier, type Co
 import { defaultFieldPlan } from './field-battle.ts';
 import type { MissionReport } from '../delegation/campaign.ts';
 import {
-  DEVELOP_COST, FEAST_COST, FEAST_UNREST, GIFT_COST, MAX_DEVELOPED, MAX_GOODWILL, mercenaries, reinforcement, TRUCE_COST, TRUCE_ROUNDS, truceBetween, wouldAcceptTruce, type TaxLevel,
+  DEVELOP_COST, FEAST_COST, FEAST_UNREST, GIFT_COST, MAX_DEVELOPED, MAX_GOODWILL, mercenaries, reinforcement, TRUCE_COST, TRUCE_ROUNDS, TRIBUTE_AMOUNT, TRIBUTE_ROUNDS, allianceBetween, alliesOf, atPeace, truceBetween, wouldAcceptAlliance, wouldAcceptTruce, wouldPayTribute, type TaxLevel,
 } from './economy.ts';
 import type {
   FactionId,
@@ -192,6 +192,8 @@ export interface HumanPlayView {
   ownForces: HumanOwnForceView[];
   enemyReports: HumanEnemyReportView[];
   emptyTerritoryObservations: HumanEmptyTerritoryObservationView[];
+  /** The player's allies: they share what they hold and see around it. */
+  allyFactionIds?: FactionId[];
   winnerFactionId?: FactionId;
   defeatReason?: 'country_eliminated' | 'no_forces';
 }
@@ -921,6 +923,7 @@ export function buildHumanPlayView(session: HumanPlaySession): HumanPlayView {
     playerFactionId,
     commandBudget: world.factions[playerFactionId].commandBudget,
     maxCommandBudget: world.factions[playerFactionId].maxCommandBudget,
+    ...(world.economy?.alliances?.length ? { allyFactionIds: alliesOf(world, playerFactionId) } : {}),
     territories: Object.values(world.territories)
       .map(territory => ({
         id: territory.id,
@@ -1026,7 +1029,7 @@ export function listHumanLegalCommands(session: HumanPlaySession): HumanLegalCom
     if (c.kind !== 'ATTACK') return true;
     const t = world.territories[c.targetTerritoryId];
     const other = t.ownerFactionId === playerFactionId ? t.activeFront?.attackerFactionId : t.ownerFactionId;
-    return !other || !truceBetween(world, playerFactionId, other);
+    return !other || !atPeace(world, playerFactionId, other);
   });
 }
 
@@ -1428,7 +1431,7 @@ const runCurrentAiPhase = (session: HumanPlaySession, resume?: AiPhaseResume): F
     if (proposal.kind === 'ATTACK' && proposal.targetTerritoryId && world.economy) {
       const target = world.territories[proposal.targetTerritoryId];
       const other = defenderFor(world, proposal)?.factionId ?? target?.ownerFactionId;
-      if (other && other !== factionId && truceBetween(world, factionId, other)) {
+      if (other && other !== factionId && atPeace(world, factionId, other)) {
         appendRegionalHistory(world, 'ai_hold', { factionId, forceId, commanderId: world.forces[forceId]?.commanderId, rationale: 'truce' });
         continue;
       }
@@ -1653,7 +1656,7 @@ export function proposeHumanTruce(session: HumanPlaySession, factionId: FactionI
   const t = playerTreasury(session);
   const { world, playerFactionId } = session;
   if (factionId === playerFactionId || !world.factions[factionId]) throw new RegionalCommandError('invalid truce partner');
-  if (truceBetween(world, playerFactionId, factionId)) throw new RegionalCommandError('already at truce');
+  if (atPeace(world, playerFactionId, factionId)) throw new RegionalCommandError('already at truce');
   if (t.gold < TRUCE_COST) throw new RegionalCommandError('not enough gold');
   const accepted = wouldAcceptTruce(world, playerFactionId, factionId);
   if (accepted) {
@@ -1825,4 +1828,71 @@ export function runFrontCommanders(session: HumanPlaySession): FrontAction[] {
   }
   if (out.length) appendRegionalHistory(world, 'front_commanders_acted', { actions: out.map(a => `${a.forceId}:${a.kind}:${a.targetTerritoryId ?? ''}`) });
   return out;
+}
+
+// ---- alliances and tribute ----
+
+const diplomacyTarget = (session: HumanPlaySession, factionId: FactionId) => {
+  const t = playerTreasury(session);
+  if (factionId === session.playerFactionId || !session.world.factions[factionId]) throw new RegionalCommandError('invalid partner');
+  return t;
+};
+
+/** Propose an alliance. Needs goodwill already earned; the other side weighs its own position. */
+export function proposeHumanAlliance(session: HumanPlaySession, factionId: FactionId): boolean {
+  diplomacyTarget(session, factionId);
+  const { world, playerFactionId } = session;
+  if (allianceBetween(world, playerFactionId, factionId)) throw new RegionalCommandError('already allied');
+  const accepted = wouldAcceptAlliance(world, playerFactionId, factionId);
+  const eco = world.economy!;
+  if (accepted) {
+    (eco.alliances ??= []).push({ a: playerFactionId, b: factionId, sinceRound: world.round });
+    eco.truces = eco.truces.filter(t => !((t.a === playerFactionId && t.b === factionId) || (t.a === factionId && t.b === playerFactionId)));
+    if (eco.goodwill) delete eco.goodwill[`${playerFactionId}>${factionId}`];
+  }
+  appendRegionalHistory(world, 'alliance_proposed', { factionId: playerFactionId, partnerFactionId: factionId, accepted });
+  return accepted;
+}
+
+/** Break an alliance. Every court hears of it: goodwill toward the player falls everywhere. */
+export function breakHumanAlliance(session: HumanPlaySession, factionId: FactionId): void {
+  diplomacyTarget(session, factionId);
+  const { world, playerFactionId } = session;
+  const eco = world.economy!;
+  if (!allianceBetween(world, playerFactionId, factionId)) throw new RegionalCommandError('not allied');
+  eco.alliances = (eco.alliances ?? []).filter(x => !((x.a === playerFactionId && x.b === factionId) || (x.a === factionId && x.b === playerFactionId)));
+  for (const key of Object.keys(eco.goodwill ?? {})) if (key.startsWith(`${playerFactionId}>`)) eco.goodwill![key] = Math.max(0, eco.goodwill![key] - 1);
+  appendRegionalHistory(world, 'alliance_broken', { factionId: playerFactionId, partnerFactionId: factionId });
+}
+
+/** Demand tribute from a weaker realm. If it pays, it buys peace for the tribute's term; if not, its goodwill is gone. */
+export function demandHumanTribute(session: HumanPlaySession, factionId: FactionId): boolean {
+  diplomacyTarget(session, factionId);
+  const { world, playerFactionId } = session;
+  const eco = world.economy!;
+  if (atPeace(world, playerFactionId, factionId)) throw new RegionalCommandError('already at truce');
+  if (eco.demandedThisRound?.includes(factionId)) throw new RegionalCommandError('already demanded this round');
+  (eco.demandedThisRound ??= []).push(factionId);
+  const accepted = wouldPayTribute(world, playerFactionId, factionId);
+  if (accepted) {
+    (eco.tributes ??= []).push({ payer: factionId, receiver: playerFactionId, amount: TRIBUTE_AMOUNT, untilRound: world.round + TRIBUTE_ROUNDS });
+    eco.truces.push({ a: playerFactionId, b: factionId, untilRound: world.round + TRIBUTE_ROUNDS });
+  } else if (eco.goodwill) delete eco.goodwill[`${playerFactionId}>${factionId}`];
+  appendRegionalHistory(world, 'tribute_demanded', { factionId: playerFactionId, partnerFactionId: factionId, accepted });
+  return accepted;
+}
+
+/** Offer tribute to a stronger realm: peace for the term, and some goodwill. Always taken. */
+export function payHumanTribute(session: HumanPlaySession, factionId: FactionId): void {
+  const t = diplomacyTarget(session, factionId);
+  const { world, playerFactionId } = session;
+  const eco = world.economy!;
+  if (atPeace(world, playerFactionId, factionId)) throw new RegionalCommandError('already at truce');
+  if (t.gold < TRIBUTE_AMOUNT) throw new RegionalCommandError('not enough gold');
+  (eco.tributes ??= []).push({ payer: playerFactionId, receiver: factionId, amount: TRIBUTE_AMOUNT, untilRound: world.round + TRIBUTE_ROUNDS });
+  eco.truces.push({ a: playerFactionId, b: factionId, untilRound: world.round + TRIBUTE_ROUNDS });
+  const goodwill = (eco.goodwill ??= {});
+  const key = `${playerFactionId}>${factionId}`;
+  goodwill[key] = Math.min(MAX_GOODWILL, (goodwill[key] ?? 0) + 1);
+  appendRegionalHistory(world, 'tribute_offered', { factionId: playerFactionId, partnerFactionId: factionId });
 }

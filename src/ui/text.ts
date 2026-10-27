@@ -78,8 +78,9 @@ export const forceStatusName = (force: HumanPlayView['ownForces'][number]): stri
  */
 export const knownTerritories = (view: HumanPlayView): Set<TerritoryId> => {
   const known = new Set<TerritoryId>();
+  const allies = new Set(view.allyFactionIds ?? []);
   for (const t of view.territories) {
-    if (t.ownerFactionId !== view.playerFactionId) continue;
+    if (t.ownerFactionId !== view.playerFactionId && !allies.has(t.ownerFactionId)) continue;
     known.add(t.id);
     for (const id of t.adjacentTerritoryIds) known.add(id);
   }

@@ -1,6 +1,6 @@
 // Pieces every in-game screen shares: the top bar and the menu dialogs.
 import {
-  DEVELOP_COST, HUMAN_SCENARIOS, FEAST_COST, GIFT_COST, MAX_DEVELOPED, MAX_GOODWILL, TAX_NAME, TRUCE_COST, TRUCE_ROUNDS, buildHumanPublicDevelopments, couriersOnTheRoad, eventLine, ledger,
+  DEVELOP_COST, HUMAN_SCENARIOS, ALLIANCE_GOODWILL, FEAST_COST, GIFT_COST, TRIBUTE_AMOUNT, TRIBUTE_FORCE_RATIO, allianceBetween, tributesOf, MAX_DEVELOPED, MAX_GOODWILL, TAX_NAME, TRUCE_COST, TRUCE_ROUNDS, buildHumanPublicDevelopments, couriersOnTheRoad, eventLine, ledger,
   territoryYield, truceBetween, type TaxLevel,
 } from '../../regional/index.ts';
 import { AUTONOMY_NAME } from '../../delegation/campaign.ts';
@@ -56,9 +56,23 @@ const statecraft = (game: Game): string => {
   const known = new Set(game.view.territories.filter(x => knownTerritories(game.view).has(x.id)).map(x => x.ownerFactionId));
   const partners = game.view.factionOrder.filter(f => f !== me && known.has(f)).map(f => {
     const truce = truceBetween(world, me, f);
+    const ally = allianceBetween(world, me, f);
+    const tribute = tributesOf(world, me).find(x => x.payer === f || x.receiver === f);
     const good = eco.goodwill?.[`${me}>${f}`] ?? 0;
-    return `<div class="row diplo-row"><button data-act="truce" data-id="${f}" ${truce || t.gold < TRUCE_COST ? 'disabled' : ''}>${emblem(f)}${esc(factionName(f))}${truce ? ` · 휴전 R${truce.untilRound}까지` : ''}</button>
-      <button class="ghost" data-act="gift" data-id="${f}" ${truce || good >= MAX_GOODWILL || t.gold < GIFT_COST ? 'disabled' : ''}>선물 ${GIFT_COST} · 호의 ${'●'.repeat(good)}${'○'.repeat(MAX_GOODWILL - good)}</button></div>`;
+    const status = ally ? `동맹 · R${ally.sinceRound}부터`
+      : tribute ? `${tribute.payer === me ? '조공을 바침' : '조공을 받음'} · R${tribute.untilRound}까지`
+        : truce ? `휴전 · R${truce.untilRound}까지` : '';
+    const peace = Boolean(ally || truce);
+    const btn = (kind: string, label: string, off: boolean) => `<button class="ghost" data-act="diplo" data-kind="${kind}" data-id="${f}" ${off ? 'disabled' : ''}>${label}</button>`;
+    return `<div class="diplo-card">
+      <div class="diplo-head">${emblem(f)}<b>${esc(factionName(f))}</b> <small>호의 ${'●'.repeat(good)}${'○'.repeat(MAX_GOODWILL - good)}</small>${status ? ` <small class="badge">${status}</small>` : ''}</div>
+      <div class="row diplo-row">
+        <button class="ghost" data-act="gift" data-id="${f}" ${ally || good >= MAX_GOODWILL || t.gold < GIFT_COST ? 'disabled' : ''}>선물 ${GIFT_COST}</button>
+        <button class="ghost" data-act="truce" data-id="${f}" ${peace || t.gold < TRUCE_COST ? 'disabled' : ''}>휴전 ${TRUCE_COST}</button>
+        ${ally ? btn('break', '동맹 파기', false) : btn('ally', '동맹 제안', good < ALLIANCE_GOODWILL)}
+        ${btn('demand', '조공 요구', peace || Boolean(eco.demandedThisRound?.includes(f)))}
+        ${btn('pay', `조공 바치기 ${TRIBUTE_AMOUNT}/R`, peace || t.gold < TRIBUTE_AMOUNT)}
+      </div></div>`;
   }).join('');
   const log = world.history.filter(h => h.kind === 'economy_event' && h.data?.factionId === me).slice(-6).reverse().map(h => {
     const id = h.data!.territoryId as string | undefined;
@@ -72,8 +86,8 @@ const statecraft = (game: Game): string => {
     <p class="muted">높으면 금이 40% 더 들어오지만 민심이 나빠지고, 낮으면 민심이 가라앉습니다. 주둔군이 있는 영지는 민심이 덜 흔들립니다.</p>
     <h3 class="slot-title">영지 <small>금 · 식량 · 민심 · 개발</small></h3>
     <table class="state-table"><tbody>${rows}</tbody></table>
-    <h3 class="slot-title">휴전 제안 <small>금 ${TRUCE_COST}</small></h3>
-    <p class="muted">받아들이면 ${TRUCE_ROUNDS}라운드 동안 서로 공격하지 않습니다. 상대는 자기 사정을 보고 정합니다. 거절당하면 금은 들지 않습니다. 선물로 호의를 쌓으면 받아들이기 쉬워지고, 호의가 가득하면 반드시 받아들입니다.</p>
+    <h3 class="slot-title">외교</h3>
+    <p class="muted">받아들이면 ${TRUCE_ROUNDS}라운드 동안 서로 공격하지 않습니다. 상대는 자기 사정을 보고 정합니다. 거절당하면 금은 들지 않습니다. 선물로 호의를 쌓으면 휴전을 받아들이기 쉬워지고, 호의가 가득하면 반드시 받아들입니다. 동맹은 호의 ${ALLIANCE_GOODWILL} 이상이 필요하고, 상대가 다른 전쟁에 시달리거나 땅이 적을 때 잘 맺어집니다. 동맹을 깨면 모든 나라의 호의가 줄어듭니다. 조공 요구는 우리 군세가 상대 눈에 ${TRIBUTE_FORCE_RATIO}배 이상일 때 통하고, 거절당하면 그 나라의 호의를 잃습니다.</p>
     <div class="dialog-list">${partners || '<p class="muted">소식이 닿는 세력이 없습니다.</p>'}</div>
     ${log ? `<h3 class="slot-title">최근 나라 소식</h3><ol class="state-log">${log}</ol>` : ''}
     <p class="message" role="status">${esc(game.message)}</p>`;

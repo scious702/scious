@@ -13,6 +13,7 @@ export const TAX_NAME: Record<TaxLevel, string> = { low: '낮음', normal: '보�
 export interface FactionTreasury { gold: number; food: number; tax: TaxLevel }
 export interface TerritoryHolding { unrest: number; developed: number; lastOwner: FactionId }
 export interface Truce { a: FactionId; b: FactionId; untilRound: number }
+export interface Tribute { payer: FactionId; receiver: FactionId; amount: number; untilRound: number }
 
 export interface EconomyState {
   /** Factions run by people: the AI does not set their policies. */
@@ -30,6 +31,12 @@ export interface EconomyState {
   feastedThisRound?: TerritoryId[];
   /** Goodwill bought with gifts, keyed "giver>receiver" (0..3). Spent when a truce is made. */
   goodwill?: Record<string, number>;
+  /** Standing alliances: no war between them, and they see what the other holds. */
+  alliances?: { a: FactionId; b: FactionId; sinceRound: number }[];
+  /** Gold paid every round from one realm to another until a round. */
+  tributes?: Tribute[];
+  /** Factions the player already pressed for tribute this round. */
+  demandedThisRound?: FactionId[];
 }
 
 // ---- numbers (first guesses, tuned by playthrough) ----
@@ -49,6 +56,11 @@ export const GIFT_COST = 150;
 export const MAX_GOODWILL = 3;
 export const FEAST_COST = 120;
 export const FEAST_UNREST = 25;
+export const ALLIANCE_GOODWILL = 2;
+export const TRIBUTE_AMOUNT = 80;
+export const TRIBUTE_ROUNDS = 5;
+/** Demand tribute only from a realm your known armies outnumber this much. */
+export const TRIBUTE_FORCE_RATIO = 1.8;
 export const DEVELOP_COST = [250, 500, 800] as const;
 export const MAX_DEVELOPED = 3;
 export const CAPTURE_UNREST = 45;
@@ -120,6 +132,41 @@ export const ledger = (world: RegionalWorldState, factionId: FactionId) => {
 
 export const truceBetween = (world: RegionalWorldState, a: FactionId, b: FactionId): Truce | undefined =>
   world.economy?.truces.find(t => ((t.a === a && t.b === b) || (t.a === b && t.b === a)) && t.untilRound >= world.round);
+
+export const allianceBetween = (world: RegionalWorldState, a: FactionId, b: FactionId) =>
+  world.economy?.alliances?.find(x => (x.a === a && x.b === b) || (x.a === b && x.b === a));
+
+/** No war between these two now: a truce or an alliance holds. */
+export const atPeace = (world: RegionalWorldState, a: FactionId, b: FactionId): boolean =>
+  Boolean(truceBetween(world, a, b) || allianceBetween(world, a, b));
+
+export const alliesOf = (world: RegionalWorldState, f: FactionId): FactionId[] =>
+  (world.economy?.alliances ?? []).filter(x => x.a === f || x.b === f).map(x => (x.a === f ? x.b : x.a));
+
+export const tributesOf = (world: RegionalWorldState, f: FactionId): Tribute[] =>
+  (world.economy?.tributes ?? []).filter(t => (t.payer === f || t.receiver === f) && t.untilRound >= world.round);
+
+/** How strong `who` looks to `viewer`: its own armies if it is the viewer, otherwise what the viewer's reports say. */
+const knownStrength = (world: RegionalWorldState, viewer: FactionId, who: FactionId): number => {
+  if (viewer === who) return armyMen(world, who);
+  const report = world.knowledge[viewer]?.enemyForceReports ?? {};
+  return Object.values(report).filter(r => r.forceId.startsWith(`${who}_`)).reduce((s, r) => s + r.estimatedStrength, 0) || armyMen(world, who);
+};
+
+/** An alliance takes earned goodwill and a reason: the target is pressed elsewhere or losing ground. */
+export const wouldAcceptAlliance = (world: RegionalWorldState, proposer: FactionId, target: FactionId): boolean => {
+  const goodwill = world.economy?.goodwill?.[`${proposer}>${target}`] ?? 0;
+  if (goodwill < ALLIANCE_GOODWILL) return false;
+  const fightingUs = Object.values(world.territories).some(t => t.activeFront
+    && ((t.activeFront.attackerFactionId === proposer && t.ownerFactionId === target) || (t.activeFront.attackerFactionId === target && t.ownerFactionId === proposer)));
+  if (fightingUs) return false;
+  const pressed = Object.values(world.territories).some(t => t.activeFront && t.ownerFactionId === target && t.activeFront.attackerFactionId !== proposer);
+  return goodwill >= MAX_GOODWILL || pressed || ownedTerritories(world, target).length <= 3;
+};
+
+/** A realm pays tribute when the demander's armies (as it sees them) far outnumber its own. */
+export const wouldPayTribute = (world: RegionalWorldState, demander: FactionId, target: FactionId): boolean =>
+  !allianceBetween(world, demander, target) && knownStrength(world, target, demander) >= armyMen(world, target) * TRIBUTE_FORCE_RATIO;
 
 /**
  * Would this faction accept a truce from the proposer? It decides from what it
@@ -227,6 +274,21 @@ export const settleEconomyRound = (world: RegionalWorldState): EconomyEvent[] =>
   eco.hiredThisRound = [];
   eco.feastedThisRound = [];
   eco.truces = eco.truces.filter(t => t.untilRound >= world.round);
+  eco.demandedThisRound = [];
+  // Tribute rides once a round; a payer with an empty treasury pays what it has.
+  eco.tributes = (eco.tributes ?? []).filter(t => t.untilRound >= world.round);
+  for (const t of eco.tributes) {
+    const payer = eco.factions[t.payer];
+    const receiver = eco.factions[t.receiver];
+    if (!payer || !receiver) continue;
+    const paid = Math.min(payer.gold, t.amount);
+    payer.gold -= paid;
+    receiver.gold += paid;
+    out.push({ factionId: t.payer, kind: 'tribute_paid', gold: -paid });
+    out.push({ factionId: t.receiver, kind: 'tribute_received', gold: paid });
+  }
+  // An alliance with a realm that no longer stands ends.
+  eco.alliances = (eco.alliances ?? []).filter(x => ownedTerritories(world, x.a).length > 0 && ownedTerritories(world, x.b).length > 0);
 
   // Conquest unsettles: a territory that changed hands starts restless.
   for (const t of Object.values(world.territories)) {

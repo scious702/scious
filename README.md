@@ -16,7 +16,7 @@
 | 게임 진행(선택, 명령, 전투 순서, 저장) | `src/ui/game.ts` — DOM을 만지지 않는다 |
 | 첫 위임 (장군에게 맡기고 보고를 받는 판) | 규칙 `src/delegation/`, 화면 `src/ui/delegation.ts` · `src/ui/screens/delegation.ts`, 기획 `docs/DESIGN.md` |
 | 실시간 전투 (시험장·캠페인 야전) | 규칙 `src/arena/`, 캠페인 정산 `src/regional/field-battle.ts`, 화면 `src/ui/arena*.ts` · `src/ui/screens/arena.ts`, 계획과 현재 상태 `docs/BATTLE.md` |
-| 국정 (금·식량·세율·민심·개발·보충·용병·잔치·선물·휴전·나라 소식) | 규칙과 숫자 `src/regional/economy.ts`, 사건 문구 `src/regional/economy-text.ts`, 국정 창 `src/ui/screens/common.ts`, 전장의 안개 `knownTerritories` (`src/ui/text.ts`) |
+| 국정 (금·식량·세율·민심·개발·보충·용병·잔치·나라 소식) · 외교 (선물·휴전·동맹·조공) | 규칙과 숫자 `src/regional/economy.ts`, 사건 문구 `src/regional/economy-text.ts`, 국정 창 `src/ui/screens/common.ts`, 전장의 안개 `knownTerritories` (`src/ui/text.ts`) |
 | 장군에게 맡기기 (숨은 인생·인물 기록·장군 보고) | 규칙 `src/regional/officer-lives.ts` (보고서 작성은 `src/delegation/campaign.ts`의 `writeReport`를 같이 쓴다), 맡기기 버튼 `src/ui/screens/arena.ts`, 보고 창 `src/ui/screens/common.ts` |
 
 새 화면은 `Frame`(`top`, `stage`, `panel.left/center/right`, `overlay`)을 돌려주는 함수 하나로 만든다.
