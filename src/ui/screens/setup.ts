@@ -51,6 +51,7 @@ export const setupFrame = (game: Game): Frame => {
         <div class="orders">
           <button class="primary big" data-act="start">전쟁 시작</button>
           <button data-act="load" ${game.hasSave ? '' : 'disabled'}>저장된 전황 불러오기</button>
+          <button data-act="del-open">첫 위임 — 장군에게 맡기고 보고를 기다린다</button>
           <button data-act="arena-open">전투 시험장 (새 실시간 전투)</button>
         </div>`,
     },

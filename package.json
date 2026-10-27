@@ -12,7 +12,7 @@
     "verify:critical-fixes": "tsx scripts/core-boundary-regression.ts && tsx scripts/knowledge-provenance-regression.ts && tsx scripts/battle-observation-regression.ts",
     "verify:graphics-launcher": "node scripts/graphics-launcher-validation.mjs",
     "verify:native-runner": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/native-test-runner-validation.ps1 && pnpm verify:graphics-launcher",
-    "verify:combat-slice": "pnpm lint && pnpm verify:arena && pnpm verify:field-battle && pnpm verify:battle-tactics && pnpm verify:strategic-reactions && pnpm verify:critical-fixes && pnpm verify:slice0 && pnpm verify:slice1 && pnpm verify:slice2 && pnpm verify:slice3 && pnpm verify:slice4 && pnpm verify:slice5 && pnpm verify:slice6 && pnpm verify:slice7 && pnpm verify:slice8 && pnpm verify:scenarios && pnpm verify:presentation-content && pnpm verify:sunken-gates && pnpm exec tsx scripts/codex-native-regression.ts && pnpm exec tsx scripts/negative-information-validation.ts && pnpm build:graphics && pnpm verify:visual-assets:delivery",
+    "verify:combat-slice": "pnpm lint && pnpm verify:arena && pnpm verify:delegation && pnpm verify:field-battle && pnpm verify:battle-tactics && pnpm verify:strategic-reactions && pnpm verify:critical-fixes && pnpm verify:slice0 && pnpm verify:slice1 && pnpm verify:slice2 && pnpm verify:slice3 && pnpm verify:slice4 && pnpm verify:slice5 && pnpm verify:slice6 && pnpm verify:slice7 && pnpm verify:slice8 && pnpm verify:scenarios && pnpm verify:presentation-content && pnpm verify:sunken-gates && pnpm exec tsx scripts/codex-native-regression.ts && pnpm exec tsx scripts/negative-information-validation.ts && pnpm build:graphics && pnpm verify:visual-assets:delivery",
     "lint": "tsc -p tsconfig.json --noEmit",
     "verify:slice0": "tsx scripts/slice0-validation.ts",
     "verify:slice1": "tsx scripts/slice1-validation.ts",
@@ -51,7 +51,8 @@
     "verify:visual-assets:delivery": "node scripts/visual-assets-delivery-validation.mjs --dist && node scripts/visual-assets-delivery-regression.mjs",
     "verify:arena": "tsx scripts/arena-validation.ts",
     "verify:field-battle": "tsx scripts/field-battle-validation.ts",
-    "verify:campaign": "tsx scripts/campaign-playthrough.ts 40"
+    "verify:campaign": "tsx scripts/campaign-playthrough.ts 40",
+    "verify:delegation": "tsx scripts/delegation-validation.ts"
   },
   "devDependencies": {
     "@types/node": "^22.14.0",

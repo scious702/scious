@@ -207,7 +207,7 @@ const resultFrame = (arena: Arena): Frame => {
   const merit = Object.entries(b.merit).sort((p, q) => q[1] - p[1]).map(([id, pts]) => `${esc(b.roster[id]?.name ?? id)} +${pts}`).join(' · ');
   const wounded = b.wounded.map(id => esc(b.roster[id]?.name ?? id)).join(', ');
   const right = arena.campaign
-    ? `<div class="orders"><button class="primary big" data-act="arena-report">결과를 전략 지도에 반영</button></div>
+    ? `<div class="orders"><button class="primary big" data-act="arena-report">${esc(arena.campaign.doneLabel)}</button></div>
        <p class="muted">${arena.campaign.setup.role === 'defender'
          ? (r.winner === 'enemy' ? '방어선이 뚫려 적이 한 걸음 나아갑니다.' : '땅을 지켰습니다.')
          : (r.winner === 'player' ? '이겼으므로 영지 공략이 한 걸음 나아갑니다.' : '이기지 못했으므로 적이 땅을 지킵니다.')} 병력 손실은 이 전투 그대로 반영됩니다.</p>`

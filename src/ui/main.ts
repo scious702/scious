@@ -6,10 +6,13 @@ import type { FactionId, HumanScenarioId, TerritoryId } from '../regional/index.
 import type { Slot, Stance, UnitKind } from '../arena/roster.ts';
 import type { Lane } from '../arena/sim.ts';
 import { Arena, type Speed } from './arena.ts';
+import { Delegation, type ReportDepth } from './delegation.ts';
+import type { Autonomy, Objective } from '../delegation/campaign.ts';
 import { Game } from './game.ts';
 import { renderFrame, type Frame } from './layout.ts';
 import { mapFit, mapZoom, resetMapCamera } from './map.ts';
 import { arenaFrame, drawArenaStage } from './screens/arena.ts';
+import { delegationFrame } from './screens/delegation.ts';
 import { battleReportFrame, preBattleFrame } from './screens/battle.ts';
 import { reactionFrame, winnerOverlay } from './screens/events.ts';
 import { setupForm, setupFrame } from './screens/setup.ts';
@@ -30,10 +33,12 @@ const game = new Game(requestRender);
 const arena = new Arena(requestRender, () => drawArenaStage(arena));
 // A committed campaign attack is fought on the battle screen; its result goes back to the game.
 game.onField = field => arena.openCampaign(field.setup, orders => game.finishField(orders));
+const delegation = new Delegation(requestRender, (setup, finish, label) => arena.openCampaign(setup, finish, label));
 
 /** Which screen to show. Order matters: an active battle wins over queued reports, and so on. */
 const currentFrame = (): Frame => {
   if (arena.active) return arenaFrame(arena);
+  if (delegation.active) return delegationFrame(delegation);
   if (!game.session) return setupFrame(game);
   if (game.battleReports[0]) return battleReportFrame(game, game.battleReports[0]);
   if (game.reactions[0]) return reactionFrame(game, game.reactions[0]);
@@ -53,6 +58,8 @@ const render = (): void => {
       right: frame.panel.right && josa(frame.panel.right),
     },
     overlay: frame.overlay && josa(frame.overlay),
+    // Static stages (papers, titles) carry player-facing text too.
+    stage: frame.stage.html && !frame.stage.mount ? { ...frame.stage, html: josa(frame.stage.html) } : frame.stage,
   });
   app.inert = game.busy;
 };
@@ -105,6 +112,18 @@ const ACTIONS: Record<string, Action> = {
   'arena-open': () => { game.setModal(null); arena.open(); },
   'arena-close': () => arena.close(),
   'arena-report': () => arena.report(),
+  // first delegation
+  'del-open': () => { game.setModal(null); delegation.open(); },
+  'del-close': () => delegation.close(),
+  'del-select': el => delegation.select(el.dataset.id!),
+  'del-objective': el => delegation.setObjective(el.dataset.id as Objective),
+  'del-autonomy': el => delegation.setAutonomy(el.dataset.id as Autonomy),
+  'del-assign': () => delegation.assign(),
+  'del-direct': () => delegation.commandInPerson(),
+  'del-read': () => delegation.readReport(),
+  'del-depth': el => delegation.setDepth(el.dataset.id as ReportDepth),
+  'del-next': () => delegation.next(),
+  'del-restart': () => delegation.restart(),
   'arena-reset': () => arena.resetPlan(),
   'arena-start': () => arena.start(),
   'arena-plan': () => arena.backToPlan(),

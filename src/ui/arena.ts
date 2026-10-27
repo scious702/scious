@@ -19,6 +19,8 @@ const clonePlan = (plan: ArmyPlan[]): ArmyPlan[] => plan.map(p => ({ ...p, comma
 export interface CampaignBattle {
   setup: FieldBattleSetup;
   finish: (orders: FieldBattleOrders) => void;
+  /** Label of the button that hands the result back. */
+  doneLabel: string;
 }
 
 /** Default plan for a campaign battle: force commander leads the center, healthy officers fill the rest. */
@@ -73,9 +75,9 @@ export class Arena {
   }
 
   /** Opens the battle screen for a campaign contact. */
-  openCampaign(setup: FieldBattleSetup, finish: (orders: FieldBattleOrders) => void): void {
+  openCampaign(setup: FieldBattleSetup, finish: (orders: FieldBattleOrders) => void, doneLabel = '결과를 전략 지도에 반영'): void {
     this.stopClock();
-    this.campaign = { setup, finish };
+    this.campaign = { setup, finish, doneLabel };
     this.plan = campaignPlan(setup);
     this.seed = setup.seed;
     this.terrainId = setup.terrainId;

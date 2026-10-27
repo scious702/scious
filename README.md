@@ -14,6 +14,7 @@
 | 지도 그리기·확대·이동 | `src/ui/map.ts` |
 | 화면 문장, 이름 | `src/ui/text.ts` (`이(가)`, `을(를)` 표기는 자동으로 고쳐진다) |
 | 게임 진행(선택, 명령, 전투 순서, 저장) | `src/ui/game.ts` — DOM을 만지지 않는다 |
+| 첫 위임 (장군에게 맡기고 보고를 받는 판) | 규칙 `src/delegation/`, 화면 `src/ui/delegation.ts` · `src/ui/screens/delegation.ts`, 기획 `docs/DESIGN.md` |
 | 실시간 전투 (시험장·캠페인 야전) | 규칙 `src/arena/`, 캠페인 정산 `src/regional/field-battle.ts`, 화면 `src/ui/arena*.ts` · `src/ui/screens/arena.ts`, 계획과 현재 상태 `docs/BATTLE.md` |
 
 새 화면은 `Frame`(`top`, `stage`, `panel.left/center/right`, `overlay`)을 돌려주는 함수 하나로 만든다.

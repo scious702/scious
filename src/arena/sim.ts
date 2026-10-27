@@ -42,6 +42,7 @@ export const TERRAINS: Terrain[] = [
   { id: 'plain', name: '들판', forests: [...FORESTS], hills: [], river: null },
   { id: 'hills', name: '언덕', forests: [{ x: 80, y: 6, r: 10 }], hills: [{ x: 112, y: 45, r: 11 }, { x: 52, y: 72, r: 8 }], river: null },
   { id: 'river', name: '강', forests: [{ x: 60, y: 84, r: 9 }], hills: [], river: { x: 88, halfWidth: 3, fords: [22, 66], fordHalf: 6 } },
+  { id: 'ridge', name: '능선', forests: [{ x: 80, y: 84, r: 10 }], hills: [{ x: 46, y: 45, r: 12 }, { x: 40, y: 20, r: 7 }], river: null },
   { id: 'woods', name: '숲', forests: [{ x: 80, y: 6, r: 12 }, { x: 80, y: 84, r: 12 }, { x: 100, y: 30, r: 7 }, { x: 62, y: 58, r: 7 }], hills: [], river: null },
 ];
 export const terrainById = (id: string): Terrain => TERRAINS.find(t => t.id === id) ?? TERRAINS[0];
@@ -158,6 +159,8 @@ export interface Battle {
   enemyCommitted: string[];
   /** Nobody is watching (AI against AI): the player side is run by a general too, and no crises stop the battle. */
   autoPlayer: boolean;
+  /** The player's reserves are run by a general (full delegation), but crises still come up for the commander. */
+  reserveGeneral: boolean;
   result: BattleResult | null;
 }
 
@@ -365,6 +368,8 @@ export interface BattleOptions {
   attackerBonus?: number;
   /** Both sides run by generals; for battles between AI factions. */
   autoPlayer?: boolean;
+  /** Only the player's reserves run by a general (crises still raised). */
+  reserveGeneral?: boolean;
   /** How well pairs of commanders know each other from fighting together ("a|b" sorted → battles). */
   bonds?: Record<string, number>;
 }
@@ -387,7 +392,7 @@ export const createBattle = (seed: number, plan: ArmyPlan[], enemy: EnemyPreset 
     terrain, roster, wounded: [], merit: {}, damageBy: {},
     armies, perception: { player: {}, enemy: {} }, combos: centerCombos(centerTeam(plan, roster)),
     envoys: START_ENVOYS, usedAbilities: [], crisis: null, crisisSeq: 0, raised: {}, inputs: [],
-    log: [], enemyLog: [], enemyCommitted: [], autoPlayer: Boolean(options.autoPlayer), result: null,
+    log: [], enemyLog: [], enemyCommitted: [], autoPlayer: Boolean(options.autoPlayer), reserveGeneral: Boolean(options.reserveGeneral), result: null,
   };
   // Commanders who have fought side by side in the center before: their own combo.
   const centerIds = (plan.find(p => p.slot === 'center')?.commanders ?? []).filter(Boolean);
@@ -745,6 +750,11 @@ const K = 0.00038;
 const powerMods = (b: Battle, a: Army, victim: Army): number => {
   let m = effect(a, 'power', b.tick);
   if (a.veteran) m *= 1.2;
+  // The real skill of whoever leads this army now.
+  if (a.side === 'player') {
+    const lead = a.commanders.slice(0, a.slot === 'center' ? 2 : 1).find(id => fit(b, id));
+    m *= cmdOf(b, lead)?.prowess ?? 1;
+  }
   if (a.morale < 30) m *= 0.75;
   if (a.side === 'player' && a.slot === 'center') {
     if (b.combos.includes('offensive_rhythm') && victim.morale < 50) m *= 1.15;
@@ -1202,7 +1212,7 @@ const applyAbility = (b: Battle, cid: string, crisis: Crisis): void => {
       }
       break;
   }
-  log(b, `${cmd.name}: "${cmd.line}" 「${ABILITIES[cmd.ability].name}」`, 'good');
+  log(b, `${cmd.name}${cmd.line ? `: "${cmd.line}"` : ''} 「${ABILITIES[cmd.ability].name}」`, 'good');
 };
 
 const applyDelegate = (b: Battle, crisis: Crisis): void => {
@@ -1223,9 +1233,19 @@ const applyDelegate = (b: Battle, crisis: Crisis): void => {
   }
 };
 
+/** Answer for commanders under strict orders: let the crisis pass. Not offered in the player's list. */
+export const HOLD_ORDERS = 'hold-orders';
+
 export const choose = (b: Battle, optionId: string): boolean => {
   const crisis = b.crisis;
   if (!crisis) return false;
+  // A commander under strict orders does not improvise: the crisis passes without a response.
+  if (optionId === HOLD_ORDERS) {
+    b.inputs.push({ tick: b.tick, crisisId: crisis.id, optionId });
+    log(b, `${crisis.title} — 명령대로 대응하지 않았다.`);
+    b.crisis = null;
+    return true;
+  }
   const option = crisisOptions(b).find(o => o.id === optionId);
   if (!option || option.envoys > b.envoys) return false;
   b.inputs.push({ tick: b.tick, crisisId: crisis.id, optionId });
@@ -1316,7 +1336,7 @@ export const step = (b: Battle): void => {
   if (b.tick % 10 === 0) for (const a of b.armies) chooseTarget(b, a);
   if (b.tick % 20 === 0) {
     general(b, 'enemy');
-    if (b.autoPlayer) general(b, 'player');
+    if (b.autoPlayer || b.reserveGeneral) general(b, 'player');
   }
   for (const a of b.armies) move(b, a);
   separate(b);

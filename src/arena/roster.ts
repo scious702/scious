@@ -51,6 +51,8 @@ export interface Commander {
   tags: Tag[];
   ability: AbilityId;
   line: string;
+  /** Hidden real skill at the head of an army (1 = ordinary). Never shown to the player as a number. */
+  prowess?: number;
 }
 
 export const COMMANDERS: Commander[] = [
