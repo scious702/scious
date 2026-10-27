@@ -1,3 +1,4 @@
+import { coalitionTarget, peacePartners } from './economy.ts';
 import type { BattlePowerModifiers } from './battle.ts';
 import type {
   CommanderDoctrine,
@@ -78,6 +79,10 @@ export interface FactionAiView {
   commandBudget: number;
   /** Own treasury, when the campaign has an economy. */
   gold?: number;
+  /** The realm this faction's coalition stands against (public: the map shows who leads). */
+  coalitionTarget?: FactionId;
+  /** Realms at peace with this one (truces and alliances it made itself). */
+  peaceWith?: FactionId[];
   ownForces: Record<string, AiOwnForceView>;
   ownCommanderDoctrines: Record<string, CommanderDoctrine>;
   territories: Record<TerritoryId, AiTerritoryView>;
@@ -159,6 +164,8 @@ export function buildFactionAiView(
     factionId,
     commandBudget: world.factions[factionId].commandBudget,
     ...(world.economy ? { gold: world.economy.factions[factionId]?.gold ?? 0 } : {}),
+    ...(world.economy && coalitionTarget(world, factionId) ? { coalitionTarget: coalitionTarget(world, factionId) } : {}),
+    ...(world.economy && peacePartners(world, factionId).length ? { peaceWith: peacePartners(world, factionId) } : {}),
     ownForces,
     ownCommanderDoctrines,
     territories,
@@ -457,6 +464,14 @@ const withVictoryRacePressure = (
   };
 };
 
+/** A coalition member goes after the realm the coalition stands against. */
+const withCoalitionPressure = (view: FactionAiView, candidate: AiCandidate): AiCandidate => {
+  if (!view.coalitionTarget || !candidate.targetTerritoryId) return candidate;
+  if (candidate.kind !== 'ATTACK' && candidate.kind !== 'SCOUT') return candidate;
+  if (view.territories[candidate.targetTerritoryId].ownerFactionId !== view.coalitionTarget) return candidate;
+  return { ...candidate, priorityBand: promotePriorityOneBand(candidate.priorityBand), rationale: `${candidate.rationale}|coalition` };
+};
+
 const legalAttackTargets = (
   view: FactionAiView,
   force: AiOwnForceView,
@@ -639,9 +654,12 @@ export function generateCommandCandidates(
   }
   const candidates: AiCandidate[] = [];
   for (const targetTerritoryId of legalAttackTargets(view, force)) {
+    // No point marching on a realm we are at peace with.
+    const owner = view.territories[targetTerritoryId].ownerFactionId;
+    if (owner !== view.factionId && view.peaceWith?.includes(owner)) continue;
     const doctrineCandidate = attackOrScoutCandidate(view, force, doctrine, targetTerritoryId);
     const objectiveCandidate = withObjectivePriority(view, doctrineCandidate);
-    candidates.push(withVictoryRacePressure(view, objectiveCandidate));
+    candidates.push(withCoalitionPressure(view, withVictoryRacePressure(view, objectiveCandidate)));
   }
   const withdrawal = withdrawCandidate(view, force, doctrine);
   if (withdrawal) candidates.push(withdrawal);

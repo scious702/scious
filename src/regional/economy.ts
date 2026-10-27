@@ -32,7 +32,7 @@ export interface EconomyState {
   /** Goodwill bought with gifts, keyed "giver>receiver" (0..3). Spent when a truce is made. */
   goodwill?: Record<string, number>;
   /** Standing alliances: no war between them, and they see what the other holds. */
-  alliances?: { a: FactionId; b: FactionId; sinceRound: number; untilRound?: number }[];
+  alliances?: { a: FactionId; b: FactionId; sinceRound: number; untilRound?: number; against?: FactionId }[];
   /** Tribute an AI realm demanded of the player, waiting for an answer in the player's phase. */
   demands?: { from: FactionId; to: FactionId; round: number }[];
   /** Gold paid every round from one realm to another until a round. */
@@ -389,7 +389,7 @@ const aiDiplomacy = (world: RegionalWorldState, out: EconomyEvent[]): void => {
       if (allianceBetween(world, a, b) || atWar(world, a, b)) continue;
       if (alliesOf(world, a).length >= MAX_AI_ALLIANCES || alliesOf(world, b).length >= MAX_AI_ALLIANCES) continue;
       if (rng(world, `coalition:${a}:${b}`) > 0.35) continue;
-      (eco.alliances ??= []).push({ a, b, sinceRound: world.round, untilRound: world.round + COALITION_ROUNDS });
+      (eco.alliances ??= []).push({ a, b, sinceRound: world.round, untilRound: world.round + COALITION_ROUNDS, against: leader });
       out.push({ factionId: a, kind: 'coalition', partner: b, against: leader });
     }
   }
@@ -417,3 +417,11 @@ const aiDiplomacy = (world: RegionalWorldState, out: EconomyEvent[]): void => {
 };
 
 export const recruitCost = (menAdded: number): number => Math.ceil(menAdded * RECRUIT_GOLD_PER_MAN);
+
+/** The realm this faction's coalition stands against now, if it is in one. */
+export const coalitionTarget = (world: RegionalWorldState, f: FactionId): FactionId | undefined =>
+  (world.economy?.alliances ?? []).find(x => (x.a === f || x.b === f) && x.against && ownedTerritories(world, x.against).length > 0)?.against;
+
+/** Realms this faction is at peace with now (truce or alliance). */
+export const peacePartners = (world: RegionalWorldState, f: FactionId): FactionId[] =>
+  world.factionOrder.filter(g => g !== f && atPeace(world, f, g));

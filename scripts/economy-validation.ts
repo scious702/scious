@@ -11,6 +11,7 @@ import {
   createHumanScenarioWorld,
   developHumanTerritory,
   LAST_ROUND,
+  generateCommandCandidates,
   alliesOf,
   answerTributeDemand,
   pendingTributeDemands,
@@ -287,4 +288,28 @@ check('EC17_A_STRONG_NEIGHBOUR_DEMANDS_TRIBUTE_OF_THE_PLAYER', () => {
   assert.fail('no demand in 20 seeds');
 });
 
-console.log(`Economy: ${passed}/17 PASS`);
+check('EC18_COALITIONS_MARCH_ON_THE_LEADER_AND_SPARE_THEIR_PARTNERS', () => {
+  const s = session();
+  const f = s.world.factionOrder.find(x => x !== 'cardora')!;
+  const view0 = buildFactionAiView(s.world, f);
+  const targets = Object.keys(view0.ownForces).flatMap(id => generateCommandCandidates(view0, id))
+    .filter(c => c.kind === 'ATTACK' && c.targetTerritoryId).map(c => s.world.territories[c.targetTerritoryId!].ownerFactionId);
+  const enemy = targets.find(o => o !== f);
+  if (!enemy) return;
+  // At peace with that enemy: no attack on it is even proposed.
+  s.world.economy!.truces.push({ a: f, b: enemy, untilRound: s.world.round + 3 });
+  const view1 = buildFactionAiView(s.world, f);
+  assert.deepEqual(view1.peaceWith, [enemy]);
+  assert.ok(!Object.keys(view1.ownForces).flatMap(id => generateCommandCandidates(view1, id))
+    .some(c => c.kind === 'ATTACK' && s.world.territories[c.targetTerritoryId!].ownerFactionId === enemy));
+  // In a coalition against it: attacks on it come first in their band.
+  s.world.economy!.truces = [];
+  const other = s.world.factionOrder.find(x => x !== f && x !== enemy && x !== 'cardora')!;
+  s.world.economy!.alliances = [{ a: f, b: other, sinceRound: 1, untilRound: 20, against: enemy }];
+  const view2 = buildFactionAiView(s.world, f);
+  assert.equal(view2.coalitionTarget, enemy);
+  const pressed = Object.keys(view2.ownForces).flatMap(id => generateCommandCandidates(view2, id)).filter(c => c.rationale.includes('coalition'));
+  assert.ok(pressed.length > 0, 'coalition pressure applied');
+});
+
+console.log(`Economy: ${passed}/18 PASS`);
