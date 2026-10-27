@@ -75,12 +75,13 @@ export const territoryYield = (world: RegionalWorldState, territoryId: Territory
   const t = world.territories[territoryId];
   const dev = world.economy?.territories[territoryId]?.developed ?? 0;
   const name = t?.name ?? '';
-  let gold = 40 + 12 * (t?.controlPoints.length ?? 1) + 30 * dev;
+  let gold = 45 + 10 * (t?.controlPoints.length ?? 1) + 25 * dev;
   let food = 50 + 20 * dev;
-  if (/광산|광산권/.test(name)) gold += 45;
-  if (/도시|성도|항|공화국|연맹/.test(name)) gold += 30;
-  if (/연안|해양|반도/.test(name)) gold += 20;
-  if (/곡창|평야|하곡|분지|하류/.test(name)) food += 60;
+  // Land shapes what it gives, but no one kind of land outweighs the rest.
+  if (/광산|광산권/.test(name)) gold += 20;
+  else if (/도시|성도|항|공화국|연맹/.test(name)) gold += 15;
+  else if (/연안|해양|반도/.test(name)) gold += 10;
+  if (/곡창|평야|하곡|분지|하류/.test(name)) food += 50;
   if (/산록|고원|협곡/.test(name)) food -= 15;
   return { gold, food };
 };

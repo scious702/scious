@@ -16,8 +16,8 @@ export const VICTORY_NAME: Record<VictoryKind, string> = {
 
 export const CONQUEST_TERRITORIES = 25;
 export const PROSPERITY_DEVELOPMENT = 27;
-export const PROSPERITY_GOLD = 8000;
-export const PROSPERITY_TERRITORIES = 10;
+export const PROSPERITY_GOLD = 10000;
+export const PROSPERITY_TERRITORIES = 12;
 export const OVERLORD_FOLLOWERS = 4;
 export const LAST_ROUND = 80;
 
