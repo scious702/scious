@@ -94,10 +94,14 @@ const ACTIONS: Record<string, Action> = {
   order: el => { const c = game.legal[Number(el.dataset.index)]; if (c) game.issue(c); },
   recruit: el => game.startRecruit(el.dataset.id || null),
   'end-turn': () => game.endTurn(),
+  tax: el => game.setTax(el.dataset.id as 'low' | 'normal' | 'high'),
+  reinforce: el => game.reinforce(el.dataset.id!),
+  develop: el => game.develop(el.dataset.id as TerritoryId),
+  truce: el => game.proposeTruce(el.dataset.id as FactionId),
   'map-zoom': el => mapZoom(el.dataset.dir === 'out' ? 'out' : 'in'),
   'map-fit': () => mapFit(),
   // dialogs
-  modal: el => game.setModal(el.dataset.modal as 'menu' | 'factions' | 'chronicle'),
+  modal: el => game.setModal(el.dataset.modal as 'menu' | 'factions' | 'chronicle' | 'statecraft'),
   'modal-close': () => game.setModal(null),
   'copy-summary': async el => {
     try { await navigator.clipboard.writeText(summaryText()); el.textContent = '복사됨'; } catch { el.textContent = '복사 실패'; }

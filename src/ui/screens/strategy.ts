@@ -1,6 +1,6 @@
 // Strategy screen: map on the stage; the panel holds the roster (left), what is
 // selected (center) and the orders for it (right).
-import { HUMAN_SCENARIOS, buildWesternRecruitmentView, listWesternRecruitmentCandidates } from '../../regional/index.ts';
+import { HUMAN_SCENARIOS, reinforcement, buildWesternRecruitmentView, listWesternRecruitmentCandidates } from '../../regional/index.ts';
 import type { HumanLegalCommand, HumanPlayView, TerritoryId } from '../../regional/index.ts';
 import { emblem, portrait } from '../art.ts';
 import type { Game } from '../game.ts';
@@ -18,6 +18,7 @@ import {
   forceRole,
   forceStatusName,
   freshnessName,
+  knownTerritories,
   num,
   territoryContent,
   territoryName,
@@ -80,7 +81,7 @@ const territoryDetail = (view: HumanPlayView, territoryId: TerritoryId): string 
   return `
     <div class="detail-head">
       ${emblem(t.ownerFactionId)}
-      <div><h2>${esc(t.name)}</h2><small>${esc(factionName(t.ownerFactionId))}${content?.shortRole ? ` · ${esc(content.shortRole)}` : ''}</small></div>
+      <div><h2>${esc(t.name)}</h2><small>${knownTerritories(view).has(t.id) ? esc(factionName(t.ownerFactionId)) : "소식 끊김 · 마지막으로 들은 주인 " + esc(factionName(t.ownerFactionId))}${content?.shortRole ? ` · ${esc(content.shortRole)}` : ''}</small></div>
     </div>
     <div class="facts">
       <span><small>방어</small><b>${defense > 0 ? `+${defense}%` : '보통'}</b></span>
@@ -118,8 +119,12 @@ const orders = (game: Game, view: HumanPlayView, legal: HumanLegalCommand[]): st
   }
   const mine = legal.filter(c => c.forceId === force.id);
   const name = commanderName(view.playerFactionId, force.commanderId);
+  const offer = game.session?.world.economy ? reinforcement(game.session.world, force.id) : null;
+  const reinforce = offer
+    ? `<button class="order" data-act="reinforce" data-id="${force.id}" ${game.session!.world.economy!.factions[view.playerFactionId].gold < offer.cost ? 'disabled' : ''}><b>보충</b><span>+${num(offer.men)}명</span><small>금 ${offer.cost} · 명령력 없음</small></button>`
+    : '';
   if (mine.length === 0) {
-    return `<h3 class="slot-title">${esc(name)}</h3><p class="muted">${force.status === 'routed' ? '패주 중이라 명령할 수 없습니다.' : '이번 라운드 행동을 마쳤습니다.'}</p>${endTurn}`;
+    return `<h3 class="slot-title">${esc(name)}</h3>${reinforce ? `<div class="orders">${reinforce}</div>` : ''}<p class="muted">${force.status === 'routed' ? '패주 중이라 명령할 수 없습니다.' : '이번 라운드 행동을 마쳤습니다.'}</p>${endTurn}`;
   }
   const target = game.selectedTerritoryId;
   const atTarget = target && target !== force.territoryId ? mine.filter(c => c.targetTerritoryId === target) : [];
@@ -130,7 +135,7 @@ const orders = (game: Game, view: HumanPlayView, legal: HumanLegalCommand[]): st
       ? '이 영지로는 명령 불가 · 가능한 명령'
       : '가능한 명령';
   return `<h3 class="slot-title">${esc(name)} · ${heading}</h3>
-    <div class="orders">${list.map(c => orderButton(game, view, legal, c)).join('')}</div>${endTurn}`;
+    <div class="orders">${list.map(c => orderButton(game, view, legal, c)).join('')}${reinforce}</div>${endTurn}`;
 };
 
 const orderButton = (game: Game, view: HumanPlayView, legal: HumanLegalCommand[], c: HumanLegalCommand): string => {

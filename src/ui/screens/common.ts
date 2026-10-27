@@ -1,15 +1,72 @@
 // Pieces every in-game screen shares: the top bar and the menu dialogs.
-import { HUMAN_SCENARIOS, buildHumanPublicDevelopments } from '../../regional/index.ts';
+import {
+  DEVELOP_COST, HUMAN_SCENARIOS, MAX_DEVELOPED, TAX_NAME, TRUCE_COST, TRUCE_ROUNDS, buildHumanPublicDevelopments, eventLine, ledger,
+  territoryYield, truceBetween, type TaxLevel,
+} from '../../regional/index.ts';
 import { emblem, pips } from '../art.ts';
 import type { Game } from '../game.ts';
 import {
   describeDevelopment,
   esc,
   factionCounts,
+  knownTerritories,
   factionName,
   goalLabel,
   goalProgress,
 } from '../text.ts';
+
+const treasuryStats = (game: Game): string => {
+  const world = game.session?.world;
+  const t = world?.economy?.factions[game.view.playerFactionId];
+  if (!world || !t) return '';
+  const l = ledger(world, game.view.playerFactionId);
+  return `<div class="top-stat treasury"><small>금 · 세율 ${TAX_NAME[t.tax]}</small><b>${t.gold}</b><small class="${l.netGold < 0 ? 'hungry' : ''}">${l.netGold >= 0 ? '+' : ''}${l.netGold}</small></div>
+    <div class="top-stat"><small>식량</small><b>${t.food}</b><small class="${l.net < 0 ? 'hungry' : ''}">${l.net >= 0 ? '+' : ''}${l.net}</small></div>`;
+};
+
+const unrestWord = (u: number): string => u >= 70 ? '봉기 직전' : u >= 50 ? '들끓음' : u >= 30 ? '불만' : '평온';
+
+/** Tax, investment, truces, and what happened in the realm lately. */
+const statecraft = (game: Game): string => {
+  const world = game.session!.world;
+  const eco = world.economy!;
+  const me = game.view.playerFactionId;
+  const t = eco.factions[me];
+  const l = ledger(world, me);
+  const taxes = (['low', 'normal', 'high'] as TaxLevel[]).map(level =>
+    `<button data-act="tax" data-id="${level}" class="${t.tax === level ? 'selected' : ''}">${TAX_NAME[level]}</button>`).join('');
+  const rows = Object.values(world.territories).filter(x => x.ownerFactionId === me).map(x => {
+    const h = eco.territories[x.id];
+    const y = territoryYield(world, x.id);
+    const cost = h.developed < MAX_DEVELOPED ? DEVELOP_COST[h.developed] : 0;
+    const can = cost > 0 && t.gold >= cost && h.unrest < 60 && !eco.developedThisRound.includes(x.id);
+    return `<tr><td>${esc(x.name.split(' · ').at(-1)!)}</td><td class="num">${y.gold}</td><td class="num">${y.food}</td>
+      <td class="${h.unrest >= 50 ? 'hot' : ''}">${unrestWord(h.unrest)}</td><td>${'◆'.repeat(h.developed)}${'◇'.repeat(MAX_DEVELOPED - h.developed)}</td>
+      <td>${cost ? `<button data-act="develop" data-id="${x.id}" ${can ? '' : 'disabled'}>투자 ${cost}</button>` : '완성'}</td></tr>`;
+  }).join('');
+  const known = new Set(game.view.territories.filter(x => knownTerritories(game.view).has(x.id)).map(x => x.ownerFactionId));
+  const partners = game.view.factionOrder.filter(f => f !== me && known.has(f)).map(f => {
+    const truce = truceBetween(world, me, f);
+    return `<button data-act="truce" data-id="${f}" ${truce || t.gold < TRUCE_COST ? 'disabled' : ''}>${emblem(f)}${esc(factionName(f))}${truce ? ` · 휴전 R${truce.untilRound}까지` : ''}</button>`;
+  }).join('');
+  const log = world.history.filter(h => h.kind === 'economy_event' && h.data?.factionId === me).slice(-6).reverse().map(h => {
+    const id = h.data!.territoryId as string | undefined;
+    const name = id ? world.territories[id].name.split(' · ').at(-1)! : '';
+    return `<li><small>R${h.round}</small> ${esc(eventLine(String(h.data!.kind), name, h.round + (id?.length ?? 0)))}</li>`;
+  }).join('');
+  return `
+    <p class="muted">라운드마다 영지에서 금과 식량이 들어오고, 군대가 식량을 먹습니다. 이번 라운드 예상: 금 +${l.gold} − 군대 급료 ${l.pay}, 식량 +${l.food} − 군량 ${l.upkeep}.${l.net < 0 ? ' <b class="hot">식량이 모자라면 병사들이 흩어집니다.</b>' : ''}</p>
+    <h3 class="slot-title">세율</h3>
+    <div class="tax-row">${taxes}</div>
+    <p class="muted">높으면 금이 40% 더 들어오지만 민심이 나빠지고, 낮으면 민심이 가라앉습니다. 주둔군이 있는 영지는 민심이 덜 흔들립니다.</p>
+    <h3 class="slot-title">영지 <small>금 · 식량 · 민심 · 개발</small></h3>
+    <table class="state-table"><tbody>${rows}</tbody></table>
+    <h3 class="slot-title">휴전 제안 <small>금 ${TRUCE_COST}</small></h3>
+    <p class="muted">받아들이면 ${TRUCE_ROUNDS}라운드 동안 서로 공격하지 않습니다. 상대는 자기 사정을 보고 정합니다. 거절당하면 금은 들지 않습니다.</p>
+    <div class="dialog-list">${partners || '<p class="muted">소식이 닿는 세력이 없습니다.</p>'}</div>
+    ${log ? `<h3 class="slot-title">최근 나라 소식</h3><ol class="state-log">${log}</ol>` : ''}
+    <p class="message" role="status">${esc(game.message)}</p>`;
+};
 
 export const topBar = (game: Game): string => {
   const view = game.view;
@@ -17,8 +74,10 @@ export const topBar = (game: Game): string => {
     <div class="top-faction">${emblem(view.playerFactionId)}<b>${esc(factionName(view.playerFactionId))}</b></div>
     <div class="top-stat"><small>라운드</small><b>${view.round}</b></div>
     <div class="top-stat"><small>명령력</small><b>${view.commandBudget}/${view.maxCommandBudget}</b>${pips(view.commandBudget, view.maxCommandBudget)}</div>
+    ${treasuryStats(game)}
     <div class="top-stat"><small>목표 · ${esc(goalLabel(game.scenarioId))}</small><b>${esc(goalProgress(view, game.scenarioId))}</b></div>
     <div class="top-spacer"></div>
+    ${game.session?.world.economy ? '<button class="ghost" data-act="modal" data-modal="statecraft">국정</button>' : ''}
     <button class="ghost" data-act="modal" data-modal="factions">세력 현황</button>
     <button class="ghost" data-act="modal" data-modal="chronicle">전황 기록</button>
     <button class="ghost" data-act="modal" data-modal="menu">메뉴</button>`;
@@ -62,9 +121,10 @@ export const modalOverlay = (game: Game): string | undefined => {
         <td><span class="bar"><i style="width:${Math.round(counts[id] / view.territories.length * 100)}%"></i></span></td>
       </tr>`).join('');
     return dialog('세력 현황', `
-      <p class="muted">${esc(HUMAN_SCENARIOS[game.scenarioId].title)} · 영지 ${view.territories.length}곳 · 행동 순서 ${view.factionOrder.map(factionName).map(esc).join(' → ')}</p>
+      <p class="muted">${esc(HUMAN_SCENARIOS[game.scenarioId].title)} · 소식이 닿는 영지 ${knownTerritories(view).size}/${view.territories.length}곳 · 행동 순서 ${view.factionOrder.map(factionName).map(esc).join(' → ')}</p>
       <table class="faction-table"><thead><tr><th>세력</th><th>영지</th><th></th></tr></thead><tbody>${rows}</tbody></table>`);
   }
+  if (game.modal === 'statecraft' && game.session.world.economy) return dialog('국정', statecraft(game));
   if (game.modal === 'chronicle') {
     const all = buildHumanPublicDevelopments(game.session, 0);
     return dialog(`전황 기록 · ${all.length}건`, all.length === 0

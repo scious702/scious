@@ -271,6 +271,19 @@ export function validateRegionalWorldState(world: RegionalWorldState): void {
     }
   }
 
+  if (world.economy !== undefined) {
+    const eco = world.economy;
+    if (!eco || typeof eco !== 'object' || !eco.factions || !eco.territories || !Array.isArray(eco.truces)) fail('economy is malformed');
+    for (const [id, t] of Object.entries(eco.factions)) {
+      if (!Number.isFinite(t.gold) || !Number.isFinite(t.food) || t.gold < 0 || t.food < 0) fail(`economy ${id} treasury invalid`);
+      if (!['low', 'normal', 'high'].includes(t.tax)) fail(`economy ${id} tax invalid`);
+    }
+    for (const [id, h] of Object.entries(eco.territories)) {
+      if (!world.territories[id]) fail(`economy territory ${id} unknown`);
+      if (!Number.isFinite(h.unrest) || h.unrest < 0 || h.unrest > 100) fail(`economy territory ${id} unrest invalid`);
+      if (!Number.isInteger(h.developed) || h.developed < 0 || h.developed > 3) fail(`economy territory ${id} development invalid`);
+    }
+  }
   if (world.bonds !== undefined) {
     if (!world.bonds || typeof world.bonds !== 'object' || Array.isArray(world.bonds)) fail('bonds must be an object');
     for (const [key, n] of Object.entries(world.bonds)) {

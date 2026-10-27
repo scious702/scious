@@ -10,6 +10,8 @@ export interface WesternRecruitmentCandidate {
 }
 export interface WesternRecruitmentView {
   campaignId?:CampaignId;factionId:FactionId;commandBudget:number;
+  /** Gold in the treasury when the campaign has an economy; recruits cost gold. */
+  gold?:number;
   ownForces:Record<string,Pick<ForceState,'id'|'factionId'|'commanderId'|'territoryId'|'strength'|'maxStrength'|'status'|'actedThisRound'>>;
   territories:Record<string,{id:TerritoryId;ownerFactionId:FactionId;activeFront:null|{attackerFactionId:FactionId}}>;
 }
@@ -20,6 +22,7 @@ export function westernRecruitmentSlot(factionId:FactionId,forceId:string):Weste
 }
 export function buildWesternRecruitmentView(world:RegionalWorldState,factionId:FactionId):WesternRecruitmentView {
   return {campaignId:world.campaignId,factionId,commandBudget:world.factions[factionId]?.commandBudget??0,
+    ...(world.economy?{gold:world.economy.factions[factionId]?.gold??0}:{}),
     ownForces:Object.fromEntries(Object.values(world.forces).filter(f=>f.factionId===factionId).map(f=>[f.id,{...f}])),
     territories:Object.fromEntries(Object.values(world.territories).map(t=>[t.id,{id:t.id,ownerFactionId:t.ownerFactionId,activeFront:t.activeFront?{attackerFactionId:t.activeFront.attackerFactionId}:null}]))};
 }
@@ -42,7 +45,7 @@ export function listWesternRecruitmentCandidates(view:WesternRecruitmentView):We
       }
     }
   }
-  return result;
+  return view.gold===undefined?result:result.filter(c=>Math.ceil((c.strengthAfter-c.strengthBefore)*0.3)<=view.gold!);
 }
 export function hasWesternRecreationBase(world:RegionalWorldState,factionId:FactionId):boolean {
   const view=buildWesternRecruitmentView(world,factionId);view.commandBudget=2;

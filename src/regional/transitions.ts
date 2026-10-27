@@ -1,3 +1,4 @@
+import { recruitCost, settleEconomyRound } from './economy.ts';
 import type {
   FactionId,
   ForceState,
@@ -134,6 +135,8 @@ export function recruitWesternForce(world:RegionalWorldState,forceId:string,targ
     world.forces[forceId].strength=candidate.strengthAfter;world.forces[forceId].actedThisRound=true;
   }
   world.factions[factionId].commandBudget-=2;
+  const treasury=world.economy?.factions[factionId];
+  if(treasury){const cost=recruitCost(candidate.strengthAfter-candidate.strengthBefore);if(treasury.gold<cost)throw new RegionalCommandError('RECRUIT needs gold');treasury.gold-=cost;}
   const entry=appendHistory(world,'force_recruited',{factionId,forceId,territoryId:targetTerritoryId,mode,strengthBefore:candidate.strengthBefore,strengthAfter:candidate.strengthAfter});
   validateRegionalWorldState(world);return {kind:'force_recruited',historyId:entry.id};
 }
@@ -492,6 +495,7 @@ export function advanceFactionPhase(
       force.actedThisRound = false;
     }
     appendHistory(world, 'round_started', { round: world.round });
+    for (const event of settleEconomyRound(world)) appendHistory(world, 'economy_event', { ...event });
   } else {
     world.activeFactionIndex = nextIndex;
   }

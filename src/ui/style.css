@@ -385,3 +385,17 @@ span.seat { align-self: center; font-size: 12px; }
 .dossier .kind-rumor { color: var(--text-dim); font-style: italic; }
 .dossier .kind-observed { color: var(--gold); }
 .portrait-unknown { font-family: var(--font-title); }
+
+/* fog of war: territories the player has no fresh word of */
+.region.fogged { fill: #3a3a40; fill-opacity: .55; stroke-opacity: .25; }
+.node.fogged { opacity: .55; --owner: #6b6b70; }
+/* statecraft */
+.top-stat.treasury b { color: #f0d27a; }
+.top-stat .hungry { color: var(--warn); }
+.state-table { width: 100%; border-collapse: collapse; font-size: .9em; }
+.state-table td, .state-table th { padding: 3px 6px; border-bottom: 1px solid rgba(241,230,196,.12); text-align: left; }
+.state-table .num { text-align: right; }
+.state-table .hot { color: var(--warn); }
+.tax-row { display: flex; gap: 6px; margin: 6px 0 12px; }
+.tax-row button.selected { outline: 2px solid #f0d27a; }
+.state-log li { margin: 2px 0; }

@@ -1,4 +1,7 @@
 import type { ProposedCommand } from './ai.ts';
+import {
+  DEVELOP_COST, MAX_DEVELOPED, reinforcement, TRUCE_COST, TRUCE_ROUNDS, truceBetween, wouldAcceptTruce, type TaxLevel,
+} from './economy.ts';
 import type {
   FactionId,
   ForceState,
@@ -1009,6 +1012,18 @@ const canIssueHumanCommand = (session: HumanPlaySession): void => {
 };
 
 export function listHumanLegalCommands(session: HumanPlaySession): HumanLegalCommand[] {
+  const all = listHumanLegalCommandsIgnoringTruces(session);
+  const { world, playerFactionId } = session;
+  if (!world.economy) return all;
+  return all.filter(c => {
+    if (c.kind !== 'ATTACK') return true;
+    const t = world.territories[c.targetTerritoryId];
+    const other = t.ownerFactionId === playerFactionId ? t.activeFront?.attackerFactionId : t.ownerFactionId;
+    return !other || !truceBetween(world, playerFactionId, other);
+  });
+}
+
+function listHumanLegalCommandsIgnoringTruces(session: HumanPlaySession): HumanLegalCommand[] {
   const { world, playerFactionId } = session;
   if (winnerForSession(session)) return [];
   if (westernPlayerDefeatReason(world, playerFactionId)) return [];
@@ -1401,6 +1416,15 @@ const runCurrentAiPhase = (session: HumanPlaySession, resume?: AiPhaseResume): F
       };
       return 'awaiting_defense';
     }
+    // A truce holds: no attack on a faction this one is at peace with.
+    if (proposal.kind === 'ATTACK' && proposal.targetTerritoryId && world.economy) {
+      const target = world.territories[proposal.targetTerritoryId];
+      const other = defenderFor(world, proposal)?.factionId ?? target?.ownerFactionId;
+      if (other && other !== factionId && truceBetween(world, factionId, other)) {
+        appendRegionalHistory(world, 'ai_hold', { factionId, forceId, commanderId: world.forces[forceId]?.commanderId, rationale: 'truce' });
+        continue;
+      }
+    }
     const historyBeforeCommand = world.history.length;
     // AI against AI: fought out unseen on the same field battle rules.
     const aiDefender = session.fieldBattlesForAll ? defenderFor(world, proposal) : undefined;
@@ -1578,4 +1602,69 @@ export function endHumanPlayerPhase(session: HumanPlaySession): HumanAdvanceResu
     rotateFactionOrderOnNewRound: session.rotateFactionOrderEachRound,
   });
   return advanceToPlayerPhase(session);
+}
+
+// ---- statecraft (needs world.economy; outside the command budget) ----
+
+const playerTreasury = (session: HumanPlaySession) => {
+  const t = session.world.economy?.factions[session.playerFactionId];
+  if (!t) throw new RegionalCommandError('this campaign has no economy');
+  if (currentFactionId(session.world) !== session.playerFactionId) throw new RegionalCommandError('statecraft only in your own phase');
+  return t;
+};
+
+export function setHumanTax(session: HumanPlaySession, level: TaxLevel): void {
+  const t = playerTreasury(session);
+  if (level !== 'low' && level !== 'normal' && level !== 'high') throw new RegionalCommandError('invalid tax level');
+  t.tax = level;
+}
+
+/** Invest gold in an own, quiet territory: one step per territory per round. */
+export function developHumanTerritory(session: HumanPlaySession, territoryId: TerritoryId): number {
+  const t = playerTreasury(session);
+  const eco = session.world.economy!;
+  const territory = session.world.territories[territoryId];
+  if (!territory || territory.ownerFactionId !== session.playerFactionId) throw new RegionalCommandError('develop only your own territory');
+  const holding = eco.territories[territoryId];
+  if (holding.developed >= MAX_DEVELOPED) throw new RegionalCommandError('territory fully developed');
+  if (holding.unrest >= 60) throw new RegionalCommandError('too restless to develop');
+  if (eco.developedThisRound.includes(territoryId)) throw new RegionalCommandError('already developed this round');
+  const cost = DEVELOP_COST[holding.developed];
+  if (t.gold < cost) throw new RegionalCommandError('not enough gold');
+  t.gold -= cost;
+  holding.developed += 1;
+  eco.developedThisRound.push(territoryId);
+  appendRegionalHistory(session.world, 'territory_developed', { factionId: session.playerFactionId, territoryId, level: holding.developed });
+  return holding.developed;
+}
+
+/** Offer gold for a truce. The other side decides from its own situation. */
+export function proposeHumanTruce(session: HumanPlaySession, factionId: FactionId): boolean {
+  const t = playerTreasury(session);
+  const { world, playerFactionId } = session;
+  if (factionId === playerFactionId || !world.factions[factionId]) throw new RegionalCommandError('invalid truce partner');
+  if (truceBetween(world, playerFactionId, factionId)) throw new RegionalCommandError('already at truce');
+  if (t.gold < TRUCE_COST) throw new RegionalCommandError('not enough gold');
+  const accepted = wouldAcceptTruce(world, playerFactionId, factionId);
+  if (accepted) {
+    t.gold -= TRUCE_COST;
+    world.economy!.truces.push({ a: playerFactionId, b: factionId, untilRound: world.round + TRUCE_ROUNDS });
+  }
+  appendRegionalHistory(world, 'truce_proposed', { factionId: playerFactionId, partnerFactionId: factionId, accepted });
+  return accepted;
+}
+
+/** Pay gold to fill out a force standing in a quiet home territory: once per force per round. */
+export function reinforceHumanForce(session: HumanPlaySession, forceId: string): number {
+  const t = playerTreasury(session);
+  const force = session.world.forces[forceId];
+  if (!force || force.factionId !== session.playerFactionId) throw new RegionalCommandError('reinforce only your own force');
+  const offer = reinforcement(session.world, forceId);
+  if (!offer) throw new RegionalCommandError('cannot reinforce here now');
+  if (t.gold < offer.cost) throw new RegionalCommandError('not enough gold');
+  t.gold -= offer.cost;
+  force.strength += offer.men;
+  (session.world.economy!.reinforcedThisRound ??= []).push(forceId);
+  appendRegionalHistory(session.world, 'force_reinforced', { factionId: session.playerFactionId, forceId, men: offer.men });
+  return offer.men;
 }

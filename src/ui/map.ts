@@ -7,7 +7,7 @@ import type { HumanPlayView, TerritoryId } from '../regional/index.ts';
 import type { Game } from './game.ts';
 import type { Stage } from './layout.ts';
 import { factionColor } from './art.ts';
-import { esc, factionName, num } from './text.ts';
+import { esc, factionName, knownTerritories, num } from './text.ts';
 
 interface MapSpace {
   width: number;
@@ -139,8 +139,9 @@ const wirePanZoom = (el: HTMLElement): void => {
 
 // ---- drawing ----
 
-const regionsSvg = (game: Game, view: HumanPlayView, targets: Set<TerritoryId>): string =>
-  view.territories.map(t => {
+const regionsSvg = (game: Game, view: HumanPlayView, targets: Set<TerritoryId>): string => {
+  const known = knownTerritories(view);
+  return view.territories.map(t => {
     const points = space.polygons[t.id];
     if (!points) return '';
     const cls = [
@@ -149,12 +150,15 @@ const regionsSvg = (game: Game, view: HumanPlayView, targets: Set<TerritoryId>):
       targets.has(t.id) ? 'target' : '',
       t.activeFront ? 'front' : '',
       t.ownerFactionId === view.playerFactionId ? 'own' : '',
+      known.has(t.id) ? '' : 'fogged',
     ].join(' ');
     return `<polygon class="${cls}" data-act="territory" data-id="${t.id}" points="${points}" style="--owner:${factionColor(t.ownerFactionId)}"/>`;
   }).join('');
+};
 
 const nodesHtml = (game: Game, view: HumanPlayView): string => {
   const commands = game.selectedForceId ? game.legal.filter(c => c.forceId === game.selectedForceId) : [];
+  const known = knownTerritories(view);
   return view.territories.map((t, index) => {
     const pos = space.positions[t.id];
     if (!pos) return '';
@@ -170,13 +174,14 @@ const nodesHtml = (game: Game, view: HumanPlayView): string => {
       t.activeFront ? 'front' : '',
       own.length > 0 ? 'has-own' : '',
       own.some(f => f.id === game.selectedForceId) ? 'has-selected-force' : '',
+      known.has(t.id) ? '' : 'fogged',
     ].join(' ');
     const intel = reports.length > 0
       ? `<span class="node-intel" title="마지막 보고">적 ~${num(reports.reduce((sum, r) => sum + r.estimatedStrength, 0))}</span>`
       : '';
     return `<button class="${cls}" data-act="territory" data-id="${t.id}"
         style="left:${pos.x}%;top:${pos.y}%;--owner:${factionColor(t.ownerFactionId)}"
-        title="${esc(t.name)} · ${esc(factionName(t.ownerFactionId))}${t.activeFront ? ` · 전선 ${t.activeFront.depth}/${t.activeFront.totalControlPoints}` : ''}">
+        title="${esc(t.name)} · ${known.has(t.id) ? esc(factionName(t.ownerFactionId)) : '소식 끊김'}${t.activeFront ? ` · 전선 ${t.activeFront.depth}/${t.activeFront.totalControlPoints}` : ''}">
       <span class="node-dot">${index + 1}</span>
       ${own.length > 0 ? `<span class="node-flag" aria-label="아군 ${own.length}">⚑${own.length > 1 ? own.length : ''}</span>` : ''}
       ${t.activeFront ? '<span class="node-front" aria-label="전선">!</span>' : ''}

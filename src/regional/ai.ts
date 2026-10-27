@@ -76,6 +76,8 @@ export interface FactionAiView {
   round: number;
   factionId: FactionId;
   commandBudget: number;
+  /** Own treasury, when the campaign has an economy. */
+  gold?: number;
   ownForces: Record<string, AiOwnForceView>;
   ownCommanderDoctrines: Record<string, CommanderDoctrine>;
   territories: Record<TerritoryId, AiTerritoryView>;
@@ -156,6 +158,7 @@ export function buildFactionAiView(
     round: world.round,
     factionId,
     commandBudget: world.factions[factionId].commandBudget,
+    ...(world.economy ? { gold: world.economy.factions[factionId]?.gold ?? 0 } : {}),
     ownForces,
     ownCommanderDoctrines,
     territories,

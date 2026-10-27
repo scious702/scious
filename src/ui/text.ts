@@ -72,9 +72,28 @@ export const forceStatusName = (force: HumanPlayView['ownForces'][number]): stri
   return '전투 가능';
 };
 
+/**
+ * Territories the player can see now: their own, those next to them, and those
+ * a scout or a battle has reported on. The rest is old news under fog.
+ */
+export const knownTerritories = (view: HumanPlayView): Set<TerritoryId> => {
+  const known = new Set<TerritoryId>();
+  for (const t of view.territories) {
+    if (t.ownerFactionId !== view.playerFactionId) continue;
+    known.add(t.id);
+    for (const id of t.adjacentTerritoryIds) known.add(id);
+  }
+  for (const f of view.ownForces) known.add(f.territoryId);
+  for (const r of view.enemyReports) known.add(r.believedTerritoryId);
+  for (const o of view.emptyTerritoryObservations) known.add(o.territoryId);
+  return known;
+};
+
+/** Territory counts per faction, over the territories the player can see. */
 export const factionCounts = (view: HumanPlayView): Record<FactionId, number> => {
+  const known = knownTerritories(view);
   const result: Record<FactionId, number> = Object.fromEntries(view.factionOrder.map(id => [id, 0]));
-  for (const territory of view.territories) result[territory.ownerFactionId] += 1;
+  for (const territory of view.territories) if (known.has(territory.id)) result[territory.ownerFactionId] += 1;
   return result;
 };
 

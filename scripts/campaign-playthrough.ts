@@ -20,6 +20,9 @@ import {
   normalizeFieldPlan,
   resolveHumanDefense,
   serializeRegionalWorldState,
+  createEconomy,
+  developHumanTerritory,
+  reinforceHumanForce,
   validateRegionalWorldState,
   type FieldBattleSetup,
   type HumanAdvanceResult,
@@ -57,7 +60,7 @@ const fight = (setup: FieldBattleSetup): { plan: ArmyPlan[]; inputs: Battle['inp
 
 interface Summary { rounds: number; end: string; attacks: number; defenses: number; wins: number; ms: number; world: string }
 
-const play = (seed: number, faction: string): Summary => {
+const play = (seed: number, faction: string, economy = true): Summary => {
   const started = Date.now();
   const session: HumanPlaySession = {
     world: createHumanScenarioWorld('western_campaign', seed),
@@ -67,6 +70,7 @@ const play = (seed: number, faction: string): Summary => {
     fieldDefense: true,
     fieldBattlesForAll: true,
   };
+  if (economy) session.world.economy = createEconomy(session.world, [faction]);
   let attacks = 0;
   let defenses = 0;
   let wins = 0;
@@ -82,6 +86,17 @@ const play = (seed: number, faction: string): Summary => {
   };
   let advance = settle(advanceToPlayerPhase(session));
   while (!advance.winnerFactionId && !advance.defeatReason && session.world.round <= MAX_ROUNDS) {
+    // Statecraft: invest the surplus where the yield is best.
+    const eco = session.world.economy;
+    if (eco) {
+      for (const t of Object.values(session.world.territories).filter(x => x.ownerFactionId === faction)) {
+        if (eco.factions[faction].gold < 900) break;
+        try { developHumanTerritory(session, t.id); } catch { /* not this one */ }
+      }
+    }
+    if (eco) for (const f of Object.values(session.world.forces).filter(x => x.factionId === faction)) {
+      try { if (eco.factions[faction].gold > 500) reinforceHumanForce(session, f.id); } catch { /* not here */ }
+    }
     // The player attacks whenever it can, otherwise rests.
     for (let guard = 0; guard < 6; guard++) {
       const legal = listHumanLegalCommands(session);
@@ -106,7 +121,11 @@ const play = (seed: number, faction: string): Summary => {
   validateRegionalWorldState(session.world);
   const view = buildHumanPlayView(session);
   const end = view.winnerFactionId ? `winner ${view.winnerFactionId}` : view.defeatReason ? `defeat ${view.defeatReason}` : `round limit ${MAX_ROUNDS}`;
-  return { rounds: session.world.round, end, attacks, defenses, wins, ms: Date.now() - started, world: serializeRegionalWorldState(session.world) };
+  const kinds = session.world.history.filter(h => h.kind === 'economy_event').map(h => String(h.data?.kind));
+  const count = (k: string) => kinds.filter(x => x === k).length;
+  const t = session.world.economy?.factions[faction];
+  const eco = t ? ` · gold ${t.gold} food ${t.food} · revolts ${count('revolt')} hunger ${count('hunger')} events ${kinds.length}` : '';
+  return { rounds: session.world.round, end: end + eco, attacks, defenses, wins, ms: Date.now() - started, world: serializeRegionalWorldState(session.world) };
 };
 
 const runs = [[1, 'cardora'], [2, 'varken'], [3, 'serat']] as const;

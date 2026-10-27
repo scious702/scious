@@ -42,6 +42,21 @@ import type {
   TerritoryId,
 } from '../regional/index.ts';
 import { describeResult, factionName } from './text.ts';
+import {
+  TAX_NAME, TRUCE_ROUNDS, createEconomy, developHumanTerritory, reinforceHumanForce, proposeHumanTruce, setHumanTax, type TaxLevel,
+} from '../regional/index.ts';
+
+const statecraftError = (e: unknown): string => {
+  const m = e instanceof Error ? e.message : String(e);
+  if (/not enough gold/.test(m)) return '금이 모자랍니다.';
+  if (/too restless/.test(m)) return '민심이 들끓는 영지에는 투자할 수 없습니다.';
+  if (/already developed/.test(m)) return '이 영지는 이번 라운드에 이미 투자했습니다.';
+  if (/fully developed/.test(m)) return '더 개발할 수 없습니다.';
+  if (/cannot reinforce/.test(m)) return '전선이 아닌 자기 영지에서, 라운드마다 한 번 보충할 수 있습니다.';
+  if (/already at truce/.test(m)) return '이미 휴전 중입니다.';
+  if (/own phase/.test(m)) return '내 차례에만 할 수 있습니다.';
+  return m;
+};
 
 const SAVE_KEY = 'regional-control-graphics-v1';
 const BATTLE_COMMITMENT_KEY = 'regional-control-graphics-v1-battle-commitment';
@@ -81,7 +96,7 @@ export type FieldBattle =
 export type MapFlashKind = 'scout' | 'front' | 'capture' | 'hold' | 'move' | 'withdraw';
 export interface MapFlash { territoryId: TerritoryId; kind: MapFlashKind; label: string }
 
-export type Modal = 'menu' | 'factions' | 'chronicle' | 'pick-player' | null;
+export type Modal = 'menu' | 'factions' | 'chronicle' | 'pick-player' | 'statecraft' | null;
 
 interface SaveFile {
   format: 'regional-control-graphics-v1' | 'regional-control-graphics-v2';
@@ -156,6 +171,7 @@ export class Game {
       fieldDefense: true,
       fieldBattlesForAll: true,
     };
+    this.session.world.economy = createEconomy(this.session.world, [playerFactionId]);
     const before = this.view;
     const opening = advanceToPlayerPhase(this.session);
     this.absorbDevelopments(opening.publicDevelopments, before);
@@ -208,6 +224,35 @@ export class Game {
   setModal(modal: Modal): void {
     this.modal = modal;
     this.onChange();
+  }
+
+  // ---- statecraft ----
+
+  private statecraft(fn: () => string): void {
+    if (!this.session || this.battleLocked) return;
+    try { this.message = fn(); } catch (e) { this.message = statecraftError(e); }
+    this.onChange();
+  }
+
+  setTax(level: TaxLevel): void {
+    this.statecraft(() => { setHumanTax(this.session!, level); return `세율을 ${TAX_NAME[level]}(으)로 정했습니다. 다음 라운드부터 걷힙니다.`; });
+  }
+
+  develop(territoryId: TerritoryId): void {
+    this.statecraft(() => {
+      const level = developHumanTerritory(this.session!, territoryId);
+      return `${this.session!.world.territories[territoryId].name.split(' · ').at(-1)}에 투자했습니다. 개발 ${level}단계.`;
+    });
+  }
+
+  reinforce(forceId: string): void {
+    this.statecraft(() => `${reinforceHumanForce(this.session!, forceId)}명을 보충했습니다.`);
+  }
+
+  proposeTruce(factionId: FactionId): void {
+    this.statecraft(() => proposeHumanTruce(this.session!, factionId)
+      ? `${factionName(factionId)}이(가) 휴전을 받아들였습니다. ${TRUCE_ROUNDS}라운드 동안 서로 공격하지 않습니다.`
+      : `${factionName(factionId)}이(가) 휴전 제안을 거절했습니다. 금은 그대로입니다.`);
   }
 
   startRecruit(forceId: string | null): void {

@@ -101,6 +101,8 @@ export interface RegionalWorldState {
   commanders: Record<string, CommanderState>;
   /** Field-battle officers by "faction:commander": wounds and merit. Absent in older saves. */
   officers?: Record<string, { woundedUntilRound?: number; merit: number }>;
+  /** Statecraft (gold, food, taxes, unrest, truces). Absent: the campaign runs without an economy. */
+  economy?: import('./economy.ts').EconomyState;
   /** Field battles each force has come through. Seasoned forces fight as veterans. Absent in older saves. */
   forceExperience?: Record<string, number>;
   /** Battles fought together in the center, by "faction:commanderA|commanderB". Absent in older saves. */

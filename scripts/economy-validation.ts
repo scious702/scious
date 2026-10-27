@@ -1,0 +1,130 @@
+// Statecraft rules: income and pay, hunger, unrest and revolt, investment,
+// reinforcement, truces (player and AI both held to them), determinism, and
+// that the AI reads only its own treasury.
+import assert from 'node:assert/strict';
+import {
+  HUMAN_PLAY_CANDIDATE_ROTATE_FACTION_ORDER_EACH_ROUND,
+  REVOLT_AT,
+  advanceToPlayerPhase,
+  buildFactionAiView,
+  createEconomy,
+  createHumanScenarioWorld,
+  developHumanTerritory,
+  ledger,
+  listHumanLegalCommands,
+  ownedTerritories,
+  proposeHumanTruce,
+  reinforceHumanForce,
+  serializeRegionalWorldState,
+  settleEconomyRound,
+  setHumanTax,
+  truceBetween,
+  validateRegionalWorldState,
+  type HumanPlaySession,
+} from '../src/regional/index.ts';
+
+let passed = 0;
+const check = (name: string, fn: () => void): void => { fn(); passed += 1; console.log(`${name}: PASS`); };
+
+const session = (seed = 1, faction = 'cardora'): HumanPlaySession => {
+  const s: HumanPlaySession = {
+    world: createHumanScenarioWorld('western_campaign', seed),
+    playerFactionId: faction,
+    rotateFactionOrderEachRound: HUMAN_PLAY_CANDIDATE_ROTATE_FACTION_ORDER_EACH_ROUND,
+    scenarioId: 'western_campaign',
+  };
+  s.world.economy = createEconomy(s.world, [faction]);
+  advanceToPlayerPhase(s);
+  return s;
+};
+
+check('EC01_INCOME_MINUS_PAY_AND_FOOD_MINUS_UPKEEP', () => {
+  const s = session();
+  const t = s.world.economy!.factions.cardora;
+  const before = { gold: t.gold, food: t.food };
+  const l = ledger(s.world, 'cardora');
+  settleEconomyRound(s.world);
+  // Events can add or take a little; the base settlement must be there.
+  assert.ok(Math.abs(t.gold - (before.gold + l.gold - l.pay)) <= 320, 'gold settles by income − pay');
+  assert.ok(Math.abs(t.food - (before.food + l.net)) <= 160, 'food settles by yield − upkeep');
+  validateRegionalWorldState(s.world);
+});
+
+check('EC02_HUNGER_THINS_ARMIES', () => {
+  const s = session();
+  const eco = s.world.economy!;
+  for (const id of ownedTerritories(s.world, 'cardora')) eco.territories[id].unrest = 100; // pays nothing
+  eco.factions.cardora.food = 0;
+  const before = Object.values(s.world.forces).filter(f => f.factionId === 'cardora').reduce((a, f) => a + f.strength, 0);
+  const events = settleEconomyRound(s.world);
+  const after = Object.values(s.world.forces).filter(f => f.factionId === 'cardora').reduce((a, f) => a + f.strength, 0);
+  assert.ok(events.some(e => e.factionId === 'cardora' && e.kind === 'hunger'));
+  assert.ok(after < before);
+});
+
+check('EC03_HIGH_TAX_BREEDS_REVOLT', () => {
+  const s = session();
+  setHumanTax(s, 'high');
+  const eco = s.world.economy!;
+  const id = ownedTerritories(s.world, 'cardora')[0];
+  eco.territories[id].unrest = REVOLT_AT - 2;
+  for (const f of Object.values(s.world.forces)) if (f.territoryId === id) f.territoryId = ownedTerritories(s.world, 'cardora')[1];
+  const events = settleEconomyRound(s.world);
+  assert.ok(events.some(e => e.kind === 'revolt' && e.territoryId === id));
+  assert.equal(eco.territories[id].unrest, 50);
+});
+
+check('EC04_DEVELOPMENT_RAISES_YIELD_ONCE_PER_ROUND', () => {
+  const s = session();
+  s.world.economy!.factions.cardora.gold = 5000;
+  const id = ownedTerritories(s.world, 'cardora')[0];
+  const before = ledger(s.world, 'cardora').gold;
+  developHumanTerritory(s, id);
+  assert.ok(ledger(s.world, 'cardora').gold > before);
+  assert.throws(() => developHumanTerritory(s, id), /already developed/);
+  s.world.economy!.factions.cardora.gold = 0;
+  assert.throws(() => developHumanTerritory(s, ownedTerritories(s.world, 'cardora')[1]), /not enough gold/);
+});
+
+check('EC05_REINFORCE_COSTS_GOLD_AND_CAPS', () => {
+  const s = session();
+  const force = Object.values(s.world.forces).find(f => f.factionId === 'cardora' && f.status === 'ready' && f.maxStrength)!;
+  force.strength = force.maxStrength! - 1500;
+  s.world.economy!.factions.cardora.gold = 2000;
+  const men = reinforceHumanForce(s, force.id);
+  assert.equal(men, 1000);
+  assert.ok(s.world.economy!.factions.cardora.gold < 2000);
+  assert.throws(() => reinforceHumanForce(s, force.id), /cannot reinforce/);
+});
+
+check('EC06_TRUCE_BLOCKS_PLAYER_ATTACKS', () => {
+  for (let seed = 1; seed <= 20; seed++) {
+    const s = session(seed);
+    const attack = listHumanLegalCommands(s).find(c => c.kind === 'ATTACK');
+    if (!attack) continue;
+    const enemy = s.world.territories[attack.targetTerritoryId].ownerFactionId;
+    if (enemy === 'cardora') continue;
+    s.world.economy!.factions.cardora.gold = 1000;
+    s.world.economy!.truces.push({ a: 'cardora', b: enemy, untilRound: s.world.round + 3 });
+    assert.ok(truceBetween(s.world, enemy, 'cardora'));
+    assert.ok(!listHumanLegalCommands(s).some(c => c.kind === 'ATTACK' && s.world.territories[c.targetTerritoryId].ownerFactionId === enemy));
+    assert.throws(() => proposeHumanTruce(s, enemy), /already at truce/);
+    return;
+  }
+  assert.fail('no attack found');
+});
+
+check('EC07_SAME_SEED_SAME_ECONOMY', () => {
+  const run = () => { const s = session(4); for (let i = 0; i < 5; i++) { s.world.round += 1; settleEconomyRound(s.world); } return serializeRegionalWorldState(s.world); };
+  assert.equal(run(), run());
+});
+
+check('EC08_AI_SEES_ONLY_ITS_OWN_TREASURY', () => {
+  const s = session();
+  s.world.economy!.factions.varken.gold = 12345;
+  const view = JSON.stringify(buildFactionAiView(s.world, 'cardora'));
+  assert.ok(!view.includes('12345'), 'another treasury leaked into the AI view');
+  assert.equal(buildFactionAiView(s.world, 'varken').gold, 12345);
+});
+
+console.log(`Economy: ${passed}/8 PASS`);

@@ -1,0 +1,256 @@
+// Statecraft for the western campaign: gold, food, taxes, unrest, development,
+// truces and round events. On only when world.economy exists (the game
+// turns it on); without it every rule runs exactly as before.
+//
+// Design (master design §1.3, §7): no building-by-building upgrade chores.
+// The player sets a few policies (tax, where to invest, whom to make peace
+// with) and lives with what they cause.
+import type { FactionId, RegionalWorldState, TerritoryId } from './types.ts';
+
+export type TaxLevel = 'low' | 'normal' | 'high';
+export const TAX_NAME: Record<TaxLevel, string> = { low: '낮음', normal: '보통', high: '높음' };
+
+export interface FactionTreasury { gold: number; food: number; tax: TaxLevel }
+export interface TerritoryHolding { unrest: number; developed: number; lastOwner: FactionId }
+export interface Truce { a: FactionId; b: FactionId; untilRound: number }
+
+export interface EconomyState {
+  /** Factions run by people: the AI does not set their policies. */
+  humans: FactionId[];
+  factions: Record<FactionId, FactionTreasury>;
+  territories: Record<TerritoryId, TerritoryHolding>;
+  truces: Truce[];
+  /** Territory ids developed this round (one step per territory per round). */
+  developedThisRound: TerritoryId[];
+  /** Force ids reinforced this round (once per force per round). */
+  reinforcedThisRound?: string[];
+}
+
+// ---- numbers (first guesses, tuned by playthrough) ----
+
+export const TAX_GOLD: Record<TaxLevel, number> = { low: 0.7, normal: 1, high: 1.4 };
+export const TAX_UNREST: Record<TaxLevel, number> = { low: -5, normal: -1, high: 7 };
+export const FOOD_PER_THOUSAND = 12;
+export const RECRUIT_GOLD_PER_MAN = 0.3;
+/** Soldiers' pay, gold per thousand men per round. */
+export const PAY_PER_THOUSAND = 16;
+export const REINFORCE_STEP = 1000;
+export const REINFORCE_GOLD_PER_MAN = 0.45;
+export const FORCE_CAP = 6000;
+export const DEVELOP_COST = [250, 500, 800] as const;
+export const MAX_DEVELOPED = 3;
+export const CAPTURE_UNREST = 45;
+export const REVOLT_AT = 85;
+export const TRUCE_COST = 200;
+export const TRUCE_ROUNDS = 6;
+export const START_GOLD = 600;
+export const START_FOOD = 400;
+
+/** What a territory gives each round, before tax. */
+export const territoryYield = (world: RegionalWorldState, territoryId: TerritoryId): { gold: number; food: number } => {
+  const t = world.territories[territoryId];
+  const dev = world.economy?.territories[territoryId]?.developed ?? 0;
+  const name = t?.name ?? '';
+  let gold = 40 + 12 * (t?.controlPoints.length ?? 1) + 30 * dev;
+  let food = 50 + 20 * dev;
+  if (/광산|광산권/.test(name)) gold += 45;
+  if (/도시|성도|항|공화국|연맹/.test(name)) gold += 30;
+  if (/연안|해양|반도/.test(name)) gold += 20;
+  if (/곡창|평야|하곡|분지|하류/.test(name)) food += 60;
+  if (/산록|고원|협곡/.test(name)) food -= 15;
+  return { gold, food };
+};
+
+export const createEconomy = (world: RegionalWorldState, humans: FactionId[] = []): EconomyState => ({
+  humans: [...humans],
+  factions: Object.fromEntries(world.factionOrder.map(id => [id, { gold: START_GOLD, food: START_FOOD, tax: 'normal' as TaxLevel }])),
+  territories: Object.fromEntries(Object.values(world.territories).map(t => [t.id, { unrest: 10, developed: 0, lastOwner: t.ownerFactionId }])),
+  truces: [],
+  developedThisRound: [],
+});
+
+const rng = (world: RegionalWorldState, salt: string): number => {
+  let h = (world.seed ^ (world.round * 2654435761)) >>> 0;
+  for (const ch of salt) h = Math.imul(h ^ ch.charCodeAt(0), 16777619) >>> 0;
+  h ^= h >>> 13; h = Math.imul(h, 0x5bd1e995) >>> 0; h ^= h >>> 15;
+  return (h >>> 0) / 4294967296;
+};
+
+export const ownedTerritories = (world: RegionalWorldState, factionId: FactionId): TerritoryId[] =>
+  Object.values(world.territories).filter(t => t.ownerFactionId === factionId).map(t => t.id);
+
+export const armyMen = (world: RegionalWorldState, factionId: FactionId): number =>
+  Object.values(world.forces).filter(f => f.factionId === factionId).reduce((s, f) => s + f.strength, 0);
+
+/** This faction's income and upkeep per round, as things stand. */
+export const ledger = (world: RegionalWorldState, factionId: FactionId) => {
+  const eco = world.economy;
+  const tax = eco?.factions[factionId]?.tax ?? 'normal';
+  let gold = 0;
+  let food = 0;
+  for (const id of ownedTerritories(world, factionId)) {
+    const holding = eco?.territories[id];
+    const y = territoryYield(world, id);
+    // A territory in open revolt pays nothing; restless ones pay less.
+    const order = holding ? Math.max(0, 1 - Math.max(0, holding.unrest - 50) / 50) : 1;
+    gold += y.gold * order;
+    food += y.food * order;
+  }
+  gold = Math.round(gold * TAX_GOLD[tax]);
+  food = Math.round(food);
+  const men = armyMen(world, factionId) / 1000;
+  const upkeep = Math.round(men * FOOD_PER_THOUSAND);
+  const pay = Math.round(men * PAY_PER_THOUSAND);
+  return { gold, food, upkeep, pay, net: food - upkeep, netGold: gold - pay };
+};
+
+// ---- truces ----
+
+export const truceBetween = (world: RegionalWorldState, a: FactionId, b: FactionId): Truce | undefined =>
+  world.economy?.truces.find(t => ((t.a === a && t.b === b) || (t.a === b && t.b === a)) && t.untilRound >= world.round);
+
+/**
+ * Would this faction accept a truce from the proposer? It decides from what it
+ * can see: its own strength against the proposer's known strength, and whether
+ * it is already fighting elsewhere.
+ */
+export const wouldAcceptTruce = (world: RegionalWorldState, proposer: FactionId, target: FactionId): boolean => {
+  const mine = armyMen(world, target);
+  const report = world.knowledge[target]?.enemyForceReports ?? {};
+  const theirsKnown = Object.values(report).filter(r => r.forceId.startsWith(`${proposer}_`)).reduce((s, r) => s + r.estimatedStrength, 0);
+  const theirs = theirsKnown || armyMen(world, proposer);
+  const busy = Object.values(world.territories).some(t =>
+    t.activeFront && (t.activeFront.attackerFactionId === target || t.ownerFactionId === target)
+    && t.activeFront.attackerFactionId !== proposer && t.ownerFactionId !== proposer);
+  const losing = ownedTerritories(world, target).length <= 2;
+  return mine < theirs * 1.15 || busy || losing;
+};
+
+// ---- the round settlement ----
+
+export interface EconomyEvent { factionId: FactionId; kind: string; territoryId?: TerritoryId; gold?: number; food?: number; unrest?: number }
+
+/** Round events: things that happen to a realm whether or not anyone planned them. */
+const EVENTS: { kind: string; weight: number; apply: (world: RegionalWorldState, f: FactionId, territoryId: TerritoryId) => Omit<EconomyEvent, 'factionId' | 'kind'> }[] = [
+  { kind: 'harvest', weight: 3, apply: () => ({ food: 160 }) },
+  { kind: 'caravan', weight: 3, apply: () => ({ gold: 120 }) },
+  { kind: 'ertum_find', weight: 1, apply: (w, _f, t) => (/광산|협곡|산록/.test(w.territories[t].name) ? { gold: 320 } : { gold: 90 }) },
+  { kind: 'plague', weight: 2, apply: () => ({ food: -120, unrest: 15 }) },
+  { kind: 'bandits', weight: 2, apply: () => ({ gold: -60, unrest: 12 }) },
+  { kind: 'festival', weight: 1, apply: () => ({ gold: -50, unrest: -20 }) },
+];
+
+const pickEvent = (world: RegionalWorldState, f: FactionId) => {
+  const total = EVENTS.reduce((s, e) => s + e.weight, 0);
+  let roll = rng(world, `event:${f}`) * total;
+  for (const e of EVENTS) { roll -= e.weight; if (roll <= 0) return e; }
+  return EVENTS[0];
+};
+
+/** The AI's statecraft: taxes by need, invest the surplus, keep the peace at home. */
+const aiPolicy = (world: RegionalWorldState, f: FactionId): void => {
+  const eco = world.economy!;
+  const t = eco.factions[f];
+  const owned = ownedTerritories(world, f);
+  const restless = owned.some(id => eco.territories[id].unrest > 60);
+  t.tax = restless ? 'low' : t.gold < 200 ? 'high' : 'normal';
+  if (t.gold > 1200) {
+    const best = owned
+      .filter(id => eco.territories[id].developed < MAX_DEVELOPED && eco.territories[id].unrest < 50)
+      .sort((a, b) => territoryYield(world, b).gold - territoryYield(world, a).gold)[0];
+    if (best) {
+      const cost = DEVELOP_COST[eco.territories[best].developed];
+      if (t.gold - cost > 400) { t.gold -= cost; eco.territories[best].developed += 1; }
+    }
+  }
+  // Fill out worn-down forces standing at home.
+  for (const force of Object.values(world.forces).filter(x => x.factionId === f).sort((a, b) => a.strength - b.strength)) {
+    const offer = reinforcement(world, force.id);
+    if (offer && t.gold - offer.cost > 300) { t.gold -= offer.cost; force.strength += offer.men; }
+  }
+};
+
+/** What reinforcing this force would give and cost now, or null if it cannot be done. */
+export const reinforcement = (world: RegionalWorldState, forceId: string): { men: number; cost: number } | null => {
+  const force = world.forces[forceId];
+  const eco = world.economy;
+  if (!force || !eco || force.status !== 'ready') return null;
+  if (world.territories[force.territoryId]?.ownerFactionId !== force.factionId) return null;
+  if (world.territories[force.territoryId].activeFront) return null;
+  if (eco.reinforcedThisRound?.includes(forceId)) return null;
+  const men = Math.min(REINFORCE_STEP, (force.maxStrength ?? FORCE_CAP) - force.strength);
+  if (men < 100) return null;
+  return { men, cost: Math.ceil(men * REINFORCE_GOLD_PER_MAN) };
+};
+
+/**
+ * Called once when a new round starts: income, upkeep and hunger, unrest and
+ * revolts, events, truce expiry. Returns what happened, for history.
+ */
+export const settleEconomyRound = (world: RegionalWorldState): EconomyEvent[] => {
+  const eco = world.economy;
+  if (!eco) return [];
+  const humanFactions = eco.humans;
+  const out: EconomyEvent[] = [];
+  eco.developedThisRound = [];
+  eco.reinforcedThisRound = [];
+  eco.truces = eco.truces.filter(t => t.untilRound >= world.round);
+
+  // Conquest unsettles: a territory that changed hands starts restless.
+  for (const t of Object.values(world.territories)) {
+    const h = eco.territories[t.id] ??= { unrest: 10, developed: 0, lastOwner: t.ownerFactionId };
+    if (h.lastOwner !== t.ownerFactionId) {
+      h.unrest = Math.max(h.unrest, CAPTURE_UNREST);
+      h.developed = Math.max(0, h.developed - 1);
+      h.lastOwner = t.ownerFactionId;
+    }
+  }
+
+  for (const f of world.factionOrder) {
+    const treasury = eco.factions[f] ??= { gold: START_GOLD, food: START_FOOD, tax: 'normal' };
+    const owned = ownedTerritories(world, f);
+    if (owned.length === 0 && armyMen(world, f) === 0) continue;
+    if (!humanFactions.includes(f)) aiPolicy(world, f);
+    const l = ledger(world, f);
+    treasury.gold = Math.max(0, treasury.gold + l.gold - l.pay);
+    treasury.food += l.food - l.upkeep;
+    // Hunger: an army without food melts away.
+    if (treasury.food < 0) {
+      for (const force of Object.values(world.forces).filter(x => x.factionId === f && x.strength > 1)) {
+        force.strength = Math.max(1, Math.floor(force.strength * 0.92));
+      }
+      out.push({ factionId: f, kind: 'hunger', food: treasury.food });
+      treasury.food = 0;
+    }
+    // Unrest drifts with the tax and cools where troops stand guard.
+    for (const id of owned) {
+      const h = eco.territories[id];
+      const garrison = Object.values(world.forces).some(x => x.factionId === f && x.territoryId === id && x.status === 'ready');
+      h.unrest = Math.max(0, Math.min(100, h.unrest + TAX_UNREST[treasury.tax] - (garrison ? 4 : 0)));
+      if (h.unrest >= REVOLT_AT) {
+        // A revolt: the year's taxes burn, the garrison bleeds, the anger spends itself.
+        treasury.gold = Math.max(0, treasury.gold - 150);
+        const guard = Object.values(world.forces).find(x => x.factionId === f && x.territoryId === id && x.strength > 1);
+        if (guard) guard.strength = Math.max(1, Math.floor(guard.strength * 0.85));
+        h.unrest = 50;
+        h.developed = Math.max(0, h.developed - 1);
+        out.push({ factionId: f, kind: 'revolt', territoryId: id });
+      }
+    }
+    // One event now and then.
+    if (owned.length > 0 && rng(world, `chance:${f}`) < 0.3) {
+      const e = pickEvent(world, f);
+      const territoryId = owned[Math.floor(rng(world, `where:${f}`) * owned.length)];
+      const fx = e.apply(world, f, territoryId);
+      treasury.gold = Math.max(0, treasury.gold + (fx.gold ?? 0));
+      treasury.food = Math.max(0, treasury.food + (fx.food ?? 0));
+      if (fx.unrest) eco.territories[territoryId].unrest = Math.max(0, Math.min(100, eco.territories[territoryId].unrest + fx.unrest));
+      out.push({ factionId: f, kind: e.kind, territoryId, ...fx });
+    }
+    treasury.gold = Math.round(treasury.gold);
+    treasury.food = Math.round(treasury.food);
+  }
+  return out;
+};
+
+export const recruitCost = (menAdded: number): number => Math.ceil(menAdded * RECRUIT_GOLD_PER_MAN);
