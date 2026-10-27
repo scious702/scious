@@ -105,6 +105,10 @@ export interface RegionalWorldState {
   economy?: import('./economy.ts').EconomyState;
   /** Hidden lives of the player's officers ("faction:commander"). Never shown; only their public traces are. */
   lives?: Record<string, import('./officer-lives.ts').OfficerLife>;
+  /** Where each ruler holds court; officers' reports ride there. */
+  courts?: Record<FactionId, TerritoryId>;
+  /** Officers' reports on the road, and those that arrived. */
+  couriers?: import('./officer-lives.ts').Courier[];
   /** Field battles each force has come through. Seasoned forces fight as veterans. Absent in older saves. */
   forceExperience?: Record<string, number>;
   /** Battles fought together in the center, by "faction:commanderA|commanderB". Absent in older saves. */

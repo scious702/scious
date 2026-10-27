@@ -10,7 +10,7 @@ import type { AbilityId, ArmyPlan, Tag } from '../arena/roster.ts';
 import { createBattle, runHeadless, type Battle } from '../arena/sim.ts';
 import { normalizeFieldPlan, type FieldBattleOrders, type FieldBattleSetup } from './field-battle.ts';
 import { RegionalCommandError } from './transitions.ts';
-import type { FactionId, RegionalWorldState } from './types.ts';
+import type { FactionId, RegionalWorldState, TerritoryId } from './types.ts';
 
 export interface OfficerLife { hidden: HiddenSelf; known: KnownItem[] }
 
@@ -148,4 +148,79 @@ export const learnFromReport = (world: RegionalWorldState, factionId: FactionId,
   const life = officerLife(world, factionId, commanderId);
   if (!life) return;
   for (const text of report.observed) life.known.push({ kind: 'observed', text, true: true, learnedAt: world.round });
+};
+
+// ---- couriers: a report takes as long as a rider to reach the court ----
+
+export interface Courier {
+  factionId: FactionId;
+  commanderId: string;
+  /** Where the battle was. */
+  territoryId: TerritoryId;
+  sentRound: number;
+  arriveRound: number;
+  report: MissionReport;
+  /** Arrived at court (the record has learned it). */
+  arrived: boolean;
+  /** The player has read it. */
+  read: boolean;
+}
+
+/** The court sits in the territory the ruler held first; if it falls, it moves to another own territory. */
+export const courtOf = (world: RegionalWorldState, factionId: FactionId): TerritoryId | undefined => {
+  const seat = world.courts?.[factionId];
+  if (seat && world.territories[seat]?.ownerFactionId === factionId) return seat;
+  return Object.values(world.territories).filter(t => t.ownerFactionId === factionId).map(t => t.id).sort()[0];
+};
+
+export const createCourts = (world: RegionalWorldState): Record<FactionId, TerritoryId> => {
+  const out: Record<FactionId, TerritoryId> = {};
+  for (const f of world.factionOrder) { const c = courtOf(world, f); if (c) out[f] = c; }
+  return out;
+};
+
+/** Steps between two territories along the map's adjacencies. */
+export const hops = (world: RegionalWorldState, from: TerritoryId, to: TerritoryId): number => {
+  if (from === to) return 0;
+  const seen = new Set([from]);
+  let frontier = [from];
+  for (let d = 1; frontier.length > 0 && d < 50; d++) {
+    const next: TerritoryId[] = [];
+    for (const id of frontier) for (const n of world.territories[id]?.adjacentTerritoryIds ?? []) {
+      if (n === to) return d;
+      if (!seen.has(n)) { seen.add(n); next.push(n); }
+    }
+    frontier = next;
+  }
+  return 50;
+};
+
+/** Rounds a rider needs from the battlefield to the court: next door is the same day, then a round per two steps. */
+export const courierRounds = (world: RegionalWorldState, factionId: FactionId, territoryId: TerritoryId): number => {
+  const court = courtOf(world, factionId);
+  if (!court) return 0;
+  return Math.max(0, Math.ceil((hops(world, court, territoryId) - 1) / 2));
+};
+
+/** Sends the report on its way; one that needs no road arrives at once. */
+export const sendCourier = (world: RegionalWorldState, factionId: FactionId, commanderId: string, territoryId: TerritoryId, report: MissionReport): Courier => {
+  const delay = courierRounds(world, factionId, territoryId);
+  const courier: Courier = { factionId, commanderId, territoryId, sentRound: world.round, arriveRound: world.round + delay, report, arrived: false, read: false };
+  (world.couriers ??= []).push(courier);
+  if (delay === 0) deliverCouriers(world);
+  return courier;
+};
+
+/** Reports whose rider reached the court: the officer's record learns what they showed. */
+export const deliverCouriers = (world: RegionalWorldState): Courier[] => {
+  const arrived: Courier[] = [];
+  for (const c of world.couriers ?? []) {
+    if (c.arrived || c.arriveRound > world.round) continue;
+    c.arrived = true;
+    learnFromReport(world, c.factionId, c.commanderId, c.report);
+    arrived.push(c);
+  }
+  // Keep the road short: read reports older than ten rounds are dropped.
+  if (world.couriers) world.couriers = world.couriers.filter(c => !c.read || world.round - c.arriveRound < 10);
+  return arrived;
 };

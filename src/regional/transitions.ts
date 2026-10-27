@@ -1,4 +1,5 @@
 import { recruitCost, settleEconomyRound } from './economy.ts';
+import { deliverCouriers } from './officer-lives.ts';
 import type {
   FactionId,
   ForceState,
@@ -496,6 +497,7 @@ export function advanceFactionPhase(
     }
     appendHistory(world, 'round_started', { round: world.round });
     for (const event of settleEconomyRound(world)) appendHistory(world, 'economy_event', { ...event });
+    for (const c of deliverCouriers(world)) appendHistory(world, 'courier_arrived', { factionId: c.factionId, commanderId: c.commanderId, territoryId: c.territoryId });
   } else {
     world.activeFactionIndex = nextIndex;
   }

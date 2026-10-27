@@ -105,7 +105,7 @@ const ACTIONS: Record<string, Action> = {
   'map-fit': () => mapFit(),
   // dialogs
   modal: el => game.setModal(el.dataset.modal as 'menu' | 'factions' | 'chronicle' | 'statecraft'),
-  'modal-close': () => game.setModal(null),
+  'modal-close': () => game.closeModal(),
   'copy-summary': async el => {
     try { await navigator.clipboard.writeText(summaryText()); el.textContent = '복사됨'; } catch { el.textContent = '복사 실패'; }
   },

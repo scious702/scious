@@ -1,5 +1,5 @@
 import type { ProposedCommand } from './ai.ts';
-import { delegatedReport, learnFromReport } from './officer-lives.ts';
+import { delegatedReport, sendCourier, type Courier } from './officer-lives.ts';
 import type { MissionReport } from '../delegation/campaign.ts';
 import {
   DEVELOP_COST, FEAST_COST, FEAST_UNREST, GIFT_COST, MAX_DEVELOPED, MAX_GOODWILL, mercenaries, reinforcement, TRUCE_COST, TRUCE_ROUNDS, truceBetween, wouldAcceptTruce, type TaxLevel,
@@ -1724,6 +1724,22 @@ function hearGeneral(session: HumanPlaySession, setup: FieldBattleSetup, orders:
   session.lastGeneralReport = undefined;
   const report = delegatedReport(session.world, session.playerFactionId, setup, orders, battle);
   if (!report) return;
-  learnFromReport(session.world, session.playerFactionId, setup.forceCommanderId, report);
-  session.lastGeneralReport = { commanderId: setup.forceCommanderId, report };
+  const courier = sendCourier(session.world, session.playerFactionId, setup.forceCommanderId, setup.territoryId, report);
+  if (courier.arrived) { courier.read = true; session.lastGeneralReport = { commanderId: setup.forceCommanderId, report }; }
+}
+
+/** Reports that reached the court and the player has not read yet, oldest first. */
+export function unreadCourierReports(session: HumanPlaySession): Courier[] {
+  return (session.world.couriers ?? []).filter(c => c.factionId === session.playerFactionId && c.arrived && !c.read);
+}
+
+/** Reports still on the road (the player knows a rider is coming, not what it says). */
+export function couriersOnTheRoad(session: HumanPlaySession): { commanderId: string; territoryId: TerritoryId; arriveRound: number }[] {
+  return (session.world.couriers ?? []).filter(c => c.factionId === session.playerFactionId && !c.arrived)
+    .map(({ commanderId, territoryId, arriveRound }) => ({ commanderId, territoryId, arriveRound }));
+}
+
+export function markCourierRead(session: HumanPlaySession, courier: Courier): void {
+  if (!(session.world.couriers ?? []).includes(courier)) throw new RegionalCommandError('unknown report');
+  courier.read = true;
 }

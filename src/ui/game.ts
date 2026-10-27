@@ -45,7 +45,7 @@ import { describeResult, factionName } from './text.ts';
 import type { MissionReport } from '../delegation/campaign.ts';
 import type { ArmyPlan } from '../arena/roster.ts';
 import {
-  TAX_NAME, TRUCE_ROUNDS, createEconomy, createOfficerLives, delegateFieldBattle, officerLife, developHumanTerritory, reinforceHumanForce, hireHumanMercenaries, sendHumanGift, holdHumanFeast, proposeHumanTruce, setHumanTax, type TaxLevel,
+  TAX_NAME, TRUCE_ROUNDS, createEconomy, createOfficerLives, createCourts, couriersOnTheRoad, markCourierRead, unreadCourierReports, delegateFieldBattle, officerLife, developHumanTerritory, reinforceHumanForce, hireHumanMercenaries, sendHumanGift, holdHumanFeast, proposeHumanTruce, setHumanTax, type TaxLevel,
 } from '../regional/index.ts';
 
 const statecraftError = (e: unknown): string => {
@@ -178,6 +178,7 @@ export class Game {
     };
     this.session.world.economy = createEconomy(this.session.world, [playerFactionId]);
     this.session.world.lives = createOfficerLives(this.session.world, playerFactionId);
+    this.session.world.courts = createCourts(this.session.world);
     const before = this.view;
     const opening = advanceToPlayerPhase(this.session);
     this.absorbDevelopments(opening.publicDevelopments, before);
@@ -235,7 +236,7 @@ export class Game {
   // ---- officers ----
 
   /** The last report of an officer who was handed a battle, until the player closes it. */
-  generalReport: { commanderId: string; report: MissionReport } | null = null;
+  generalReport: { commanderId: string; report: MissionReport; late?: number } | null = null;
 
   canDelegate(setup: FieldBattleSetup): boolean {
     return Boolean(this.session && officerLife(this.session.world, this.session.playerFactionId, setup.forceCommanderId));
@@ -248,10 +249,35 @@ export class Game {
   /** After a battle settles: if an officer was handed it, their report opens. */
   private takeGeneralReport(): void {
     const r = this.session?.lastGeneralReport;
-    if (!r) return;
+    if (!r) {
+      // Sent from afar: the rider is on the road.
+      const road = this.session ? couriersOnTheRoad(this.session).filter(c => c.arriveRound > this.session!.world.round) : [];
+      const latest = road.at(-1);
+      if (latest && this.session) {
+        const name = this.session.world.territories[latest.territoryId]?.name.split(' · ').at(-1) ?? '';
+        this.message += ` 맡긴 장군의 전령이 ${name}에서 출발했습니다. R${latest.arriveRound}쯤 도착합니다.`;
+      }
+      return;
+    }
     this.session!.lastGeneralReport = undefined;
     this.generalReport = r;
     this.modal = 'general-report';
+  }
+
+  /** Opens the next report a rider brought to court, if any. Returns true when it did. */
+  openNextCourier(): boolean {
+    if (!this.session) return false;
+    const next = unreadCourierReports(this.session)[0];
+    if (!next) return false;
+    markCourierRead(this.session, next);
+    this.generalReport = { commanderId: next.commanderId, report: next.report, late: next.arriveRound - next.sentRound };
+    this.modal = 'general-report';
+    return true;
+  }
+
+  closeModal(): void {
+    if (this.modal === 'general-report' && this.openNextCourier()) { this.onChange(); return; }
+    this.setModal(null);
   }
 
   // ---- statecraft ----
@@ -386,6 +412,7 @@ export class Game {
         ? `${factionName(advanced.winnerFactionId)}이(가) 캠페인 승리 조건을 달성했습니다.`
         : `다른 세력 ${advanced.aiPhasesResolved}곳의 차례가 끝났습니다. 다시 당신의 차례입니다.`;
       this.selectFirstReadyForce();
+      this.openNextCourier();
     } catch (error) {
       this.message = `턴 진행 실패: ${errorText(error)}`;
     }
@@ -469,6 +496,7 @@ export class Game {
       if (result.advance.winnerFactionId) this.message += ` ${factionName(result.advance.winnerFactionId)}이(가) 캠페인 승리 조건을 달성했습니다.`;
       else if (result.advance.playerTurnReady) this.message += ' 다시 당신의 차례입니다.';
       this.selectFirstReadyForce();
+      if (!this.generalReport || this.modal !== 'general-report') this.openNextCourier();
     } catch (error) {
       this.message = `방어전 처리 실패: ${errorText(error)}`;
     }

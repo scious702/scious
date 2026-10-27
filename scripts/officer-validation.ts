@@ -10,6 +10,12 @@ import {
   buildHumanPlayView,
   createHumanScenarioWorld,
   createOfficerLives,
+  courierRounds,
+  createCourts,
+  deliverCouriers,
+  hops,
+  sendCourier,
+  unreadCourierReports,
   delegateFieldBattle,
   delegatedReport,
   executeHumanCommand,
@@ -130,4 +136,26 @@ check('OF05_SAME_SEED_SAME_STORY', () => {
   assert.equal(run(), run());
 });
 
-console.log(`Officers: ${passed}/5 PASS`);
+check('OF06_REPORTS_TAKE_AS_LONG_AS_THE_RIDER', () => {
+  const s = session(1);
+  s.world.courts = createCourts(s.world);
+  const court = s.world.courts.cardora;
+  const ids = Object.keys(s.world.territories);
+  const far = ids.reduce((a, b) => (hops(s.world, court, b) > hops(s.world, court, a) ? b : a));
+  const near = s.world.territories[court].adjacentTerritoryIds[0];
+  assert.equal(courierRounds(s.world, 'cardora', near), 0, 'next door arrives at once');
+  const delay = courierRounds(s.world, 'cardora', far);
+  assert.ok(delay >= 2, `far battle delay ${delay}`);
+  const commander = Object.values(s.world.forces).find(f => f.factionId === 'cardora')!.commanderId;
+  const report = { observed: ['시험: 멀리서 싸웠다.'] } as never;
+  const before = officerDossier(s.world, 'cardora', commander).length;
+  sendCourier(s.world, 'cardora', commander, far, report);
+  assert.equal(officerDossier(s.world, 'cardora', commander).length, before, 'nothing known before the rider arrives');
+  assert.equal(unreadCourierReports(s).length, 0);
+  for (let i = 0; i < delay; i++) { s.world.round += 1; deliverCouriers(s.world); }
+  assert.equal(officerDossier(s.world, 'cardora', commander).length, before + 1, 'learned on arrival');
+  assert.equal(unreadCourierReports(s).length, 1);
+  validateRegionalWorldState(s.world);
+});
+
+console.log(`Officers: ${passed}/6 PASS`);

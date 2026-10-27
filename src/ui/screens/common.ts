@@ -1,6 +1,6 @@
 // Pieces every in-game screen shares: the top bar and the menu dialogs.
 import {
-  DEVELOP_COST, HUMAN_SCENARIOS, FEAST_COST, GIFT_COST, MAX_DEVELOPED, MAX_GOODWILL, TAX_NAME, TRUCE_COST, TRUCE_ROUNDS, buildHumanPublicDevelopments, eventLine, ledger,
+  DEVELOP_COST, HUMAN_SCENARIOS, FEAST_COST, GIFT_COST, MAX_DEVELOPED, MAX_GOODWILL, TAX_NAME, TRUCE_COST, TRUCE_ROUNDS, buildHumanPublicDevelopments, couriersOnTheRoad, eventLine, ledger,
   territoryYield, truceBetween, type TaxLevel,
 } from '../../regional/index.ts';
 import { AUTONOMY_NAME } from '../../delegation/campaign.ts';
@@ -24,6 +24,12 @@ const treasuryStats = (game: Game): string => {
   const l = ledger(world, game.view.playerFactionId);
   return `<div class="top-stat treasury"><small>금 · 세율 ${TAX_NAME[t.tax]}</small><b>${t.gold}</b><small class="${l.netGold < 0 ? 'hungry' : ''}">${l.netGold >= 0 ? '+' : ''}${l.netGold}</small></div>
     <div class="top-stat"><small>식량</small><b>${t.food}</b><small class="${l.net < 0 ? 'hungry' : ''}">${l.net >= 0 ? '+' : ''}${l.net}</small></div>`;
+};
+
+const roadStat = (game: Game): string => {
+  if (!game.session) return '';
+  const road = couriersOnTheRoad(game.session);
+  return road.length ? `<div class="top-stat" title="맡긴 전투의 보고를 가져오는 전령"><small>오는 전령</small><b>${road.length}</b><small>R${Math.min(...road.map(c => c.arriveRound))}</small></div>` : '';
 };
 
 const unrestWord = (u: number): string => u >= 70 ? '봉기 직전' : u >= 50 ? '들끓음' : u >= 30 ? '불만' : '평온';
@@ -80,6 +86,7 @@ export const topBar = (game: Game): string => {
     <div class="top-stat"><small>라운드</small><b>${view.round}</b></div>
     <div class="top-stat"><small>명령력</small><b>${view.commandBudget}/${view.maxCommandBudget}</b>${pips(view.commandBudget, view.maxCommandBudget)}</div>
     ${treasuryStats(game)}
+    ${roadStat(game)}
     <div class="top-stat"><small>목표 · ${esc(goalLabel(game.scenarioId))}</small><b>${esc(goalProgress(view, game.scenarioId))}</b></div>
     <div class="top-spacer"></div>
     ${game.session?.world.economy ? '<button class="ghost" data-act="modal" data-modal="statecraft">국정</button>' : ''}
@@ -133,7 +140,9 @@ export const modalOverlay = (game: Game): string | undefined => {
   if (game.modal === 'general-report' && game.generalReport) {
     const { commanderId, report: r } = game.generalReport;
     const name = commanderName(view.playerFactionId, commanderId);
+    const late = game.generalReport.late ?? 0;
     return dialog(`${name}의 보고`, `
+      ${late > 0 ? `<p class="muted">전령이 ${late}라운드 걸려 도착했습니다. 그동안 전선은 이미 바뀌었을 수 있습니다.</p>` : ''}
       <p class="message">${esc(r.summary)}</p>
       <h3 class="slot-title">공식 보고 <small>${esc(AUTONOMY_NAME[r.autonomy])}(으)로 맡김</small></h3>
       <ul class="intel">${r.official.map(l => `<li>${esc(l)}</li>`).join('')}</ul>
