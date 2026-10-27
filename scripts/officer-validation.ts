@@ -10,6 +10,11 @@ import {
   buildHumanPlayView,
   createHumanScenarioWorld,
   createOfficerLives,
+  appointFrontCommander,
+  defaultFieldPlan,
+  endHumanPlayerPhase,
+  humanDefenseSetup,
+  resolveHumanDefense,
   courierRounds,
   createCourts,
   deliverCouriers,
@@ -158,4 +163,31 @@ check('OF06_REPORTS_TAKE_AS_LONG_AS_THE_RIDER', () => {
   validateRegionalWorldState(s.world);
 });
 
-console.log(`Officers: ${passed}/6 PASS`);
+const frontCampaign = (seed: number, faction: string, rounds: number) => {
+  const s = session(seed, faction);
+  s.world.courts = createCourts(s.world);
+  for (const f of Object.values(s.world.forces).filter(x => x.factionId === faction)) appointFrontCommander(s, f.id, seed % 2 ? 'full' : 'limited');
+  const kinds: string[] = [];
+  for (let r = 0; r < rounds; r++) {
+    let adv = endHumanPlayerPhase(s);
+    kinds.push(...(s.lastFrontActions ?? []).map(a => a.kind));
+    while (adv.awaitingDefense) {
+      const setup = humanDefenseSetup(s);
+      adv = resolveHumanDefense(s, delegateFieldBattle(s.world, faction, setup, defaultFieldPlan(setup), 'limited')).advance;
+    }
+    if (adv.winnerFactionId || adv.defeatReason) break;
+  }
+  validateRegionalWorldState(s.world);
+  return { kinds, world: serializeRegionalWorldState(s.world) };
+};
+
+check('OF07_FRONT_COMMANDERS_RUN_THEIR_FORCES', () => {
+  const all: string[] = [];
+  for (const [seed, faction] of [[1, 'varken'], [2, 'serat'], [3, 'cardora']] as const) all.push(...frontCampaign(seed, faction, 8).kinds);
+  assert.ok(all.includes('ATTACK'), 'someone attacked');
+  assert.ok(new Set(all).size >= 2, `varied actions: ${[...new Set(all)].join()}`);
+  console.log(`  actions: ${['ATTACK', 'SCOUT', 'REST', 'HOLD'].map(k => `${k} ${all.filter(x => x === k).length}`).join(', ')}`);
+  assert.equal(frontCampaign(1, 'varken', 6).world, frontCampaign(1, 'varken', 6).world, 'same seed, same war');
+});
+
+console.log(`Officers: ${passed}/7 PASS`);

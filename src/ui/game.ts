@@ -45,8 +45,19 @@ import { describeResult, factionName } from './text.ts';
 import type { MissionReport } from '../delegation/campaign.ts';
 import type { ArmyPlan } from '../arena/roster.ts';
 import {
-  TAX_NAME, TRUCE_ROUNDS, createEconomy, createOfficerLives, createCourts, couriersOnTheRoad, markCourierRead, unreadCourierReports, delegateFieldBattle, officerLife, developHumanTerritory, reinforceHumanForce, hireHumanMercenaries, sendHumanGift, holdHumanFeast, proposeHumanTruce, setHumanTax, type TaxLevel,
+  TAX_NAME, TRUCE_ROUNDS, appointFrontCommander, defaultFieldPlan, dismissFrontCommander, createEconomy, createOfficerLives, createCourts, couriersOnTheRoad, markCourierRead, unreadCourierReports, delegateFieldBattle, officerLife, developHumanTerritory, reinforceHumanForce, hireHumanMercenaries, sendHumanGift, holdHumanFeast, proposeHumanTruce, setHumanTax, type TaxLevel,
 } from '../regional/index.ts';
+import type { FrontAction } from '../regional/index.ts';
+import { CAMPAIGN_FACTION_CONTENT } from '../regional/campaign-content.ts';
+
+const FRONT_VERB = { ATTACK: '공격', REST: '휴식', SCOUT: '정찰', HOLD: '대기' } as const;
+const frontSummary = (session: HumanPlaySession, actions: FrontAction[]): string => actions.length === 0 ? '' :
+  `전선 사령관: ${actions.map(a => `${commanderLabel(session, a.forceId)} ${FRONT_VERB[a.kind]}${a.targetTerritoryId ? `(${session.world.territories[a.targetTerritoryId]?.name.split(' · ').at(-1)})` : ''} — ${a.reason}`).join(', ')}. `;
+
+const commanderLabel = (session: HumanPlaySession, forceId: string): string => {
+  const f = session.world.forces[forceId];
+  return f ? (CAMPAIGN_FACTION_CONTENT[f.factionId]?.commanders[f.commanderId]?.name ?? f.commanderId) : forceId;
+};
 
 const statecraftError = (e: unknown): string => {
   const m = e instanceof Error ? e.message : String(e);
@@ -260,6 +271,7 @@ export class Game {
       return;
     }
     this.session!.lastGeneralReport = undefined;
+    markCourierRead(this.session!, r.courier);
     this.generalReport = r;
     this.modal = 'general-report';
   }
@@ -278,6 +290,19 @@ export class Game {
   closeModal(): void {
     if (this.modal === 'general-report' && this.openNextCourier()) { this.onChange(); return; }
     this.setModal(null);
+  }
+
+  appoint(forceId: string, autonomy: 'limited' | 'full' | null): void {
+    if (!this.session || this.battleLocked) return;
+    try {
+      if (autonomy) appointFrontCommander(this.session, forceId, autonomy);
+      else dismissFrontCommander(this.session, forceId);
+      const name = commanderLabel(this.session, forceId);
+      this.message = autonomy
+        ? `${name}을(를) 전선 사령관으로 임명했습니다. 턴을 마칠 때 남은 명령력으로 스스로 움직입니다.`
+        : `${name}의 전선 사령관 임명을 거두었습니다.`;
+    } catch (e) { this.message = statecraftError(e); }
+    this.onChange();
   }
 
   // ---- statecraft ----
@@ -402,6 +427,8 @@ export class Game {
       this.clearFlash();
       const before = this.view;
       const advanced = endHumanPlayerPhase(this.session);
+      const front = this.session.lastFrontActions ?? [];
+      this.session.lastGeneralReport = undefined;
       this.pendingAttack = null;
       this.field = null;
       this.selectedForceId = null;
@@ -410,7 +437,7 @@ export class Game {
       if (this.awaitDefense(advanced, before)) { this.onChange(); return; }
       this.message = advanced.winnerFactionId
         ? `${factionName(advanced.winnerFactionId)}이(가) 캠페인 승리 조건을 달성했습니다.`
-        : `다른 세력 ${advanced.aiPhasesResolved}곳의 차례가 끝났습니다. 다시 당신의 차례입니다.`;
+        : `${frontSummary(this.session, front)}다른 세력 ${advanced.aiPhasesResolved}곳의 차례가 끝났습니다. 다시 당신의 차례입니다.`;
       this.selectFirstReadyForce();
       this.openNextCourier();
     } catch (error) {
@@ -464,6 +491,12 @@ export class Game {
     this.field = { kind: 'defense', setup, before };
     const territory = this.session.world.territories[setup.territoryId];
     this.message = `${factionName(this.session.pendingDefense!.attackerFactionId)}이(가) ${territory?.name ?? ''}의 아군을 공격해 옵니다. 방어전을 치릅니다.`;
+    // A force under a front commander: the commander takes the defense.
+    const post = this.session.world.appointments?.[this.session.pendingDefense!.defenderForceId];
+    if (post && this.canDelegate(setup)) {
+      this.finishDefense(this.field, this.delegateOrders(setup, defaultFieldPlan(setup), post.autonomy));
+      return true;
+    }
     this.onField?.(this.field);
     return true;
   }

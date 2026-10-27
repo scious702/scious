@@ -404,3 +404,6 @@ span.seat { align-self: center; font-size: 12px; }
 .dossier { margin-top: 8px; }
 .dossier summary { cursor: pointer; font-weight: 600; }
 .dossier small { color: #c9b98a; margin-right: 4px; }
+.appoint { margin-top: 10px; padding: 8px; border: 1px solid rgba(241,230,196,.18); border-radius: 6px; }
+.appoint .row { display: flex; gap: 6px; }
+.badge { background: #6b4f1d; color: #f0d27a; padding: 0 5px; border-radius: 4px; font-size: .75em; }

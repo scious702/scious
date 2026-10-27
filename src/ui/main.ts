@@ -99,6 +99,7 @@ const ACTIONS: Record<string, Action> = {
   hire: el => game.hire(el.dataset.id!),
   gift: el => game.gift(el.dataset.id as FactionId),
   feast: el => game.feast(el.dataset.id as TerritoryId),
+  appoint: el => game.appoint(el.dataset.force!, (el.dataset.id || null) as 'limited' | 'full' | null),
   develop: el => game.develop(el.dataset.id as TerritoryId),
   truce: el => game.proposeTruce(el.dataset.id as FactionId),
   'map-zoom': el => mapZoom(el.dataset.dir === 'out' ? 'out' : 'in'),

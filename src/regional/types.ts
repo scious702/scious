@@ -109,6 +109,8 @@ export interface RegionalWorldState {
   courts?: Record<FactionId, TerritoryId>;
   /** Officers' reports on the road, and those that arrived. */
   couriers?: import('./officer-lives.ts').Courier[];
+  /** Forces the player put under a front commander: they act on their commander's judgment at the end of the player's phase. */
+  appointments?: Record<string, { autonomy: 'limited' | 'full'; sinceRound: number }>;
   /** Field battles each force has come through. Seasoned forces fight as veterans. Absent in older saves. */
   forceExperience?: Record<string, number>;
   /** Battles fought together in the center, by "faction:commanderA|commanderB". Absent in older saves. */

@@ -1,5 +1,6 @@
 import type { ProposedCommand } from './ai.ts';
-import { delegatedReport, sendCourier, type Courier } from './officer-lives.ts';
+import { delegateFieldBattle, delegatedReport, officerLife, sendCourier, type Courier } from './officer-lives.ts';
+import { defaultFieldPlan } from './field-battle.ts';
 import type { MissionReport } from '../delegation/campaign.ts';
 import {
   DEVELOP_COST, FEAST_COST, FEAST_UNREST, GIFT_COST, MAX_DEVELOPED, MAX_GOODWILL, mercenaries, reinforcement, TRUCE_COST, TRUCE_ROUNDS, truceBetween, wouldAcceptTruce, type TaxLevel,
@@ -98,7 +99,9 @@ export interface HumanPlaySession {
   /** Battles between AI factions are fought unseen on the field battle rules too (instead of the formula). */
   fieldBattlesForAll?: boolean;
   /** The last report from an officer who was handed a battle (for the screen; not part of the world). */
-  lastGeneralReport?: { commanderId: string; report: MissionReport };
+  lastGeneralReport?: { commanderId: string; report: MissionReport; courier: Courier };
+  /** What the front commanders did at the end of the last player phase (for the screen). */
+  lastFrontActions?: FrontAction[];
 }
 
 export interface HumanDefenseContact {
@@ -1604,6 +1607,7 @@ export function endHumanPlayerPhase(session: HumanPlaySession): HumanAdvanceResu
   if (session.pendingBattleContact) {
     throw new RegionalCommandError('pending battle contact must be resolved before ending the player phase');
   }
+  session.lastFrontActions = runFrontCommanders(session);
   advanceFactionPhase(session.world, {
     rotateFactionOrderOnNewRound: session.rotateFactionOrderEachRound,
   });
@@ -1725,7 +1729,7 @@ function hearGeneral(session: HumanPlaySession, setup: FieldBattleSetup, orders:
   const report = delegatedReport(session.world, session.playerFactionId, setup, orders, battle);
   if (!report) return;
   const courier = sendCourier(session.world, session.playerFactionId, setup.forceCommanderId, setup.territoryId, report);
-  if (courier.arrived) { courier.read = true; session.lastGeneralReport = { commanderId: setup.forceCommanderId, report }; }
+  if (courier.arrived) session.lastGeneralReport = { commanderId: setup.forceCommanderId, report, courier };
 }
 
 /** Reports that reached the court and the player has not read yet, oldest first. */
@@ -1742,4 +1746,83 @@ export function couriersOnTheRoad(session: HumanPlaySession): { commanderId: str
 export function markCourierRead(session: HumanPlaySession, courier: Courier): void {
   if (!(session.world.couriers ?? []).includes(courier)) throw new RegionalCommandError('unknown report');
   courier.read = true;
+}
+
+// ---- front commanders: an officer runs a force on their own judgment ----
+
+export interface FrontAction { forceId: string; commanderId: string; kind: 'ATTACK' | 'REST' | 'SCOUT' | 'HOLD'; targetTerritoryId?: TerritoryId; reason: string }
+
+export function appointFrontCommander(session: HumanPlaySession, forceId: string, autonomy: 'limited' | 'full'): void {
+  const force = session.world.forces[forceId];
+  if (!force || force.factionId !== session.playerFactionId) throw new RegionalCommandError('appoint only over your own force');
+  if (!officerLife(session.world, session.playerFactionId, force.commanderId)) throw new RegionalCommandError('this officer has no record');
+  (session.world.appointments ??= {})[forceId] = { autonomy, sinceRound: session.world.round };
+}
+
+export function dismissFrontCommander(session: HumanPlaySession, forceId: string): void {
+  if (session.world.appointments) delete session.world.appointments[forceId];
+}
+
+/**
+ * At the end of the player's phase, each appointed force that has not acted
+ * does what its commander thinks best, from what the player's side knows.
+ * Battles are fought by the commander; their reports come by courier.
+ * Uses the command budget the player left.
+ */
+export function runFrontCommanders(session: HumanPlaySession): FrontAction[] {
+  const { world, playerFactionId } = session;
+  const out: FrontAction[] = [];
+  const ids = Object.keys(world.appointments ?? {}).sort();
+  for (const forceId of ids) {
+    const force = world.forces[forceId];
+    const post = world.appointments![forceId];
+    if (!force || force.factionId !== playerFactionId) { delete world.appointments![forceId]; continue; }
+    const life = officerLife(world, playerFactionId, force.commanderId);
+    if (!life) continue;
+    const legal = listHumanLegalCommands(session).filter(c => c.forceId === forceId);
+    if (legal.length === 0) continue;
+    const h = life.hidden;
+    const bold = h.tags.includes('aggressive') || h.ambition > 0.6;
+    const careful = h.tags.includes('cautious');
+    const need = careful ? 1.3 : bold ? 0.8 : 1.05;
+    const reports = world.knowledge[playerFactionId]?.enemyForceReports ?? {};
+    const enemyAt = (t: TerritoryId) => Object.values(reports).filter(r => r.believedTerritoryId === t).reduce((s, r) => s + r.estimatedStrength, 0);
+    const act = (kind: FrontAction['kind'], reason: string, targetTerritoryId?: TerritoryId) =>
+      out.push({ forceId, commanderId: force.commanderId, kind, reason, ...(targetTerritoryId ? { targetTerritoryId } : {}) });
+
+    const attacks = legal.filter(c => c.kind === 'ATTACK')
+      .map(c => ({ c, foe: enemyAt(c.targetTerritoryId) }))
+      .filter(x => x.foe === 0 ? bold || force.strength > 2500 : force.strength >= x.foe * need)
+      .sort((a, b) => a.foe - b.foe || a.c.targetTerritoryId.localeCompare(b.c.targetTerritoryId));
+    const rest = legal.find(c => c.kind === 'REST');
+    const scout = legal.find(c => c.kind === 'SCOUT');
+    const worn = force.maxStrength !== undefined && force.strength < force.maxStrength * (careful ? 0.75 : 0.55);
+    try {
+      if (worn && rest) {
+        executeHumanCommand(session, rest);
+        act('REST', '병력을 추스른다');
+      } else if (attacks.length > 0) {
+        const { c, foe } = attacks[0];
+        const contact = beginHumanBattleContact(session, c);
+        if (contact.kind === 'battle_contact') {
+          const setup = humanFieldBattleSetup(session);
+          const orders = delegateFieldBattle(world, playerFactionId, setup, defaultFieldPlan(setup), post.autonomy);
+          executeHumanCommand(session, { ...c, fieldBattle: orders });
+        } else executeHumanCommand(session, c);
+        act('ATTACK', foe === 0 ? '적이 보이지 않는 틈을 노린다' : '이길 만하다고 본다', c.targetTerritoryId);
+      } else if (scout && careful) {
+        executeHumanCommand(session, scout);
+        act('SCOUT', '먼저 살핀다', scout.targetTerritoryId);
+      } else if (scout && Object.keys(reports).length === 0) {
+        executeHumanCommand(session, scout);
+        act('SCOUT', '적이 어디 있는지 모른다', scout.targetTerritoryId);
+      } else {
+        act('HOLD', careful ? '때가 아니라고 본다' : '마땅한 상대가 없다');
+      }
+    } catch {
+      act('HOLD', '명령력이 남지 않았다');
+    }
+  }
+  if (out.length) appendRegionalHistory(world, 'front_commanders_acted', { actions: out.map(a => `${a.forceId}:${a.kind}:${a.targetTerritoryId ?? ''}`) });
+  return out;
 }

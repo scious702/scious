@@ -32,7 +32,7 @@ const roster = (game: Game, view: HumanPlayView, legal: HumanLegalCommand[]): st
     const state = force.status === 'routed' ? 'routed' : ready ? 'ready' : 'done';
     return `<button class="roster-item ${state} ${game.selectedForceId === force.id ? 'selected' : ''}" data-act="force" data-id="${force.id}">
       ${portrait(view.playerFactionId, force.commanderId, name, 'sm')}
-      <span class="roster-copy"><b>${esc(name)}</b><small>${forceRole(force.id)} · ${esc(territoryName(view, force.territoryId).split(' · ').at(-1)!)}</small></span>
+      <span class="roster-copy"><b>${esc(name)}${game.session?.world.appointments?.[force.id] ? ' <small class="badge">사령관</small>' : ''}</b><small>${forceRole(force.id)} · ${esc(territoryName(view, force.territoryId).split(' · ').at(-1)!)}</small></span>
       <span class="roster-num"><b>${num(force.strength)}</b><small>${ready ? '명령 가능' : forceStatusName(force)}</small></span>
     </button>`;
   }).join('');
@@ -154,6 +154,20 @@ const orderButton = (game: Game, view: HumanPlayView, legal: HumanLegalCommand[]
     <b>${commandName(c)}</b><span>${esc(territoryName(view, c.targetTerritoryId).split(' · ').at(-1)!)}</span><small>명령력 ${commandCost(c)}${extra}</small></button>`;
 };
 
+/** Appoint the selected force's commander as front commander, or call them back. */
+const appointBox = (game: Game, forceId: string): string => {
+  const world = game.session?.world;
+  if (!world?.lives) return '';
+  const post = world.appointments?.[forceId];
+  return post
+    ? `<div class="appoint"><b>전선 사령관</b> · ${post.autonomy === 'full' ? '전권 위임' : '제한적 재량'} · R${post.sinceRound}부터
+        <p class="muted">턴을 마칠 때 남은 명령력으로 스스로 공격·정찰·휴식을 정합니다. 전투도 직접 치르고, 보고는 전령으로 옵니다.</p>
+        <button class="ghost" data-act="appoint" data-force="${forceId}" data-id="">임명 거두기</button></div>`
+    : `<div class="appoint"><b>전선 사령관으로 임명</b>
+        <p class="muted">이 부대를 장군의 판단에 맡깁니다. 무엇을 할지는 그 사람의 성향이 정합니다.</p>
+        <div class="row"><button data-act="appoint" data-force="${forceId}" data-id="limited">제한적 재량</button><button data-act="appoint" data-force="${forceId}" data-id="full">전권 위임</button></div></div>`;
+};
+
 const KIND_NAME = { record: '기록', reputation: '평판', rumor: '소문', observed: '직접 확인' } as const;
 
 /** What the player knows of the selected force's commander: records, reputation, rumors, and what they saw. */
@@ -176,7 +190,7 @@ export const strategyFrame = (game: Game): Frame => {
     <p class="message" role="status">${esc(game.message)}</p>
     ${selected ? territoryDetail(view, selected) : factionBrief(game, view)}
     ${force && commander?.oneLine && !selected ? `<p class="flavor">${esc(commander.oneLine)}</p>` : ''}
-    ${force && game.session ? dossierHtml(game, force.commanderId) : ''}
+    ${force && game.session ? dossierHtml(game, force.commanderId) + appointBox(game, force.id) : ''}
     ${view.defeatReason ? `<p class="message bad">캠페인 종료 · ${view.defeatReason === 'no_forces' ? '지휘할 부대를 잃었습니다.' : '영지와 전선을 모두 잃었습니다.'}</p>` : ''}`;
   return {
     screen: 'strategy',

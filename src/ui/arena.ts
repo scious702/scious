@@ -4,7 +4,7 @@
 // back to the campaign). Like Game, it never touches the DOM.
 import { COMMANDERS, DEFAULT_PLAYER_PLAN, ENEMY_PRESETS, SLOTS, type ArmyPlan, type Commander, type EnemyPreset, type Slot, type Stance, type UnitKind } from '../arena/roster.ts';
 import { TERRAINS, TICKS_PER_SECOND, choose, createBattle, orderFree, step, type Battle, type BattleOptions, type Lane } from '../arena/sim.ts';
-import { normalizeFieldPlan, type FieldBattleOrders, type FieldBattleSetup } from '../regional/index.ts';
+import { defaultFieldPlan, normalizeFieldPlan, type FieldBattleOrders, type FieldBattleSetup } from '../regional/index.ts';
 
 export type ArenaPhase = 'setup' | 'battle' | 'result';
 export const SPEEDS = [0, 1, 2, 4, 8] as const;
@@ -25,20 +25,7 @@ export interface CampaignBattle {
   delegate?: (plan: ArmyPlan[], autonomy: 'strict' | 'limited' | 'full') => FieldBattleOrders;
 }
 
-/** Default plan for a campaign battle: force commander leads the center, healthy officers fill the rest. */
-const campaignPlan = (setup: FieldBattleSetup): ArmyPlan[] => {
-  const free = setup.roster.filter(c => c.id !== setup.forceCommanderId && !setup.unavailable.includes(c.id)).map(c => c.id);
-  const seats: Record<Slot, string[]> = {
-    center: [setup.forceCommanderId, free[0] ?? '', free[1] ?? ''],
-    left: [free[2] ?? ''],
-    right: [free[3] ?? ''],
-    free1: [],
-    free2: [],
-  };
-  // Defending: the line holds its ground and lets the enemy come.
-  const stance = (p: ArmyPlan): Stance => setup.role === 'defender' && !p.slot.startsWith('free') ? 'hold' : p.stance;
-  return DEFAULT_PLAYER_PLAN.map(p => ({ ...p, stance: stance(p), men: setup.men[p.slot], veteran: setup.veteran, commanders: seats[p.slot] }));
-};
+const campaignPlan = defaultFieldPlan;
 
 export class Arena {
   active = false;

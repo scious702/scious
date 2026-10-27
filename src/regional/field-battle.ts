@@ -3,6 +3,7 @@
 // battle from the same seed, plan and recorded inputs and reads the outcome.
 import {
   COMMANDERS,
+  DEFAULT_PLAYER_PLAN,
   ENEMY_PRESETS,
   SLOTS,
   UNIT_KINDS,
@@ -11,6 +12,7 @@ import {
   type Commander,
   type EnemyPreset,
   type Slot,
+  type Stance,
   type Tag,
 } from '../arena/roster.ts';
 import { bondKey, createBattle, replay, runHeadless, terrainById, type Battle, type Input } from '../arena/sim.ts';
@@ -378,4 +380,19 @@ export const recordOfficers = (world: RegionalWorldState, factionId: FactionId, 
     const key = officerKey(factionId, id);
     world.officers[key] = { ...officerState(world, factionId, id), woundedUntilRound: world.round + WOUND_ROUNDS };
   }
+};
+
+/** Default plan for a campaign battle: force commander leads the center, healthy officers fill the rest. */
+export const defaultFieldPlan = (setup: FieldBattleSetup): ArmyPlan[] => {
+  const free = setup.roster.filter(c => c.id !== setup.forceCommanderId && !setup.unavailable.includes(c.id)).map(c => c.id);
+  const seats: Record<Slot, string[]> = {
+    center: [setup.forceCommanderId, free[0] ?? '', free[1] ?? ''],
+    left: [free[2] ?? ''],
+    right: [free[3] ?? ''],
+    free1: [],
+    free2: [],
+  };
+  // Defending: the line holds its ground and lets the enemy come.
+  const stance = (p: ArmyPlan): Stance => setup.role === 'defender' && !p.slot.startsWith('free') ? 'hold' : p.stance;
+  return DEFAULT_PLAYER_PLAN.map(p => ({ ...p, stance: stance(p), men: setup.men[p.slot], veteran: setup.veteran, commanders: seats[p.slot] }));
 };
