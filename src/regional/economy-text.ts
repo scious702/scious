@@ -41,6 +41,7 @@ export const EVENT_TEXT: Record<string, string[]> = {
   coalition: ['{partner}과(와) 손을 잡았다. {against}의 팽창을 함께 막기로 했다.'],
   tribute_demanded: ['{partner}의 사신이 와서 조공을 요구했다.'],
   became_tributary: ['{partner}의 위세에 눌려 조공을 바치기로 했다.'],
+  prosperity_rumor: ['금고가 넘치고 영지마다 개발이 끝났다는 소문이 서부 전역에 퍼졌다. 이웃 나라들이 경계하기 시작했다.'],
   revolt: [
     '{territory}에서 반란이 일어나 세금이 불타고 수비대가 손실을 입었다.',
     '{territory}에서 주민들이 봉기해 세금이 불타고 수비병이 쓰러졌다.',

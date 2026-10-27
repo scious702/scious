@@ -5,7 +5,9 @@
 //   번영 (prosperity)  build up the land and fill the treasury
 //   맹주 (overlord)    lead allies and tributaries (diplomacy)
 //   연대기의 끝 (chronicle) at the last round, the realm with the best record
-import { alliesOf, ownedTerritories } from './economy.ts';
+import {
+  PROSPERITY_DEVELOPMENT, PROSPERITY_GOLD, PROSPERITY_ROUNDS, PROSPERITY_TERRITORIES, alliesOf, developmentOf, ownedTerritories, prosperityRounds,
+} from './economy.ts';
 import type { FactionId, RegionalWorldState } from './types.ts';
 
 export type VictoryKind = 'total' | 'conquest' | 'prosperity' | 'overlord' | 'chronicle';
@@ -15,14 +17,9 @@ export const VICTORY_NAME: Record<VictoryKind, string> = {
 };
 
 export const CONQUEST_TERRITORIES = 25;
-export const PROSPERITY_DEVELOPMENT = 27;
-export const PROSPERITY_GOLD = 10000;
-export const PROSPERITY_TERRITORIES = 12;
 export const OVERLORD_FOLLOWERS = 4;
 export const LAST_ROUND = 80;
 
-export const developmentOf = (world: RegionalWorldState, f: FactionId): number =>
-  ownedTerritories(world, f).reduce((s, id) => s + (world.economy?.territories[id]?.developed ?? 0), 0);
 
 /** Realms that follow this one: allies, and those paying it tribute now. */
 export const followersOf = (world: RegionalWorldState, f: FactionId): FactionId[] => {
@@ -45,7 +42,8 @@ export const victoryProgress = (world: RegionalWorldState, f: FactionId): Victor
   const followers = followersOf(world, f).length;
   return [
     { kind: 'conquest', label: VICTORY_NAME.conquest, done: land >= CONQUEST_TERRITORIES, detail: `영지 ${land} / ${CONQUEST_TERRITORIES}` },
-    { kind: 'prosperity', label: VICTORY_NAME.prosperity, done: dev >= PROSPERITY_DEVELOPMENT && gold >= PROSPERITY_GOLD && land >= PROSPERITY_TERRITORIES, detail: `개발 ${dev} / ${PROSPERITY_DEVELOPMENT} · 금 ${gold} / ${PROSPERITY_GOLD} · 영지 ${land} / ${PROSPERITY_TERRITORIES}` },
+    { kind: 'prosperity', label: VICTORY_NAME.prosperity, done: prosperityRounds(world, f) >= PROSPERITY_ROUNDS,
+      detail: `개발 ${dev} / ${PROSPERITY_DEVELOPMENT} · 금 ${gold} / ${PROSPERITY_GOLD} · 영지 ${land} / ${PROSPERITY_TERRITORIES} · 유지 ${prosperityRounds(world, f)} / ${PROSPERITY_ROUNDS}라운드` },
     { kind: 'overlord', label: VICTORY_NAME.overlord, done: followers >= OVERLORD_FOLLOWERS, detail: `동맹·조공국 ${followers} / ${OVERLORD_FOLLOWERS}` },
     { kind: 'chronicle', label: VICTORY_NAME.chronicle, done: false, detail: `R${LAST_ROUND}에 가장 높은 기록 · 지금 ${realmScore(world, f)}점` },
   ];

@@ -16,6 +16,7 @@ import {
   answerTributeDemand,
   pendingTributeDemands,
   PROSPERITY_GOLD,
+  PROSPERITY_ROUNDS,
   PROSPERITY_TERRITORIES,
   scenarioWinner,
   statecraftVictory,
@@ -235,7 +236,9 @@ check('EC15_VICTORY_BY_CONQUEST_PROSPERITY_OVERLORD_CHRONICLE', () => {
   s = fresh();
   for (const id of ids.slice(0, PROSPERITY_TERRITORIES)) { s.world.territories[id].ownerFactionId = 'cardora'; s.world.economy!.territories[id].developed = 3; }
   s.world.economy!.factions.cardora.gold = PROSPERITY_GOLD;
-  assert.equal(statecraftVictory(s.world)?.kind, 'prosperity');
+  assert.equal(statecraftVictory(s.world), undefined, 'meeting the mark once is not enough');
+  for (let r = 0; r < PROSPERITY_ROUNDS; r++) { s.world.round += 1; settleEconomyRound(s.world); s.world.economy!.factions.cardora.gold = Math.max(s.world.economy!.factions.cardora.gold, PROSPERITY_GOLD); }
+  assert.equal(statecraftVictory(s.world)?.kind, 'prosperity', 'held for its rounds, it wins');
   // overlord
   s = fresh();
   const others = s.world.factionOrder.filter(f => f !== 'cardora' && ownedTerritoriesOf(s, f) > 0).slice(0, 4);

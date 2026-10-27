@@ -1,6 +1,6 @@
 // Pieces every in-game screen shares: the top bar and the menu dialogs.
 import {
-  DEVELOP_COST, HUMAN_SCENARIOS, ALLIANCE_GOODWILL, alliesOf, CONQUEST_TERRITORIES, LAST_ROUND, OVERLORD_FOLLOWERS, PROSPERITY_DEVELOPMENT, PROSPERITY_GOLD, PROSPERITY_TERRITORIES, victoryProgress, FEAST_COST, GIFT_COST, TRIBUTE_AMOUNT, TRIBUTE_FORCE_RATIO, TRIBUTE_ROUNDS, allianceBetween, tributesOf, MAX_DEVELOPED, MAX_GOODWILL, TAX_NAME, TRUCE_COST, TRUCE_ROUNDS, buildHumanPublicDevelopments, couriersOnTheRoad, eventLine, ledger,
+  DEVELOP_COST, HUMAN_SCENARIOS, ALLIANCE_GOODWILL, alliesOf, CONQUEST_TERRITORIES, LAST_ROUND, OVERLORD_FOLLOWERS, PROSPERITY_DEVELOPMENT, PROSPERITY_GOLD, PROSPERITY_ROUNDS, PROSPERITY_TERRITORIES, victoryProgress, FEAST_COST, GIFT_COST, TRIBUTE_AMOUNT, TRIBUTE_FORCE_RATIO, TRIBUTE_ROUNDS, allianceBetween, tributesOf, MAX_DEVELOPED, MAX_GOODWILL, TAX_NAME, TRUCE_COST, TRUCE_ROUNDS, buildHumanPublicDevelopments, couriersOnTheRoad, eventLine, ledger,
   territoryYield, truceBetween, type TaxLevel,
 } from '../../regional/index.ts';
 import { AUTONOMY_NAME } from '../../delegation/campaign.ts';
@@ -45,7 +45,7 @@ const victoryPanel = (game: Game): string => {
   const mine = victoryProgress(world, view.playerFactionId);
   const DESC: Record<string, string> = {
     conquest: `서부 영지 ${CONQUEST_TERRITORIES}곳 이상을 차지한다.`,
-    prosperity: `영지 ${PROSPERITY_TERRITORIES}곳 이상을 갖고, 개발 단계 합 ${PROSPERITY_DEVELOPMENT} 이상, 금 ${PROSPERITY_GOLD} 이상을 모은다.`,
+    prosperity: `영지 ${PROSPERITY_TERRITORIES}곳 이상을 갖고, 개발 단계 합 ${PROSPERITY_DEVELOPMENT} 이상, 금 ${PROSPERITY_GOLD} 이상을 모은 채로 ${PROSPERITY_ROUNDS}라운드를 버틴다. 조건을 채우는 순간 소문이 퍼져 이웃들이 연합을 맺는다.`,
     overlord: `동맹국과 조공국을 합해 ${OVERLORD_FOLLOWERS}곳 이상 거느린다.`,
     chronicle: `R${LAST_ROUND}이 끝날 때 기록(영지×10 + 개발×5 + 금/100 + 동맹·조공국×15)이 가장 높은 나라가 이긴다.`,
   };

@@ -35,6 +35,8 @@ export interface EconomyState {
   alliances?: { a: FactionId; b: FactionId; sinceRound: number; untilRound?: number; against?: FactionId }[];
   /** Tribute an AI realm demanded of the player, waiting for an answer in the player's phase. */
   demands?: { from: FactionId; to: FactionId; round: number }[];
+  /** Round since which each realm has met the prosperity mark without a break. */
+  prosperousSince?: Record<FactionId, number>;
   /** Gold paid every round from one realm to another until a round. */
   tributes?: Tribute[];
   /** Factions the player already pressed for tribute this round. */
@@ -59,6 +61,11 @@ export const MAX_GOODWILL = 3;
 export const FEAST_COST = 120;
 export const FEAST_UNREST = 25;
 export const ALLIANCE_GOODWILL = 2;
+export const PROSPERITY_DEVELOPMENT = 27;
+export const PROSPERITY_GOLD = 10000;
+export const PROSPERITY_TERRITORIES = 12;
+/** Prosperity wins only once it has lasted this many rounds: long enough for the neighbours to hear and act. */
+export const PROSPERITY_ROUNDS = 6;
 export const TRIBUTE_AMOUNT = 80;
 export const TRIBUTE_ROUNDS = 5;
 /** Demand tribute only from a realm your known armies outnumber this much. */
@@ -350,6 +357,12 @@ export const settleEconomyRound = (world: RegionalWorldState): EconomyEvent[] =>
     treasury.gold = Math.round(treasury.gold);
     treasury.food = Math.round(treasury.food);
   }
+  // Prosperity must last: the clock starts when a realm meets the mark and stops when it slips.
+  const since = (eco.prosperousSince ??= {});
+  for (const f of world.factionOrder) {
+    if (!prosperityMet(world, f)) delete since[f];
+    else if (since[f] === undefined) { since[f] = world.round; out.push({ factionId: f, kind: 'prosperity_rumor' }); }
+  }
   aiDiplomacy(world, out);
   return out;
 };
@@ -381,16 +394,18 @@ const aiDiplomacy = (world: RegionalWorldState, out: EconomyEvent[]): void => {
   const median = land(sorted[Math.floor(sorted.length / 2)] ?? leader) || 1;
 
   // Coalitions: neighbours of a realm holding at least twice the median land.
-  const feared = leader && land(leader) >= Math.max(8, median * 2) ? leader : undefined;
+  // Whoever has prospered longest is feared too: the whole west hears of a full treasury.
+  const rich = alive.filter(f => eco.prosperousSince?.[f] !== undefined).sort((a, b) => eco.prosperousSince![a] - eco.prosperousSince![b] || a.localeCompare(b))[0];
+  const feared = rich ?? (leader && land(leader) >= Math.max(8, median * 2) ? leader : undefined);
   if (feared) {
-    const wary = alive.filter(f => f !== leader && !humans.has(f) && borders(world, f, leader));
+    const wary = alive.filter(f => f !== feared && !humans.has(f) && borders(world, f, feared));
     for (let i = 0; i < wary.length; i++) for (let j = i + 1; j < wary.length; j++) {
       const [a, b] = [wary[i], wary[j]];
       if (allianceBetween(world, a, b) || atWar(world, a, b)) continue;
       if (alliesOf(world, a).length >= MAX_AI_ALLIANCES || alliesOf(world, b).length >= MAX_AI_ALLIANCES) continue;
       if (rng(world, `coalition:${a}:${b}`) > 0.35) continue;
-      (eco.alliances ??= []).push({ a, b, sinceRound: world.round, untilRound: world.round + COALITION_ROUNDS, against: leader });
-      out.push({ factionId: a, kind: 'coalition', partner: b, against: leader });
+      (eco.alliances ??= []).push({ a, b, sinceRound: world.round, untilRound: world.round + COALITION_ROUNDS, against: feared });
+      out.push({ factionId: a, kind: 'coalition', partner: b, against: feared });
     }
   }
 
@@ -425,3 +440,17 @@ export const coalitionTarget = (world: RegionalWorldState, f: FactionId): Factio
 /** Realms this faction is at peace with now (truce or alliance). */
 export const peacePartners = (world: RegionalWorldState, f: FactionId): FactionId[] =>
   world.factionOrder.filter(g => g !== f && atPeace(world, f, g));
+
+export const developmentOf = (world: RegionalWorldState, f: FactionId): number =>
+  ownedTerritories(world, f).reduce((s, id) => s + (world.economy?.territories[id]?.developed ?? 0), 0);
+
+/** Does this realm meet the prosperity mark right now? */
+export const prosperityMet = (world: RegionalWorldState, f: FactionId): boolean =>
+  ownedTerritories(world, f).length >= PROSPERITY_TERRITORIES && developmentOf(world, f) >= PROSPERITY_DEVELOPMENT
+  && (world.economy?.factions[f]?.gold ?? 0) >= PROSPERITY_GOLD;
+
+/** Rounds this realm has held the mark (0 when it does not meet it now). */
+export const prosperityRounds = (world: RegionalWorldState, f: FactionId): number => {
+  const since = world.economy?.prosperousSince?.[f];
+  return since === undefined || !prosperityMet(world, f) ? 0 : world.round - since + 1;
+};
