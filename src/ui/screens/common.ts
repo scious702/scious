@@ -1,6 +1,6 @@
 // Pieces every in-game screen shares: the top bar and the menu dialogs.
 import {
-  DEVELOP_COST, HUMAN_SCENARIOS, ALLIANCE_GOODWILL, CONQUEST_TERRITORIES, LAST_ROUND, OVERLORD_FOLLOWERS, PROSPERITY_DEVELOPMENT, PROSPERITY_GOLD, PROSPERITY_TERRITORIES, victoryProgress, FEAST_COST, GIFT_COST, TRIBUTE_AMOUNT, TRIBUTE_FORCE_RATIO, allianceBetween, tributesOf, MAX_DEVELOPED, MAX_GOODWILL, TAX_NAME, TRUCE_COST, TRUCE_ROUNDS, buildHumanPublicDevelopments, couriersOnTheRoad, eventLine, ledger,
+  DEVELOP_COST, HUMAN_SCENARIOS, ALLIANCE_GOODWILL, alliesOf, CONQUEST_TERRITORIES, LAST_ROUND, OVERLORD_FOLLOWERS, PROSPERITY_DEVELOPMENT, PROSPERITY_GOLD, PROSPERITY_TERRITORIES, victoryProgress, FEAST_COST, GIFT_COST, TRIBUTE_AMOUNT, TRIBUTE_FORCE_RATIO, TRIBUTE_ROUNDS, allianceBetween, tributesOf, MAX_DEVELOPED, MAX_GOODWILL, TAX_NAME, TRUCE_COST, TRUCE_ROUNDS, buildHumanPublicDevelopments, couriersOnTheRoad, eventLine, ledger,
   territoryYield, truceBetween, type TaxLevel,
 } from '../../regional/index.ts';
 import { AUTONOMY_NAME } from '../../delegation/campaign.ts';
@@ -91,9 +91,10 @@ const statecraft = (game: Game): string => {
       : tribute ? `${tribute.payer === me ? '조공을 바침' : '조공을 받음'} · R${tribute.untilRound}까지`
         : truce ? `휴전 · R${truce.untilRound}까지` : '';
     const peace = Boolean(ally || truce);
+    const theirAllies = alliesOf(world, f).filter(x => x !== me);
     const btn = (kind: string, label: string, off: boolean) => `<button class="ghost" data-act="diplo" data-kind="${kind}" data-id="${f}" ${off ? 'disabled' : ''}>${label}</button>`;
     return `<div class="diplo-card">
-      <div class="diplo-head">${emblem(f)}<b>${esc(factionName(f))}</b> <small>호의 ${'●'.repeat(good)}${'○'.repeat(MAX_GOODWILL - good)}</small>${status ? ` <small class="badge">${status}</small>` : ''}</div>
+      <div class="diplo-head">${emblem(f)}<b>${esc(factionName(f))}</b> <small>호의 ${'●'.repeat(good)}${'○'.repeat(MAX_GOODWILL - good)}</small>${status ? ` <small class="badge">${status}</small>` : ''}${theirAllies.length ? ` <small>동맹: ${theirAllies.map(x => esc(factionName(x))).join(', ')}</small>` : ''}</div>
       <div class="row diplo-row">
         <button class="ghost" data-act="gift" data-id="${f}" ${ally || good >= MAX_GOODWILL || t.gold < GIFT_COST ? 'disabled' : ''}>선물 ${GIFT_COST}</button>
         <button class="ghost" data-act="truce" data-id="${f}" ${peace || t.gold < TRUCE_COST ? 'disabled' : ''}>휴전 ${TRUCE_COST}</button>
@@ -105,7 +106,8 @@ const statecraft = (game: Game): string => {
   const log = world.history.filter(h => h.kind === 'economy_event' && h.data?.factionId === me).slice(-6).reverse().map(h => {
     const id = h.data!.territoryId as string | undefined;
     const name = id ? world.territories[id].name.split(' · ').at(-1)! : '';
-    return `<li><small>R${h.round}</small> ${esc(eventLine(String(h.data!.kind), name, h.round + (id?.length ?? 0)))}</li>`;
+    const d = h.data as { partner?: string; against?: string };
+    return `<li><small>R${h.round}</small> ${esc(eventLine(String(h.data!.kind), name, h.round + (id?.length ?? 0), { partner: d.partner ? factionName(d.partner) : '', against: d.against ? factionName(d.against) : '' }))}</li>`;
   }).join('');
   return `
     <p class="muted">라운드마다 영지에서 금과 식량이 들어오고, 군대가 식량을 먹습니다. 이번 라운드 예상: 금 +${l.gold} − 군대 급료 ${l.pay}, 식량 +${l.food} − 군량 ${l.upkeep}.${l.net < 0 ? ' <b class="hot">식량이 모자라면 병사들이 흩어집니다.</b>' : ''}</p>
@@ -115,6 +117,7 @@ const statecraft = (game: Game): string => {
     <h3 class="slot-title">영지 <small>금 · 식량 · 민심 · 개발</small></h3>
     <table class="state-table"><tbody>${rows}</tbody></table>
     <h3 class="slot-title">외교</h3>
+    ${game.tributeDemands.length ? `<p class="message warn">${game.tributeDemands.map(f => esc(factionName(f))).join(', ')}이(가) 조공을 요구하고 있습니다. <button data-act="modal" data-modal="tribute">답하기</button></p>` : ''}
     <p class="muted">받아들이면 ${TRUCE_ROUNDS}라운드 동안 서로 공격하지 않습니다. 상대는 자기 사정을 보고 정합니다. 거절당하면 금은 들지 않습니다. 선물로 호의를 쌓으면 휴전을 받아들이기 쉬워지고, 호의가 가득하면 반드시 받아들입니다. 동맹은 호의 ${ALLIANCE_GOODWILL} 이상이 필요하고, 상대가 다른 전쟁에 시달리거나 땅이 적을 때 잘 맺어집니다. 동맹을 깨면 모든 나라의 호의가 줄어듭니다. 조공 요구는 우리 군세가 상대 눈에 ${TRIBUTE_FORCE_RATIO}배 이상일 때 통하고, 거절당하면 그 나라의 호의를 잃습니다.</p>
     <div class="dialog-list">${partners || '<p class="muted">소식이 닿는 세력이 없습니다.</p>'}</div>
     ${log ? `<h3 class="slot-title">최근 나라 소식</h3><ol class="state-log">${log}</ol>` : ''}
@@ -181,6 +184,15 @@ export const modalOverlay = (game: Game): string | undefined => {
       <table class="faction-table"><thead><tr><th>세력</th><th>영지</th><th></th></tr></thead><tbody>${rows}</tbody></table>`);
   }
   if (game.modal === 'statecraft' && game.session.world.economy) return dialog('국정', statecraft(game));
+  if (game.modal === 'tribute' && game.tributeDemands.length > 0) {
+    const gold = game.session.world.economy!.factions[view.playerFactionId].gold;
+    return dialog('조공 요구', `${game.tributeDemands.map(f => `
+      <div class="diplo-card"><div class="diplo-head">${emblem(f)}<b>${esc(factionName(f))}</b></div>
+      <p>${esc(factionName(f))}의 사신이 왔습니다. ${TRIBUTE_ROUNDS}라운드 동안 매 라운드 금 ${TRIBUTE_AMOUNT}을(를) 바치라고 합니다. 바치면 그동안 서로 공격하지 않습니다.</p>
+      <div class="row diplo-row"><button data-act="answer-demand" data-id="${f}" data-pay="1" ${gold < TRIBUTE_AMOUNT ? 'disabled' : ''}>바친다</button>
+      <button class="ghost" data-act="answer-demand" data-id="${f}" data-pay="0">거절한다</button></div></div>`).join('')}
+      <p class="muted">답하지 않고 닫으면 이번 라운드가 끝날 때 거절한 것으로 칩니다. 국정 창에서 다시 볼 수 있습니다.</p>`);
+  }
   if (game.modal === 'victory' && game.session.world.economy) return dialog('승리 조건', victoryPanel(game));
   if (game.modal === 'general-report' && game.generalReport) {
     const { commanderId, report: r } = game.generalReport;

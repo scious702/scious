@@ -32,7 +32,9 @@ export interface EconomyState {
   /** Goodwill bought with gifts, keyed "giver>receiver" (0..3). Spent when a truce is made. */
   goodwill?: Record<string, number>;
   /** Standing alliances: no war between them, and they see what the other holds. */
-  alliances?: { a: FactionId; b: FactionId; sinceRound: number }[];
+  alliances?: { a: FactionId; b: FactionId; sinceRound: number; untilRound?: number }[];
+  /** Tribute an AI realm demanded of the player, waiting for an answer in the player's phase. */
+  demands?: { from: FactionId; to: FactionId; round: number }[];
   /** Gold paid every round from one realm to another until a round. */
   tributes?: Tribute[];
   /** Factions the player already pressed for tribute this round. */
@@ -189,7 +191,7 @@ export const wouldAcceptTruce = (world: RegionalWorldState, proposer: FactionId,
 
 // ---- the round settlement ----
 
-export interface EconomyEvent { factionId: FactionId; kind: string; territoryId?: TerritoryId; gold?: number; food?: number; unrest?: number }
+export interface EconomyEvent { factionId: FactionId; kind: string; territoryId?: TerritoryId; gold?: number; food?: number; unrest?: number; partner?: FactionId; against?: FactionId }
 
 /** Round events: things that happen to a realm whether or not anyone planned them. */
 const EVENTS: { kind: string; weight: number; apply: (world: RegionalWorldState, f: FactionId, territoryId: TerritoryId) => Omit<EconomyEvent, 'factionId' | 'kind'> }[] = [
@@ -288,8 +290,11 @@ export const settleEconomyRound = (world: RegionalWorldState): EconomyEvent[] =>
     out.push({ factionId: t.payer, kind: 'tribute_paid', gold: -paid });
     out.push({ factionId: t.receiver, kind: 'tribute_received', gold: paid });
   }
-  // An alliance with a realm that no longer stands ends.
-  eco.alliances = (eco.alliances ?? []).filter(x => ownedTerritories(world, x.a).length > 0 && ownedTerritories(world, x.b).length > 0);
+  // An alliance with a realm that no longer stands ends; so does a coalition whose term ran out.
+  eco.alliances = (eco.alliances ?? []).filter(x => ownedTerritories(world, x.a).length > 0 && ownedTerritories(world, x.b).length > 0
+    && (x.untilRound === undefined || x.untilRound >= world.round));
+  // A demand the player let pass is a refusal.
+  eco.demands = (eco.demands ?? []).filter(d => d.round >= world.round);
 
   // Conquest unsettles: a territory that changed hands starts restless.
   for (const t of Object.values(world.territories)) {
@@ -345,7 +350,70 @@ export const settleEconomyRound = (world: RegionalWorldState): EconomyEvent[] =>
     treasury.gold = Math.round(treasury.gold);
     treasury.food = Math.round(treasury.food);
   }
+  aiDiplomacy(world, out);
   return out;
+};
+
+// ---- AI diplomacy: coalitions against the leader, tribute from the weak ----
+
+export const COALITION_ROUNDS = 12;
+export const MAX_AI_ALLIANCES = 2;
+
+const borders = (world: RegionalWorldState, a: FactionId, b: FactionId): boolean =>
+  Object.values(world.territories).some(t => t.ownerFactionId === a && t.adjacentTerritoryIds.some(n => world.territories[n]?.ownerFactionId === b));
+
+const atWar = (world: RegionalWorldState, a: FactionId, b: FactionId): boolean =>
+  Object.values(world.territories).some(t => t.activeFront
+    && ((t.activeFront.attackerFactionId === a && t.ownerFactionId === b) || (t.activeFront.attackerFactionId === b && t.ownerFactionId === a)));
+
+/**
+ * The map is public: every court can count who holds the most land. When one
+ * realm pulls ahead, its neighbours band together. A realm that towers over a
+ * neighbour (by what it has seen of the neighbour's armies) asks for tribute.
+ */
+const aiDiplomacy = (world: RegionalWorldState, out: EconomyEvent[]): void => {
+  const eco = world.economy!;
+  const humans = new Set(eco.humans);
+  const alive = world.factionOrder.filter(f => ownedTerritories(world, f).length > 0);
+  const land = (f: FactionId) => ownedTerritories(world, f).length;
+  const sorted = [...alive].sort((a, b) => land(b) - land(a) || a.localeCompare(b));
+  const leader = sorted[0];
+  const median = land(sorted[Math.floor(sorted.length / 2)] ?? leader) || 1;
+
+  // Coalitions: neighbours of a realm holding at least twice the median land.
+  const feared = leader && land(leader) >= Math.max(8, median * 2) ? leader : undefined;
+  if (feared) {
+    const wary = alive.filter(f => f !== leader && !humans.has(f) && borders(world, f, leader));
+    for (let i = 0; i < wary.length; i++) for (let j = i + 1; j < wary.length; j++) {
+      const [a, b] = [wary[i], wary[j]];
+      if (allianceBetween(world, a, b) || atWar(world, a, b)) continue;
+      if (alliesOf(world, a).length >= MAX_AI_ALLIANCES || alliesOf(world, b).length >= MAX_AI_ALLIANCES) continue;
+      if (rng(world, `coalition:${a}:${b}`) > 0.35) continue;
+      (eco.alliances ??= []).push({ a, b, sinceRound: world.round, untilRound: world.round + COALITION_ROUNDS });
+      out.push({ factionId: a, kind: 'coalition', partner: b, against: leader });
+    }
+  }
+
+  // Tribute: an AI realm asks a neighbour it far outnumbers.
+  for (const f of alive) {
+    if (humans.has(f)) continue;
+    for (const g of alive) {
+      if (g === f || !borders(world, f, g) || atPeace(world, f, g)) continue;
+      if (tributesOf(world, g).some(t => t.payer === g)) continue;
+      if (armyMen(world, f) < knownStrength(world, f, g) * TRIBUTE_FORCE_RATIO) continue;
+      if (rng(world, `demand:${f}:${g}`) > 0.25) continue;
+      if (humans.has(g)) {
+        if (!(eco.demands ??= []).some(d => d.from === f && d.to === g)) eco.demands.push({ from: f, to: g, round: world.round });
+        out.push({ factionId: g, kind: 'tribute_demanded', partner: f });
+      } else if (f !== feared && wouldPayTribute(world, f, g)) {
+        // No realm feeds the one everyone fears.
+        (eco.tributes ??= []).push({ payer: g, receiver: f, amount: TRIBUTE_AMOUNT, untilRound: world.round + TRIBUTE_ROUNDS });
+        eco.truces.push({ a: f, b: g, untilRound: world.round + TRIBUTE_ROUNDS });
+        out.push({ factionId: g, kind: 'became_tributary', partner: f });
+      }
+      break;
+    }
+  }
 };
 
 export const recruitCost = (menAdded: number): number => Math.ceil(menAdded * RECRUIT_GOLD_PER_MAN);

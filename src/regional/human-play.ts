@@ -1896,3 +1896,28 @@ export function payHumanTribute(session: HumanPlaySession, factionId: FactionId)
   goodwill[key] = Math.min(MAX_GOODWILL, (goodwill[key] ?? 0) + 1);
   appendRegionalHistory(world, 'tribute_offered', { factionId: playerFactionId, partnerFactionId: factionId });
 }
+
+/** Tribute AI realms asked of the player this round, still unanswered. */
+export function pendingTributeDemands(session: HumanPlaySession): FactionId[] {
+  return (session.world.economy?.demands ?? []).filter(d => d.to === session.playerFactionId && d.round === session.world.round).map(d => d.from);
+}
+
+/**
+ * Answer a demand. Paying: tribute for its term and peace with the demander.
+ * Refusing: the demander's goodwill is gone, and it remembers (its armies are
+ * already the stronger).
+ */
+export function answerTributeDemand(session: HumanPlaySession, from: FactionId, pay: boolean): void {
+  const t = playerTreasury(session);
+  const { world, playerFactionId } = session;
+  const eco = world.economy!;
+  const demand = (eco.demands ?? []).find(d => d.from === from && d.to === playerFactionId);
+  if (!demand) throw new RegionalCommandError('no such demand');
+  eco.demands = eco.demands!.filter(d => d !== demand);
+  if (pay) {
+    if (t.gold < TRIBUTE_AMOUNT) throw new RegionalCommandError('not enough gold');
+    (eco.tributes ??= []).push({ payer: playerFactionId, receiver: from, amount: TRIBUTE_AMOUNT, untilRound: world.round + TRIBUTE_ROUNDS });
+    eco.truces.push({ a: playerFactionId, b: from, untilRound: world.round + TRIBUTE_ROUNDS });
+  } else if (eco.goodwill) delete eco.goodwill[`${playerFactionId}>${from}`];
+  appendRegionalHistory(world, 'tribute_demand_answered', { factionId: playerFactionId, partnerFactionId: from, paid: pay });
+}

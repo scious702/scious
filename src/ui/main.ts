@@ -101,6 +101,7 @@ const ACTIONS: Record<string, Action> = {
   feast: el => game.feast(el.dataset.id as TerritoryId),
   appoint: el => game.appoint(el.dataset.force!, (el.dataset.id || null) as 'limited' | 'full' | null),
   diplo: el => game.diplomacy(el.dataset.kind as 'ally' | 'break' | 'demand' | 'pay', el.dataset.id as FactionId),
+  'answer-demand': el => game.answerDemand(el.dataset.id as FactionId, el.dataset.pay === '1'),
   develop: el => game.develop(el.dataset.id as TerritoryId),
   truce: el => game.proposeTruce(el.dataset.id as FactionId),
   'map-zoom': el => mapZoom(el.dataset.dir === 'out' ? 'out' : 'in'),

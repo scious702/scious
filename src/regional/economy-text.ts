@@ -38,6 +38,9 @@ export const EVENT_TEXT: Record<string, string[]> = {
   ],
   tribute_paid: ['조공 수레가 금을 싣고 국경을 넘어갔다.', '약속한 조공을 보냈다. 금고가 그만큼 가벼워졌다.'],
   tribute_received: ['조공 수레가 도착해 금고에 금이 들어왔다.', '약속대로 조공이 들어왔다.'],
+  coalition: ['{partner}과(와) 손을 잡았다. {against}의 팽창을 함께 막기로 했다.'],
+  tribute_demanded: ['{partner}의 사신이 와서 조공을 요구했다.'],
+  became_tributary: ['{partner}의 위세에 눌려 조공을 바치기로 했다.'],
   revolt: [
     '{territory}에서 반란이 일어나 세금이 불타고 수비대가 손실을 입었다.',
     '{territory}에서 주민들이 봉기해 세금이 불타고 수비병이 쓰러졌다.',
@@ -45,8 +48,9 @@ export const EVENT_TEXT: Record<string, string[]> = {
   ]
 };
 /** One line for an economy event, picked by a stable index so replays read the same. */
-export const eventLine = (kind: string, territory: string, pick: number): string => {
+export const eventLine = (kind: string, territory: string, pick: number, names: { partner?: string; against?: string } = {}): string => {
   const lines = EVENT_TEXT[kind];
   if (!lines?.length) return kind;
-  return lines[Math.abs(pick) % lines.length].replace('{territory}', territory);
+  return lines[Math.abs(pick) % lines.length].replace('{territory}', territory)
+    .replace('{partner}', names.partner ?? '').replace('{against}', names.against ?? '');
 };

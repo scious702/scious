@@ -11,6 +11,9 @@ import {
   createHumanScenarioWorld,
   developHumanTerritory,
   LAST_ROUND,
+  alliesOf,
+  answerTributeDemand,
+  pendingTributeDemands,
   PROSPERITY_GOLD,
   PROSPERITY_TERRITORIES,
   scenarioWinner,
@@ -246,4 +249,42 @@ check('EC15_VICTORY_BY_CONQUEST_PROSPERITY_OVERLORD_CHRONICLE', () => {
   assert.equal(statecraftVictory(old), undefined);
 });
 
-console.log(`Economy: ${passed}/15 PASS`);
+check('EC16_NEIGHBOURS_BAND_TOGETHER_AGAINST_A_LEADER', () => {
+  let formed = 0;
+  for (let seed = 1; seed <= 6 && formed === 0; seed++) {
+    const s = session(seed);
+    // Hand a big block of the west to one AI realm.
+    const leader = s.world.factionOrder.find(f => f !== 'cardora')!;
+    const ids = Object.keys(s.world.territories).sort();
+    const empty = (id: string) => !Object.values(s.world.forces).some(f => f.territoryId === id) && !s.world.territories[id].activeFront;
+    for (const id of ids.filter(empty).slice(0, 16)) if (s.world.territories[id].ownerFactionId !== 'cardora') s.world.territories[id].ownerFactionId = leader;
+    for (let r = 0; r < 6; r++) { s.world.round += 1; settleEconomyRound(s.world); }
+    const coalitions = s.world.economy!.alliances ?? [];
+    assert.ok(coalitions.every(a => a.a !== leader && a.b !== leader && a.a !== 'cardora' && a.b !== 'cardora'), 'only AI neighbours of the leader band together');
+    assert.ok(s.world.factionOrder.every(f => f === 'cardora' || alliesOf(s.world, f).length <= 2));
+    formed += coalitions.length;
+    validateRegionalWorldState(s.world);
+  }
+  assert.ok(formed > 0, 'a coalition formed');
+});
+
+check('EC17_A_STRONG_NEIGHBOUR_DEMANDS_TRIBUTE_OF_THE_PLAYER', () => {
+  for (let seed = 1; seed <= 20; seed++) {
+    const s = session(seed);
+    for (const f of Object.values(s.world.forces)) if (f.factionId === 'cardora') f.strength = Math.max(1, Math.floor(f.strength / 5));
+    for (let r = 0; r < 6 && pendingTributeDemands(s).length === 0; r++) { s.world.round += 1; settleEconomyRound(s.world); }
+    const from = pendingTributeDemands(s)[0];
+    if (!from) continue;
+    s.world.economy!.factions.cardora.gold = 1000;
+    answerTributeDemand(s, from, true);
+    assert.ok(truceBetween(s.world, 'cardora', from), 'paying buys peace');
+    assert.equal(pendingTributeDemands(s).includes(from), false);
+    s.world.round += 1;
+    settleEconomyRound(s.world);
+    assert.ok(s.world.economy!.factions.cardora.gold < 1000 + 400, 'tribute left the treasury');
+    return;
+  }
+  assert.fail('no demand in 20 seeds');
+});
+
+console.log(`Economy: ${passed}/17 PASS`);

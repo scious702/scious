@@ -45,7 +45,7 @@ import { describeResult, factionName } from './text.ts';
 import type { MissionReport } from '../delegation/campaign.ts';
 import type { ArmyPlan } from '../arena/roster.ts';
 import {
-  TAX_NAME, TRUCE_ROUNDS, appointFrontCommander, breakHumanAlliance, defaultFieldPlan, demandHumanTribute, payHumanTribute, proposeHumanAlliance, TRIBUTE_AMOUNT, TRIBUTE_ROUNDS, dismissFrontCommander, createEconomy, createOfficerLives, createCourts, couriersOnTheRoad, markCourierRead, unreadCourierReports, delegateFieldBattle, officerLife, developHumanTerritory, reinforceHumanForce, hireHumanMercenaries, sendHumanGift, holdHumanFeast, proposeHumanTruce, setHumanTax, type TaxLevel,
+  TAX_NAME, TRUCE_ROUNDS, answerTributeDemand, pendingTributeDemands, appointFrontCommander, breakHumanAlliance, defaultFieldPlan, demandHumanTribute, payHumanTribute, proposeHumanAlliance, TRIBUTE_AMOUNT, TRIBUTE_ROUNDS, dismissFrontCommander, createEconomy, createOfficerLives, createCourts, couriersOnTheRoad, markCourierRead, unreadCourierReports, delegateFieldBattle, officerLife, developHumanTerritory, reinforceHumanForce, hireHumanMercenaries, sendHumanGift, holdHumanFeast, proposeHumanTruce, setHumanTax, type TaxLevel,
 } from '../regional/index.ts';
 import type { FrontAction } from '../regional/index.ts';
 import { CAMPAIGN_FACTION_CONTENT } from '../regional/campaign-content.ts';
@@ -114,7 +114,7 @@ export type FieldBattle =
 export type MapFlashKind = 'scout' | 'front' | 'capture' | 'hold' | 'move' | 'withdraw';
 export interface MapFlash { territoryId: TerritoryId; kind: MapFlashKind; label: string }
 
-export type Modal = 'menu' | 'factions' | 'chronicle' | 'pick-player' | 'statecraft' | 'general-report' | 'victory' | null;
+export type Modal = 'menu' | 'factions' | 'chronicle' | 'pick-player' | 'statecraft' | 'general-report' | 'victory' | 'tribute' | null;
 
 interface SaveFile {
   format: 'regional-control-graphics-v1' | 'regional-control-graphics-v2';
@@ -291,6 +291,7 @@ export class Game {
 
   closeModal(): void {
     if (this.modal === 'general-report' && this.openNextCourier()) { this.onChange(); return; }
+    if (this.modal === 'general-report' && this.tributeDemands.length > 0) { this.modal = 'tribute'; this.onChange(); return; }
     this.setModal(null);
   }
 
@@ -358,6 +359,20 @@ export class Game {
       payHumanTribute(this.session!, factionId);
       return `${name}에 조공을 바치기로 했습니다. ${TRIBUTE_ROUNDS}라운드 동안 매 라운드 금 ${TRIBUTE_AMOUNT}, 그동안 서로 공격하지 않습니다.`;
     });
+  }
+
+  /** AI realms that asked for tribute this round and still wait for an answer. */
+  get tributeDemands(): FactionId[] { return this.session && this.session.world.economy ? pendingTributeDemands(this.session) : []; }
+
+  answerDemand(from: FactionId, pay: boolean): void {
+    const name = factionName(from);
+    this.statecraft(() => {
+      answerTributeDemand(this.session!, from, pay);
+      return pay
+        ? `${name}에 조공을 바치기로 했습니다. ${TRIBUTE_ROUNDS}라운드 동안 매 라운드 금 ${TRIBUTE_AMOUNT}, 그동안 서로 공격하지 않습니다.`
+        : `${name}의 요구를 거절했습니다. 그들은 이 일을 잊지 않을 것입니다.`;
+    });
+    if (this.tributeDemands.length === 0 && this.modal === 'tribute') this.setModal(null);
   }
 
   proposeTruce(factionId: FactionId): void {
@@ -456,7 +471,7 @@ export class Game {
         ? `${factionName(advanced.winnerFactionId)}이(가) 캠페인 승리 조건을 달성했습니다.`
         : `${frontSummary(this.session, front)}다른 세력 ${advanced.aiPhasesResolved}곳의 차례가 끝났습니다. 다시 당신의 차례입니다.`;
       this.selectFirstReadyForce();
-      this.openNextCourier();
+      if (!this.openNextCourier() && this.tributeDemands.length > 0) this.modal = 'tribute';
     } catch (error) {
       this.message = `턴 진행 실패: ${errorText(error)}`;
     }
