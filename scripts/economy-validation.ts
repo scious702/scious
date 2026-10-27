@@ -11,6 +11,8 @@ import {
   createHumanScenarioWorld,
   developHumanTerritory,
   LAST_ROUND,
+  PROSPERITY_GOLD,
+  PROSPERITY_TERRITORIES,
   scenarioWinner,
   statecraftVictory,
   breakHumanAlliance,
@@ -227,8 +229,8 @@ check('EC15_VICTORY_BY_CONQUEST_PROSPERITY_OVERLORD_CHRONICLE', () => {
   assert.equal(scenarioWinner('western_campaign', s.world), 'cardora');
   // prosperity
   s = fresh();
-  for (const id of ids.slice(0, 10)) { s.world.territories[id].ownerFactionId = 'cardora'; s.world.economy!.territories[id].developed = 3; }
-  s.world.economy!.factions.cardora.gold = 8000;
+  for (const id of ids.slice(0, PROSPERITY_TERRITORIES)) { s.world.territories[id].ownerFactionId = 'cardora'; s.world.economy!.territories[id].developed = 3; }
+  s.world.economy!.factions.cardora.gold = PROSPERITY_GOLD;
   assert.equal(statecraftVictory(s.world)?.kind, 'prosperity');
   // overlord
   s = fresh();
