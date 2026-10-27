@@ -10,6 +10,10 @@ import {
   createEconomy,
   createHumanScenarioWorld,
   developHumanTerritory,
+  hireHumanMercenaries,
+  holdHumanFeast,
+  sendHumanGift,
+  wouldAcceptTruce,
   ledger,
   listHumanLegalCommands,
   ownedTerritories,
@@ -127,4 +131,35 @@ check('EC08_AI_SEES_ONLY_ITS_OWN_TREASURY', () => {
   assert.equal(buildFactionAiView(s.world, 'varken').gold, 12345);
 });
 
-console.log(`Economy: ${passed}/8 PASS`);
+check('EC09_MERCENARIES_FILL_A_FORCE_ONCE_PER_ROUND', () => {
+  const s = session();
+  const [a, b] = Object.values(s.world.forces).filter(f => f.factionId === 'cardora' && f.status === 'ready');
+  a.strength = 1000; b.strength = 1000;
+  s.world.economy!.factions.cardora.gold = 10000;
+  hireHumanMercenaries(s, a.id);
+  assert.equal(a.strength, a.maxStrength);
+  assert.throws(() => hireHumanMercenaries(s, b.id), /no mercenaries/);
+  validateRegionalWorldState(s.world);
+});
+
+check('EC10_GIFTS_BUY_A_TRUCE', () => {
+  const s = session();
+  s.world.economy!.factions.cardora.gold = 10000;
+  // Make the target feel strong and safe, so it refuses at first.
+  const target = s.world.factionOrder.find(f => f !== 'cardora' && !wouldAcceptTruce(s.world, 'cardora', f));
+  if (!target) return;
+  for (let i = 0; i < 3; i++) sendHumanGift(s, target);
+  assert.throws(() => sendHumanGift(s, target), /goodwill already full/);
+  assert.ok(wouldAcceptTruce(s.world, 'cardora', target));
+});
+
+check('EC11_FEAST_CALMS_ONCE', () => {
+  const s = session();
+  const id = ownedTerritories(s.world, 'cardora')[0];
+  s.world.economy!.territories[id].unrest = 70;
+  holdHumanFeast(s, id);
+  assert.equal(s.world.economy!.territories[id].unrest, 45);
+  assert.throws(() => holdHumanFeast(s, id), /already feasted/);
+});
+
+console.log(`Economy: ${passed}/11 PASS`);

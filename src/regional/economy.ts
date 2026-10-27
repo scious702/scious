@@ -24,6 +24,12 @@ export interface EconomyState {
   developedThisRound: TerritoryId[];
   /** Force ids reinforced this round (once per force per round). */
   reinforcedThisRound?: string[];
+  /** Factions that hired mercenaries this round (once per faction per round). */
+  hiredThisRound?: FactionId[];
+  /** Territory ids that held a feast this round. */
+  feastedThisRound?: TerritoryId[];
+  /** Goodwill bought with gifts, keyed "giver>receiver" (0..3). Spent when a truce is made. */
+  goodwill?: Record<string, number>;
 }
 
 // ---- numbers (first guesses, tuned by playthrough) ----
@@ -37,6 +43,12 @@ export const PAY_PER_THOUSAND = 16;
 export const REINFORCE_STEP = 1000;
 export const REINFORCE_GOLD_PER_MAN = 0.45;
 export const FORCE_CAP = 6000;
+/** Mercenaries fill a force to full at once, even on a front, at a steep price. */
+export const MERCENARY_GOLD_PER_MAN = 0.9;
+export const GIFT_COST = 150;
+export const MAX_GOODWILL = 3;
+export const FEAST_COST = 120;
+export const FEAST_UNREST = 25;
 export const DEVELOP_COST = [250, 500, 800] as const;
 export const MAX_DEVELOPED = 3;
 export const CAPTURE_UNREST = 45;
@@ -123,7 +135,8 @@ export const wouldAcceptTruce = (world: RegionalWorldState, proposer: FactionId,
     t.activeFront && (t.activeFront.attackerFactionId === target || t.ownerFactionId === target)
     && t.activeFront.attackerFactionId !== proposer && t.ownerFactionId !== proposer);
   const losing = ownedTerritories(world, target).length <= 2;
-  return mine < theirs * 1.15 || busy || losing;
+  const goodwill = world.economy?.goodwill?.[`${proposer}>${target}`] ?? 0;
+  return goodwill >= MAX_GOODWILL || mine < theirs * (1.15 + 0.3 * goodwill) || busy || losing;
 };
 
 // ---- the round settlement ----
@@ -163,11 +176,28 @@ const aiPolicy = (world: RegionalWorldState, f: FactionId): void => {
       if (t.gold - cost > 400) { t.gold -= cost; eco.territories[best].developed += 1; }
     }
   }
+  // Rich and at war: hire a free company for the weakest force on a front.
+  if (t.gold > 1500) {
+    const weakest = Object.values(world.forces).filter(x => x.factionId === f).sort((a, b) => a.strength - b.strength)[0];
+    const offer = weakest && mercenaries(world, weakest.id);
+    if (offer && t.gold - offer.cost > 600) { t.gold -= offer.cost; weakest.strength += offer.men; (eco.hiredThisRound ??= []).push(f); }
+  }
   // Fill out worn-down forces standing at home.
   for (const force of Object.values(world.forces).filter(x => x.factionId === f).sort((a, b) => a.strength - b.strength)) {
     const offer = reinforcement(world, force.id);
     if (offer && t.gold - offer.cost > 300) { t.gold -= offer.cost; force.strength += offer.men; }
   }
+};
+
+/** What hiring mercenaries for this force would give and cost now, or null. */
+export const mercenaries = (world: RegionalWorldState, forceId: string): { men: number; cost: number } | null => {
+  const force = world.forces[forceId];
+  const eco = world.economy;
+  if (!force || !eco || force.status !== 'ready') return null;
+  if (eco.hiredThisRound?.includes(force.factionId)) return null;
+  const men = (force.maxStrength ?? FORCE_CAP) - force.strength;
+  if (men < 200) return null;
+  return { men, cost: Math.ceil(men * MERCENARY_GOLD_PER_MAN) };
 };
 
 /** What reinforcing this force would give and cost now, or null if it cannot be done. */
@@ -194,6 +224,8 @@ export const settleEconomyRound = (world: RegionalWorldState): EconomyEvent[] =>
   const out: EconomyEvent[] = [];
   eco.developedThisRound = [];
   eco.reinforcedThisRound = [];
+  eco.hiredThisRound = [];
+  eco.feastedThisRound = [];
   eco.truces = eco.truces.filter(t => t.untilRound >= world.round);
 
   // Conquest unsettles: a territory that changed hands starts restless.

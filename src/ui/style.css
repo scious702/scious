@@ -399,3 +399,5 @@ span.seat { align-self: center; font-size: 12px; }
 .tax-row { display: flex; gap: 6px; margin: 6px 0 12px; }
 .tax-row button.selected { outline: 2px solid #f0d27a; }
 .state-log li { margin: 2px 0; }
+.diplo-row { display: flex; gap: 6px; align-items: stretch; }
+.diplo-row > button:first-child { flex: 1; }

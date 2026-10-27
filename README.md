@@ -16,7 +16,7 @@
 | 게임 진행(선택, 명령, 전투 순서, 저장) | `src/ui/game.ts` — DOM을 만지지 않는다 |
 | 첫 위임 (장군에게 맡기고 보고를 받는 판) | 규칙 `src/delegation/`, 화면 `src/ui/delegation.ts` · `src/ui/screens/delegation.ts`, 기획 `docs/DESIGN.md` |
 | 실시간 전투 (시험장·캠페인 야전) | 규칙 `src/arena/`, 캠페인 정산 `src/regional/field-battle.ts`, 화면 `src/ui/arena*.ts` · `src/ui/screens/arena.ts`, 계획과 현재 상태 `docs/BATTLE.md` |
-| 국정 (금·식량·세율·민심·개발·보충·휴전·나라 소식) | 규칙과 숫자 `src/regional/economy.ts`, 사건 문구 `src/regional/economy-text.ts`, 국정 창 `src/ui/screens/common.ts`, 전장의 안개 `knownTerritories` (`src/ui/text.ts`) |
+| 국정 (금·식량·세율·민심·개발·보충·용병·잔치·선물·휴전·나라 소식) | 규칙과 숫자 `src/regional/economy.ts`, 사건 문구 `src/regional/economy-text.ts`, 국정 창 `src/ui/screens/common.ts`, 전장의 안개 `knownTerritories` (`src/ui/text.ts`) |
 
 새 화면은 `Frame`(`top`, `stage`, `panel.left/center/right`, `overlay`)을 돌려주는 함수 하나로 만든다.
 게임 규칙은 `src/regional/`에 있고 UI는 `buildHumanPlayView`가 주는 정보(플레이어가 아는 것)만 쓴다.

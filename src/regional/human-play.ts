@@ -1,6 +1,6 @@
 import type { ProposedCommand } from './ai.ts';
 import {
-  DEVELOP_COST, MAX_DEVELOPED, reinforcement, TRUCE_COST, TRUCE_ROUNDS, truceBetween, wouldAcceptTruce, type TaxLevel,
+  DEVELOP_COST, FEAST_COST, FEAST_UNREST, GIFT_COST, MAX_DEVELOPED, MAX_GOODWILL, mercenaries, reinforcement, TRUCE_COST, TRUCE_ROUNDS, truceBetween, wouldAcceptTruce, type TaxLevel,
 } from './economy.ts';
 import type {
   FactionId,
@@ -1649,6 +1649,7 @@ export function proposeHumanTruce(session: HumanPlaySession, factionId: FactionI
   if (accepted) {
     t.gold -= TRUCE_COST;
     world.economy!.truces.push({ a: playerFactionId, b: factionId, untilRound: world.round + TRUCE_ROUNDS });
+    if (world.economy!.goodwill) delete world.economy!.goodwill[`${playerFactionId}>${factionId}`];
   }
   appendRegionalHistory(world, 'truce_proposed', { factionId: playerFactionId, partnerFactionId: factionId, accepted });
   return accepted;
@@ -1667,4 +1668,47 @@ export function reinforceHumanForce(session: HumanPlaySession, forceId: string):
   (session.world.economy!.reinforcedThisRound ??= []).push(forceId);
   appendRegionalHistory(session.world, 'force_reinforced', { factionId: session.playerFactionId, forceId, men: offer.men });
   return offer.men;
+}
+
+/** Hire a free company: fills the force to full at once, even on a front. Once per round. */
+export function hireHumanMercenaries(session: HumanPlaySession, forceId: string): number {
+  const t = playerTreasury(session);
+  const force = session.world.forces[forceId];
+  if (!force || force.factionId !== session.playerFactionId) throw new RegionalCommandError('hire only for your own force');
+  const offer = mercenaries(session.world, forceId);
+  if (!offer) throw new RegionalCommandError('no mercenaries now');
+  if (t.gold < offer.cost) throw new RegionalCommandError('not enough gold');
+  t.gold -= offer.cost;
+  force.strength += offer.men;
+  (session.world.economy!.hiredThisRound ??= []).push(session.playerFactionId);
+  appendRegionalHistory(session.world, 'mercenaries_hired', { factionId: session.playerFactionId, forceId, men: offer.men });
+  return offer.men;
+}
+
+/** Send a gift: builds goodwill that makes a later truce easier. Returns the new goodwill. */
+export function sendHumanGift(session: HumanPlaySession, factionId: FactionId): number {
+  const t = playerTreasury(session);
+  const { world, playerFactionId } = session;
+  if (factionId === playerFactionId || !world.factions[factionId]) throw new RegionalCommandError('invalid gift receiver');
+  const goodwill = (world.economy!.goodwill ??= {});
+  const key = `${playerFactionId}>${factionId}`;
+  if ((goodwill[key] ?? 0) >= MAX_GOODWILL) throw new RegionalCommandError('goodwill already full');
+  if (t.gold < GIFT_COST) throw new RegionalCommandError('not enough gold');
+  t.gold -= GIFT_COST;
+  goodwill[key] = (goodwill[key] ?? 0) + 1;
+  appendRegionalHistory(world, 'gift_sent', { factionId: playerFactionId, partnerFactionId: factionId });
+  return goodwill[key];
+}
+
+/** Hold a feast in an own territory: unrest falls at once. Once per territory per round. */
+export function holdHumanFeast(session: HumanPlaySession, territoryId: TerritoryId): void {
+  const t = playerTreasury(session);
+  const eco = session.world.economy!;
+  if (session.world.territories[territoryId]?.ownerFactionId !== session.playerFactionId) throw new RegionalCommandError('feast only in your own territory');
+  if (eco.feastedThisRound?.includes(territoryId)) throw new RegionalCommandError('already feasted this round');
+  if (t.gold < FEAST_COST) throw new RegionalCommandError('not enough gold');
+  t.gold -= FEAST_COST;
+  eco.territories[territoryId].unrest = Math.max(0, eco.territories[territoryId].unrest - FEAST_UNREST);
+  (eco.feastedThisRound ??= []).push(territoryId);
+  appendRegionalHistory(session.world, 'feast_held', { factionId: session.playerFactionId, territoryId });
 }

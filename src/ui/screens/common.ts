@@ -1,6 +1,6 @@
 // Pieces every in-game screen shares: the top bar and the menu dialogs.
 import {
-  DEVELOP_COST, HUMAN_SCENARIOS, MAX_DEVELOPED, TAX_NAME, TRUCE_COST, TRUCE_ROUNDS, buildHumanPublicDevelopments, eventLine, ledger,
+  DEVELOP_COST, HUMAN_SCENARIOS, FEAST_COST, GIFT_COST, MAX_DEVELOPED, MAX_GOODWILL, TAX_NAME, TRUCE_COST, TRUCE_ROUNDS, buildHumanPublicDevelopments, eventLine, ledger,
   territoryYield, truceBetween, type TaxLevel,
 } from '../../regional/index.ts';
 import { emblem, pips } from '../art.ts';
@@ -42,12 +42,15 @@ const statecraft = (game: Game): string => {
     const can = cost > 0 && t.gold >= cost && h.unrest < 60 && !eco.developedThisRound.includes(x.id);
     return `<tr><td>${esc(x.name.split(' · ').at(-1)!)}</td><td class="num">${y.gold}</td><td class="num">${y.food}</td>
       <td class="${h.unrest >= 50 ? 'hot' : ''}">${unrestWord(h.unrest)}</td><td>${'◆'.repeat(h.developed)}${'◇'.repeat(MAX_DEVELOPED - h.developed)}</td>
-      <td>${cost ? `<button data-act="develop" data-id="${x.id}" ${can ? '' : 'disabled'}>투자 ${cost}</button>` : '완성'}</td></tr>`;
+      <td>${cost ? `<button data-act="develop" data-id="${x.id}" ${can ? '' : 'disabled'}>투자 ${cost}</button>` : '완성'}</td>
+      <td><button data-act="feast" data-id="${x.id}" ${t.gold < FEAST_COST || h.unrest < 15 || eco.feastedThisRound?.includes(x.id) ? 'disabled' : ''}>잔치 ${FEAST_COST}</button></td></tr>`;
   }).join('');
   const known = new Set(game.view.territories.filter(x => knownTerritories(game.view).has(x.id)).map(x => x.ownerFactionId));
   const partners = game.view.factionOrder.filter(f => f !== me && known.has(f)).map(f => {
     const truce = truceBetween(world, me, f);
-    return `<button data-act="truce" data-id="${f}" ${truce || t.gold < TRUCE_COST ? 'disabled' : ''}>${emblem(f)}${esc(factionName(f))}${truce ? ` · 휴전 R${truce.untilRound}까지` : ''}</button>`;
+    const good = eco.goodwill?.[`${me}>${f}`] ?? 0;
+    return `<div class="row diplo-row"><button data-act="truce" data-id="${f}" ${truce || t.gold < TRUCE_COST ? 'disabled' : ''}>${emblem(f)}${esc(factionName(f))}${truce ? ` · 휴전 R${truce.untilRound}까지` : ''}</button>
+      <button class="ghost" data-act="gift" data-id="${f}" ${truce || good >= MAX_GOODWILL || t.gold < GIFT_COST ? 'disabled' : ''}>선물 ${GIFT_COST} · 호의 ${'●'.repeat(good)}${'○'.repeat(MAX_GOODWILL - good)}</button></div>`;
   }).join('');
   const log = world.history.filter(h => h.kind === 'economy_event' && h.data?.factionId === me).slice(-6).reverse().map(h => {
     const id = h.data!.territoryId as string | undefined;
@@ -62,7 +65,7 @@ const statecraft = (game: Game): string => {
     <h3 class="slot-title">영지 <small>금 · 식량 · 민심 · 개발</small></h3>
     <table class="state-table"><tbody>${rows}</tbody></table>
     <h3 class="slot-title">휴전 제안 <small>금 ${TRUCE_COST}</small></h3>
-    <p class="muted">받아들이면 ${TRUCE_ROUNDS}라운드 동안 서로 공격하지 않습니다. 상대는 자기 사정을 보고 정합니다. 거절당하면 금은 들지 않습니다.</p>
+    <p class="muted">받아들이면 ${TRUCE_ROUNDS}라운드 동안 서로 공격하지 않습니다. 상대는 자기 사정을 보고 정합니다. 거절당하면 금은 들지 않습니다. 선물로 호의를 쌓으면 받아들이기 쉬워지고, 호의가 가득하면 반드시 받아들입니다.</p>
     <div class="dialog-list">${partners || '<p class="muted">소식이 닿는 세력이 없습니다.</p>'}</div>
     ${log ? `<h3 class="slot-title">최근 나라 소식</h3><ol class="state-log">${log}</ol>` : ''}
     <p class="message" role="status">${esc(game.message)}</p>`;

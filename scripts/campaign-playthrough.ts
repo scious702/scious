@@ -23,6 +23,7 @@ import {
   createEconomy,
   developHumanTerritory,
   reinforceHumanForce,
+  hireHumanMercenaries,
   validateRegionalWorldState,
   type FieldBattleSetup,
   type HumanAdvanceResult,
@@ -96,6 +97,10 @@ const play = (seed: number, faction: string, economy = true): Summary => {
     }
     if (eco) for (const f of Object.values(session.world.forces).filter(x => x.factionId === faction)) {
       try { if (eco.factions[faction].gold > 500) reinforceHumanForce(session, f.id); } catch { /* not here */ }
+    }
+    if (eco && eco.factions[faction].gold > 1500) {
+      const weakest = Object.values(session.world.forces).filter(x => x.factionId === faction).sort((a, b) => a.strength - b.strength)[0];
+      try { if (weakest) hireHumanMercenaries(session, weakest.id); } catch { /* none to hire */ }
     }
     // The player attacks whenever it can, otherwise rests.
     for (let guard = 0; guard < 6; guard++) {

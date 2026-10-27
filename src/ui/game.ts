@@ -43,7 +43,7 @@ import type {
 } from '../regional/index.ts';
 import { describeResult, factionName } from './text.ts';
 import {
-  TAX_NAME, TRUCE_ROUNDS, createEconomy, developHumanTerritory, reinforceHumanForce, proposeHumanTruce, setHumanTax, type TaxLevel,
+  TAX_NAME, TRUCE_ROUNDS, createEconomy, developHumanTerritory, reinforceHumanForce, hireHumanMercenaries, sendHumanGift, holdHumanFeast, proposeHumanTruce, setHumanTax, type TaxLevel,
 } from '../regional/index.ts';
 
 const statecraftError = (e: unknown): string => {
@@ -53,6 +53,9 @@ const statecraftError = (e: unknown): string => {
   if (/already developed/.test(m)) return '이 영지는 이번 라운드에 이미 투자했습니다.';
   if (/fully developed/.test(m)) return '더 개발할 수 없습니다.';
   if (/cannot reinforce/.test(m)) return '전선이 아닌 자기 영지에서, 라운드마다 한 번 보충할 수 있습니다.';
+  if (/no mercenaries/.test(m)) return '이번 라운드에는 용병을 더 구할 수 없습니다.';
+  if (/goodwill already full/.test(m)) return '호의가 이미 가득합니다. 휴전을 제안해 보세요.';
+  if (/already feasted/.test(m)) return '이 영지는 이번 라운드에 이미 잔치를 열었습니다.';
   if (/already at truce/.test(m)) return '이미 휴전 중입니다.';
   if (/own phase/.test(m)) return '내 차례에만 할 수 있습니다.';
   return m;
@@ -247,6 +250,21 @@ export class Game {
 
   reinforce(forceId: string): void {
     this.statecraft(() => `${reinforceHumanForce(this.session!, forceId)}명을 보충했습니다.`);
+  }
+
+  hire(forceId: string): void {
+    this.statecraft(() => `용병 ${hireHumanMercenaries(this.session!, forceId)}명을 고용해 부대를 채웠습니다.`);
+  }
+
+  gift(factionId: FactionId): void {
+    this.statecraft(() => `${factionName(factionId)}에 선물을 보냈습니다. 호의 ${sendHumanGift(this.session!, factionId)}/3.`);
+  }
+
+  feast(territoryId: TerritoryId): void {
+    this.statecraft(() => {
+      holdHumanFeast(this.session!, territoryId);
+      return `${this.session!.world.territories[territoryId].name.split(' · ').at(-1)}에서 잔치를 열었습니다. 민심이 가라앉습니다.`;
+    });
   }
 
   proposeTruce(factionId: FactionId): void {
