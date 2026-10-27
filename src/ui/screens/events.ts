@@ -1,4 +1,5 @@
 // World reactions (a dialogue box under the map) and the campaign end card.
+import { VICTORY_NAME, statecraftVictory } from '../../regional/index.ts';
 import { CAMPAIGN_FACTION_CONTENT } from '../../regional/campaign-content.ts';
 import { HUMAN_SCENARIOS, buildHumanFunSessionSummary } from '../../regional/index.ts';
 import type { StrategicReaction } from '../../graphics/strategic-reactions.ts';
@@ -35,6 +36,7 @@ export const winnerOverlay = (game: Game): string | undefined => {
   const winner = view.winnerFactionId;
   if (!winner || game.winnerDismissed) return undefined;
   const won = winner === view.playerFactionId;
+  const how = statecraftVictory(game.session.world)?.kind;
   const scenario = HUMAN_SCENARIOS[game.scenarioId];
   const s = buildHumanFunSessionSummary(game.session);
   const stat = (label: string, value: string | number) => `<div><small>${label}</small><b>${value}</b></div>`;
@@ -43,7 +45,7 @@ export const winnerOverlay = (game: Game): string | undefined => {
     <section class="dialog end-card ${won ? 'won' : 'lost'}" role="dialog" aria-label="캠페인 종료">
       <div class="end-emblem">${emblem(winner)}</div>
       <h2>${won ? '승리' : '패배'}</h2>
-      <p><b>${esc(factionName(winner))}</b>이(가) 승리 조건을 달성했습니다.</p>
+      <p><b>${esc(factionName(winner))}</b>이(가) ${how ? `<b>${esc(VICTORY_NAME[how])}</b>(으)로 ` : ''}승리했습니다.</p>
       <p>${esc(won ? scenario.victoryBriefs[view.playerFactionId] ?? '' : scenario.defeatBriefs[view.playerFactionId] ?? '')}</p>
       <div class="stat-grid">
         ${stat('라운드', view.round)}${stat('공격', s.attacks)}${stat('정찰', s.scouts)}${stat('재배치', s.redeploys)}

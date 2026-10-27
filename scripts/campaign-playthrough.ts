@@ -24,6 +24,7 @@ import {
   developHumanTerritory,
   reinforceHumanForce,
   hireHumanMercenaries,
+  statecraftVictory,
   validateRegionalWorldState,
   type FieldBattleSetup,
   type HumanAdvanceResult,
@@ -125,7 +126,8 @@ const play = (seed: number, faction: string, economy = true): Summary => {
   }
   validateRegionalWorldState(session.world);
   const view = buildHumanPlayView(session);
-  const end = view.winnerFactionId ? `winner ${view.winnerFactionId}` : view.defeatReason ? `defeat ${view.defeatReason}` : `round limit ${MAX_ROUNDS}`;
+  const how = statecraftVictory(session.world)?.kind;
+  const end = view.winnerFactionId ? `winner ${view.winnerFactionId}${how ? ` (${how})` : ''}` : view.defeatReason ? `defeat ${view.defeatReason}` : `round limit ${MAX_ROUNDS}`;
   const kinds = session.world.history.filter(h => h.kind === 'economy_event').map(h => String(h.data?.kind));
   const count = (k: string) => kinds.filter(x => x === k).length;
   const t = session.world.economy?.factions[faction];

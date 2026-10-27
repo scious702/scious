@@ -10,6 +10,9 @@ import {
   createEconomy,
   createHumanScenarioWorld,
   developHumanTerritory,
+  LAST_ROUND,
+  scenarioWinner,
+  statecraftVictory,
   breakHumanAlliance,
   demandHumanTribute,
   payHumanTribute,
@@ -34,6 +37,8 @@ import {
 
 let passed = 0;
 const check = (name: string, fn: () => void): void => { fn(); passed += 1; console.log(`${name}: PASS`); };
+
+const ownedTerritoriesOf = (s: HumanPlaySession, f: string) => Object.values(s.world.territories).filter(t => t.ownerFactionId === f).length;
 
 const session = (seed = 1, faction = 'cardora'): HumanPlaySession => {
   const s: HumanPlaySession = {
@@ -211,4 +216,32 @@ check('EC14_PAYING_TRIBUTE_BUYS_PEACE_AND_GOODWILL', () => {
   assert.throws(() => payHumanTribute(s, target), /already at truce/);
 });
 
-console.log(`Economy: ${passed}/14 PASS`);
+check('EC15_VICTORY_BY_CONQUEST_PROSPERITY_OVERLORD_CHRONICLE', () => {
+  const fresh = () => session();
+  assert.equal(statecraftVictory(fresh().world), undefined, 'nobody has won at the start');
+  // conquest
+  let s = fresh();
+  const ids = Object.keys(s.world.territories).sort();
+  for (const id of ids.slice(0, 25)) s.world.territories[id].ownerFactionId = 'cardora';
+  assert.deepEqual(statecraftVictory(s.world), { factionId: 'cardora', kind: 'conquest' });
+  assert.equal(scenarioWinner('western_campaign', s.world), 'cardora');
+  // prosperity
+  s = fresh();
+  for (const id of ids.slice(0, 10)) { s.world.territories[id].ownerFactionId = 'cardora'; s.world.economy!.territories[id].developed = 3; }
+  s.world.economy!.factions.cardora.gold = 8000;
+  assert.equal(statecraftVictory(s.world)?.kind, 'prosperity');
+  // overlord
+  s = fresh();
+  const others = s.world.factionOrder.filter(f => f !== 'cardora' && ownedTerritoriesOf(s, f) > 0).slice(0, 4);
+  s.world.economy!.alliances = others.map(b => ({ a: 'cardora', b, sinceRound: 1 }));
+  assert.deepEqual(statecraftVictory(s.world), { factionId: 'cardora', kind: 'overlord' });
+  // chronicle
+  s = fresh();
+  s.world.round = LAST_ROUND + 1;
+  assert.equal(statecraftVictory(s.world)?.kind, 'chronicle');
+  // old worlds without an economy keep the one rule
+  const old = createHumanScenarioWorld('western_campaign', 1);
+  assert.equal(statecraftVictory(old), undefined);
+});
+
+console.log(`Economy: ${passed}/15 PASS`);

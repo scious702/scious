@@ -411,3 +411,7 @@ span.seat { align-self: center; font-size: 12px; }
 .diplo-head { display: flex; gap: 6px; align-items: center; margin-bottom: 4px; }
 .diplo-row { flex-wrap: wrap; }
 .diplo-row > button:first-child { flex: 0 0 auto; }
+.goal { padding: 6px 0; border-bottom: 1px solid rgba(241,230,196,.12); }
+.goal small { color: #b9ad8c; margin-left: 4px; }
+.goal.done b { color: #f0d27a; }
+button.top-stat { text-align: left; }

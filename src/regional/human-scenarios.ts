@@ -1,3 +1,4 @@
+import { statecraftVictory } from './victory.ts';
 import {
   createHumanPlayCandidateWorld,
   createNineTerritoryHumanPlayCandidateWorld,
@@ -261,7 +262,7 @@ export function scenarioWinner(
   scenarioId: HumanScenarioId,
   world: RegionalWorldState,
 ): FactionId | undefined {
-  if (scenarioId === 'western_campaign') return westernWinner(world);
+  if (scenarioId === 'western_campaign') return westernWinner(world) ?? statecraftVictory(world)?.factionId;
   const scenario = HUMAN_SCENARIOS[scenarioId];
   const rule = scenario.victoryRule;
   if (rule.kind === 'territory_count') {

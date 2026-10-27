@@ -1,6 +1,6 @@
 // Pieces every in-game screen shares: the top bar and the menu dialogs.
 import {
-  DEVELOP_COST, HUMAN_SCENARIOS, ALLIANCE_GOODWILL, FEAST_COST, GIFT_COST, TRIBUTE_AMOUNT, TRIBUTE_FORCE_RATIO, allianceBetween, tributesOf, MAX_DEVELOPED, MAX_GOODWILL, TAX_NAME, TRUCE_COST, TRUCE_ROUNDS, buildHumanPublicDevelopments, couriersOnTheRoad, eventLine, ledger,
+  DEVELOP_COST, HUMAN_SCENARIOS, ALLIANCE_GOODWILL, CONQUEST_TERRITORIES, LAST_ROUND, OVERLORD_FOLLOWERS, PROSPERITY_DEVELOPMENT, PROSPERITY_GOLD, PROSPERITY_TERRITORIES, victoryProgress, FEAST_COST, GIFT_COST, TRIBUTE_AMOUNT, TRIBUTE_FORCE_RATIO, allianceBetween, tributesOf, MAX_DEVELOPED, MAX_GOODWILL, TAX_NAME, TRUCE_COST, TRUCE_ROUNDS, buildHumanPublicDevelopments, couriersOnTheRoad, eventLine, ledger,
   territoryYield, truceBetween, type TaxLevel,
 } from '../../regional/index.ts';
 import { AUTONOMY_NAME } from '../../delegation/campaign.ts';
@@ -30,6 +30,34 @@ const roadStat = (game: Game): string => {
   if (!game.session) return '';
   const road = couriersOnTheRoad(game.session);
   return road.length ? `<div class="top-stat" title="맡긴 전투의 보고를 가져오는 전령"><small>오는 전령</small><b>${road.length}</b><small>R${Math.min(...road.map(c => c.arriveRound))}</small></div>` : '';
+};
+
+/** The goal the player is closest to, for the top bar. */
+const bestGoal = (game: Game): string => {
+  const p = victoryProgress(game.session!.world, game.view.playerFactionId);
+  return `${p[0].detail.split(' · ')[0]} · R${game.view.round}/${LAST_ROUND}`;
+};
+
+/** Each way to win, the player's progress, and what the player can see of rivals (land on the map only). */
+const victoryPanel = (game: Game): string => {
+  const view = game.view;
+  const world = game.session!.world;
+  const mine = victoryProgress(world, view.playerFactionId);
+  const DESC: Record<string, string> = {
+    conquest: `서부 영지 ${CONQUEST_TERRITORIES}곳 이상을 차지한다.`,
+    prosperity: `영지 ${PROSPERITY_TERRITORIES}곳 이상을 갖고, 개발 단계 합 ${PROSPERITY_DEVELOPMENT} 이상, 금 ${PROSPERITY_GOLD} 이상을 모은다.`,
+    overlord: `동맹국과 조공국을 합해 ${OVERLORD_FOLLOWERS}곳 이상 거느린다.`,
+    chronicle: `R${LAST_ROUND}이 끝날 때 기록(영지×10 + 개발×5 + 금/100 + 동맹·조공국×15)이 가장 높은 나라가 이긴다.`,
+  };
+  const counts = factionCounts(view);
+  const rivals = view.factionOrder.filter(f => f !== view.playerFactionId && counts[f] > 0).sort((a, b) => counts[b] - counts[a]).slice(0, 4)
+    .map(f => `<li>${emblem(f)}${esc(factionName(f))} · 보이는 영지 ${counts[f]}</li>`).join('');
+  return `
+    <p class="muted">아무 조건이나 먼저 이룬 나라가 이깁니다. 다른 나라도 같은 조건으로 이길 수 있습니다. 서부 49곳을 모두 차지하면 곧바로 통일입니다.</p>
+    ${mine.map(p => `<div class="goal ${p.done ? 'done' : ''}"><b>${esc(p.label)}</b> <small>${esc(DESC[p.kind])}</small><div>${esc(p.detail)}</div></div>`).join('')}
+    <h3 class="slot-title">앞서 보이는 나라 <small>지도에 보이는 영지만</small></h3>
+    <ol class="state-log">${rivals}</ol>
+    <p class="muted">다른 나라의 금고와 개발 정도는 알 수 없습니다.</p>`;
 };
 
 const unrestWord = (u: number): string => u >= 70 ? '봉기 직전' : u >= 50 ? '들끓음' : u >= 30 ? '불만' : '평온';
@@ -101,7 +129,9 @@ export const topBar = (game: Game): string => {
     <div class="top-stat"><small>명령력</small><b>${view.commandBudget}/${view.maxCommandBudget}</b>${pips(view.commandBudget, view.maxCommandBudget)}</div>
     ${treasuryStats(game)}
     ${roadStat(game)}
-    <div class="top-stat"><small>목표 · ${esc(goalLabel(game.scenarioId))}</small><b>${esc(goalProgress(view, game.scenarioId))}</b></div>
+    ${game.session?.world.economy
+      ? `<button class="top-stat ghost" data-act="modal" data-modal="victory"><small>승리 조건</small><b>${esc(bestGoal(game))}</b></button>`
+      : `<div class="top-stat"><small>목표 · ${esc(goalLabel(game.scenarioId))}</small><b>${esc(goalProgress(view, game.scenarioId))}</b></div>`}
     <div class="top-spacer"></div>
     ${game.session?.world.economy ? '<button class="ghost" data-act="modal" data-modal="statecraft">국정</button>' : ''}
     <button class="ghost" data-act="modal" data-modal="factions">세력 현황</button>
@@ -151,6 +181,7 @@ export const modalOverlay = (game: Game): string | undefined => {
       <table class="faction-table"><thead><tr><th>세력</th><th>영지</th><th></th></tr></thead><tbody>${rows}</tbody></table>`);
   }
   if (game.modal === 'statecraft' && game.session.world.economy) return dialog('국정', statecraft(game));
+  if (game.modal === 'victory' && game.session.world.economy) return dialog('승리 조건', victoryPanel(game));
   if (game.modal === 'general-report' && game.generalReport) {
     const { commanderId, report: r } = game.generalReport;
     const name = commanderName(view.playerFactionId, commanderId);

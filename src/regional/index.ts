@@ -25,3 +25,4 @@ export * from './field-battle.ts';
 export * from './economy.ts';
 export * from './economy-text.ts';
 export * from './officer-lives.ts';
+export * from './victory.ts';

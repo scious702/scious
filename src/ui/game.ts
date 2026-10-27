@@ -114,7 +114,7 @@ export type FieldBattle =
 export type MapFlashKind = 'scout' | 'front' | 'capture' | 'hold' | 'move' | 'withdraw';
 export interface MapFlash { territoryId: TerritoryId; kind: MapFlashKind; label: string }
 
-export type Modal = 'menu' | 'factions' | 'chronicle' | 'pick-player' | 'statecraft' | 'general-report' | null;
+export type Modal = 'menu' | 'factions' | 'chronicle' | 'pick-player' | 'statecraft' | 'general-report' | 'victory' | null;
 
 interface SaveFile {
   format: 'regional-control-graphics-v1' | 'regional-control-graphics-v2';

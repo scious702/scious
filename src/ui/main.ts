@@ -106,7 +106,7 @@ const ACTIONS: Record<string, Action> = {
   'map-zoom': el => mapZoom(el.dataset.dir === 'out' ? 'out' : 'in'),
   'map-fit': () => mapFit(),
   // dialogs
-  modal: el => game.setModal(el.dataset.modal as 'menu' | 'factions' | 'chronicle' | 'statecraft'),
+  modal: el => game.setModal(el.dataset.modal as 'menu' | 'factions' | 'chronicle' | 'statecraft' | 'victory'),
   'modal-close': () => game.closeModal(),
   'copy-summary': async el => {
     try { await navigator.clipboard.writeText(summaryText()); el.textContent = '복사됨'; } catch { el.textContent = '복사 실패'; }
