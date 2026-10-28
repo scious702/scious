@@ -84,7 +84,8 @@ export const START_FOOD = 400;
 export const territoryYield = (world: RegionalWorldState, territoryId: TerritoryId): { gold: number; food: number } => {
   const t = world.territories[territoryId];
   const dev = world.economy?.territories[territoryId]?.developed ?? 0;
-  const name = t?.name ?? '';
+  // The territory's own name (after the realm's): the realm's name says nothing about the land.
+  const name = (t?.name ?? '').split(' · ').at(-1) ?? '';
   let gold = 45 + 10 * (t?.controlPoints.length ?? 1) + 25 * dev;
   let food = 50 + 20 * dev;
   // Land shapes what it gives, but no one kind of land outweighs the rest.

@@ -102,6 +102,6 @@ export const sitesSvg = (
   const p = at(t.id);
   if (!p) return '';
   // The castle or tower and the crown now sit on the territory's plate; only the land's kind is drawn here.
-  const kinds = landKind(t.name).map((k, i) => `<use href="#site-${k}" x="${p.x + 4 + i * 13}" y="${p.y + 9}" width="12" height="12"/>`).join('');
+  const kinds = landKind(t.name.split(" · ").at(-1) ?? t.name).map((k, i) => `<use href="#site-${k}" x="${p.x + 4 + i * 13}" y="${p.y + 9}" width="12" height="12"/>`).join('');
   return `<g class="site">${kinds}</g>`;
 }).join('');

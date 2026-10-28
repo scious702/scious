@@ -6,7 +6,7 @@
 //   맹주 (overlord)    lead allies and tributaries (diplomacy)
 //   연대기의 끝 (chronicle) at the last round, the realm with the best record
 import {
-  PROSPERITY_DEVELOPMENT, PROSPERITY_GOLD, PROSPERITY_ROUNDS, PROSPERITY_TERRITORIES, alliesOf, developmentOf, ownedTerritories, prosperityRounds,
+  PROSPERITY_DEVELOPMENT, PROSPERITY_GOLD, PROSPERITY_ROUNDS, PROSPERITY_TERRITORIES, developmentOf, ownedTerritories, prosperityRounds,
 } from './economy.ts';
 import type { FactionId, RegionalWorldState } from './types.ts';
 import { MAZE_CITY_SCORE, holdsMazeCity } from './maze-city.ts';
@@ -25,7 +25,9 @@ export const LAST_ROUND = 80;
 /** Realms that follow this one: allies, and those paying it tribute now. */
 export const followersOf = (world: RegionalWorldState, f: FactionId): FactionId[] => {
   const payers = (world.economy?.tributes ?? []).filter(t => t.receiver === f && t.untilRound >= world.round).map(t => t.payer);
-  return [...new Set([...alliesOf(world, f), ...payers])].filter(x => ownedTerritories(world, x).length > 0).sort();
+  // A coalition against a common threat is a passing arrangement, not a following.
+  const sworn = (world.economy?.alliances ?? []).filter(x => !x.against && (x.a === f || x.b === f)).map(x => (x.a === f ? x.b : x.a));
+  return [...new Set([...sworn, ...payers])].filter(x => ownedTerritories(world, x).length > 0).sort();
 };
 
 /** The chronicle's measure of a realm. */

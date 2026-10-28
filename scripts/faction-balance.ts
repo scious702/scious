@@ -47,6 +47,8 @@ const play = (seed: number, faction: string) => {
   };
   settle();
   let at30 = '';
+  // Who holds the maze city, round by round.
+  const holders: string[] = [];
   while (!adv.winnerFactionId && s.world.round <= LAST + 1) {
     if (adv.defeatReason) {
       // The seat's realm fell: hand the seat to another standing realm and carry on.
@@ -62,13 +64,15 @@ const play = (seed: number, faction: string) => {
     for (const f of Object.values(s.world.forces)) if (f.factionId === seat && !s.world.appointments?.[f.id]) appointFrontCommander(s, f.id, 'limited');
     adv = endHumanPlayerPhase(s);
     settle();
+    const cityOwner = s.world.mazeCity ? s.world.territories[s.world.mazeCity].ownerFactionId : '';
+    if (holders.at(-1) !== cityOwner) holders.push(cityOwner);
     if (s.world.round === 30 && !at30) {
       at30 = [...s.world.factionOrder].map(f => [f, ownedTerritories(s.world, f).length] as const)
         .sort((a, b) => b[1] - a[1]).slice(0, 3).map(([f, n]) => `${f} ${n}`).join(', ');
     }
   }
   const v = statecraftVictory(s.world);
-  return { winner: adv.winnerFactionId ?? '-', kind: v?.kind ?? '-', round: s.world.round, at30 };
+  return { winner: adv.winnerFactionId ?? '-', kind: v?.kind ?? '-', round: s.world.round, at30, holders };
 };
 
 const FACTIONS = ['cardora', 'varken', 'serat', 'kassel', 'nerva', 'harzen', 'rovain', 'scholeria'];
@@ -79,5 +83,6 @@ for (let i = 0; i < GAMES; i++) {
   const key = r.winner.replace('(player out) ', '');
   wins[key] = (wins[key] ?? 0) + 1;
   console.log(`seed ${seed} (${FACTIONS[i % FACTIONS.length]}): ${r.winner} by ${r.kind} at R${r.round} · R30 leaders: ${r.at30}`);
+  console.log(`  maze city: ${r.holders.length - 1} changes · ${r.holders.join(' → ')}${r.holders.at(-1) === r.winner ? ' (winner holds it)' : ''}`);
 }
 console.log('wins:', Object.entries(wins).sort((a, b) => b[1] - a[1]).map(([f, n]) => `${f} ${n}`).join(', '));

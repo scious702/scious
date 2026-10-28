@@ -146,14 +146,15 @@ export const baseMapSvg = (width: number, height: number, polygons: Record<strin
   const basin = withPit && near.length > 2 ? hull(near).map(p => p.join(',')).join(' ') : '';
   const terrain = lands.map(({ t, poly }) => {
     const r = rng(hash(t.id));
-    const kinds = landOf(t.name);
+    const short = t.name.split(" · ").at(-1) ?? t.name;
+    const kinds = landOf(short);
     const marks: string[] = [];
     if (kinds.includes('mountain')) for (const p of scatter(poly, 7, r)) marks.push(mountain(p, 0.9 + r() * 0.5));
     if (kinds.includes('forest')) for (const p of scatter(poly, 9, r)) marks.push(tree(p));
     if (kinds.includes('hill')) for (const p of scatter(poly, 4, r)) marks.push(hill(p));
     if (kinds.includes('farm')) for (const p of scatter(poly, 4, r)) marks.push(field(p));
     if (kinds.includes('plain')) for (const p of scatter(poly, 2, r)) marks.push(r() < 0.5 ? tree(p) : hill(p));
-    if (/하곡|하류|강|연안/.test(t.name)) marks.push(river(poly, r));
+    if (/하곡|하류|강|연안/.test(short)) marks.push(river(poly, r));
     return marks.join('');
   }).join('');
   // Outside the territories on the western board: the mountain ranges that wall the west in.
