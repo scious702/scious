@@ -4,7 +4,6 @@
 // Maze as LORE.md has it (15-1, 15-2): a vertical pit only a few km across —
 // about the size of a walled city — with cracks running out tens of km into
 // the land around it. Everything is SVG drawn here; no image assets.
-import type { HumanPlayView } from '../regional/index.ts';
 
 type P = [number, number];
 
@@ -135,7 +134,7 @@ const hull = (pts: P[]): P[] => {
 let cache: { key: string; svg: string } | null = null;
 
 /** The whole base map, drawn once per board. */
-export const baseMapSvg = (width: number, height: number, polygons: Record<string, string>, view: HumanPlayView, withPit: boolean): string => {
+export const baseMapSvg = (width: number, height: number, polygons: Record<string, string>, view: { territories: { id: string; name: string }[] }, withPit: boolean): string => {
   const key = `${width}x${height}:${Object.keys(polygons).length}:${withPit}`;
   if (cache?.key === key) return cache.svg;
   const lands = view.territories.filter(t => polygons[t.id]).map(t => ({ t, poly: parse(polygons[t.id]) }));
