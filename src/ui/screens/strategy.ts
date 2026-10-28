@@ -81,7 +81,7 @@ const territoryDetail = (view: HumanPlayView, territoryId: TerritoryId): string 
   return `
     <div class="detail-head">
       ${emblem(t.ownerFactionId)}
-      <div><h2>${esc(t.name)}</h2><small>${knownTerritories(view).has(t.id) ? esc(factionName(t.ownerFactionId)) : "소식 끊김 · 마지막으로 들은 주인 " + esc(factionName(t.ownerFactionId))}${content?.shortRole ? ` · ${esc(content.shortRole)}` : ''}</small></div>
+      <div><h2>${esc(t.name)}</h2><small>${esc(factionName(t.ownerFactionId))}${knownTerritories(view).has(t.id) ? '' : ' · 시야 밖 (적 병력 모름)'}${content?.shortRole ? ` · ${esc(content.shortRole)}` : ''}</small></div>
     </div>
     <div class="facts">
       <span><small>방어</small><b>${defense > 0 ? `+${defense}%` : '보통'}</b></span>

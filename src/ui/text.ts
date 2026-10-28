@@ -73,8 +73,9 @@ export const forceStatusName = (force: HumanPlayView['ownForces'][number]): stri
 };
 
 /**
- * Territories the player can see now: their own, those next to them, and those
- * a scout or a battle has reported on. The rest is old news under fog.
+ * Territories the player can see into now: their own and allies', those next
+ * to them, and those a scout or a battle has reported on. Elsewhere the owner
+ * is known (captures are public) but not the armies.
  */
 export const knownTerritories = (view: HumanPlayView): Set<TerritoryId> => {
   const known = new Set<TerritoryId>();
@@ -90,11 +91,10 @@ export const knownTerritories = (view: HumanPlayView): Set<TerritoryId> => {
   return known;
 };
 
-/** Territory counts per faction, over the territories the player can see. */
+/** Territory counts per faction. Who holds which land is public (every capture is announced). */
 export const factionCounts = (view: HumanPlayView): Record<FactionId, number> => {
-  const known = knownTerritories(view);
   const result: Record<FactionId, number> = Object.fromEntries(view.factionOrder.map(id => [id, 0]));
-  for (const territory of view.territories) if (known.has(territory.id)) result[territory.ownerFactionId] += 1;
+  for (const territory of view.territories) result[territory.ownerFactionId] += 1;
   return result;
 };
 

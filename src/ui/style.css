@@ -415,3 +415,76 @@ span.seat { align-self: center; font-size: 12px; }
 .goal small { color: #b9ad8c; margin-left: 4px; }
 .goal.done b { color: #f0d27a; }
 button.top-stat { text-align: left; }
+
+/* ---- map legibility (2026-10-28) ---- */
+.region { fill-opacity: .5; stroke: #1a140c; stroke-opacity: .85; stroke-width: 1.4; }
+.region:hover { fill-opacity: .66; }
+.region.own { fill-opacity: .62; stroke: #fff1c2; stroke-width: 2.6; stroke-opacity: 1; }
+.region.st-war { fill-opacity: .55; }
+.region.st-ally { fill-opacity: .5; }
+.region.front { stroke-dasharray: none; }
+.region.fogged { fill: url(#fog-hatch); fill-opacity: .72; stroke: #000; stroke-opacity: .35; }
+.region.selected { fill-opacity: .75; stroke: #fff; stroke-width: 3.5; }
+.map-world[data-mode="front"] .region { fill-opacity: .22; }
+.map-world[data-mode="front"] .region.front { fill-opacity: .6; }
+.front-arrow { stroke-width: 5; stroke-linecap: round; opacity: .95; pointer-events: none; filter: drop-shadow(0 0 2px #000); }
+.front-arrow.k-other { stroke-width: 3; opacity: .75; stroke-dasharray: 6 4; }
+.front-ring { fill: none; stroke-width: 3; pointer-events: none; }
+.front-ring.k-war, .front-ring.k-self { stroke-width: 4; animation: ring 1.6s ease-in-out infinite; }
+@keyframes ring { 50% { stroke-opacity: .35; } }
+.realm-label { fill: #fff8e4; font-weight: 800; text-anchor: middle; paint-order: stroke; stroke: #000; stroke-width: 4px; stroke-linejoin: round; pointer-events: none; letter-spacing: .02em; }
+.realm-label.st-self { fill: #f2c14e; }
+.realm-label.st-war { fill: #ff8a7e; }
+.realm-label.st-ally { fill: #8ce0b3; }
+.realm-label.st-peace { fill: #b7d6f3; }
+.node-dot { width: 22px; height: 22px; border: 2px solid #1a140c; color: #1a140c; }
+.node.st-self .node-dot { border-color: #fff6d2; box-shadow: 0 0 0 2px #f2c14e, 0 1px 4px #000; }
+.node.fogged .node-dot { background: #3a3a42; color: #bbb; border-color: #666; }
+.node.quiet { opacity: .35; }
+.node-front { right: auto; left: 50%; transform: translateX(-50%); top: -20px; background: #1a140ce6; color: #ffd36b; border-radius: 9px; padding: 0 5px; font-size: 12px; white-space: nowrap; }
+.node-front small { margin-left: 2px; font-size: 10px; color: #f1e6c4; }
+.node.our-front .node-front { background: #7a1610; color: #fff; }
+.map-tools-gap { height: 6px; }
+.map-tools [data-act="map-mode"].on { background: #f2c14e; color: #1a140c; font-weight: 700; }
+.map-legend { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 12px; color: #efe6cf; background: #0b0e11e0; padding: 5px 10px; max-width: calc(100% - 90px); }
+.map-legend .sw, .war-board .sw { display: inline-block; width: 11px; height: 11px; border-radius: 2px; margin-right: 4px; vertical-align: -1px; border: 1px solid #000; }
+.war-board { position: absolute; left: 10px; top: 10px; width: min(300px, calc(100% - 90px)); background: #0b0e11ea; border: 1px solid #f2c14e55; border-radius: 6px; padding: 8px 10px; font-size: 12px; color: #efe6cf; display: grid; gap: 4px; max-height: 45%; overflow: auto; }
+.war-board:empty { display: none; }
+.war-board.folded > :not(.wb-head):not(.wb-toggle) { display: none; }
+.wb-head { display: flex; align-items: center; gap: 6px; font-size: 13px; }
+.wb-head small { margin-left: auto; margin-right: 22px; color: #c9bd9c; }
+.wb-row { display: flex; gap: 6px; }
+.wb-row small { flex: 0 0 auto; color: #9a8f74; min-width: 42px; }
+.wb-row.war span { color: #ff8a7e; font-weight: 700; }
+.wb-row.ally span { color: #8ce0b3; }
+.wb-row.peace span { color: #b7d6f3; }
+.wb-line { text-align: left; background: #1d1a14; border: 1px solid #3a3326; padding: 3px 6px; font-size: 12px; display: flex; gap: 6px; }
+.wb-line.def { border-color: #e5483b88; }
+.wb-line.atk { border-color: #f2c14e88; }
+.wb-toggle { position: absolute; right: 4px; top: 4px; min-width: 22px; padding: 0 4px; }
+
+.region.fogged { fill: var(--owner); fill-opacity: .42; stroke: #1a140c; stroke-opacity: .7; }
+.fog-veil { fill: url(#fog-hatch); fill-opacity: .38; pointer-events: none; }
+.node.fogged .node-dot { background: var(--owner); color: #1a140c; border-color: #1a140c; opacity: .8; }
+.node.fogged { opacity: .85; }
+
+/* realm outlines: in friend-or-foe colours, each realm still keeps its own edge */
+.map-world[data-mode="stance"] .region { stroke: var(--realm); stroke-width: 2.2; stroke-opacity: .95; }
+.map-world[data-mode="stance"] .region.own { stroke: #fff1c2; stroke-width: 3; }
+.map-world[data-mode="stance"] .region.selected { stroke: #fff; stroke-width: 3.5; }
+.realm-label { opacity: .92; }
+.map-world.show-labels .realm-label { opacity: .35; }
+
+.map-world[data-mode="stance"] .region.st-neutral { fill-opacity: .22; stroke-width: 2; }
+.map-world[data-mode="stance"] .region.st-neutral:hover { fill-opacity: .4; }
+.map-world[data-mode="stance"] .node.st-neutral .node-dot { background: #cfc4a8; }
+.wb-line.past { opacity: .8; font-size: 11px; } .wb-line.past span { color: #9a8f74; }
+/* war board: folded by its button on wide screens; folded by default on narrow ones */
+.war-board.flip > :not(.wb-head):not(.wb-toggle) { display: none; }
+@media (max-width: 640px) {
+  .war-board > :not(.wb-head):not(.wb-toggle) { display: none; }
+  .war-board.flip > :not(.wb-head):not(.wb-toggle) { display: flex; }
+  .war-board { width: calc(100% - 70px); padding: 5px 8px; }
+  .map-legend { font-size: 10px; gap: 2px 8px; padding: 3px 6px; max-width: calc(100% - 70px); }
+}
+.wb-war { color: #ff8a7e; font-style: normal; font-weight: 700; }

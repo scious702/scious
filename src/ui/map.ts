@@ -3,11 +3,11 @@
 // the map (strategy, pre-battle, world reactions).
 import { GRAPHICS_TERRITORY_POLYGONS, GRAPHICS_TERRITORY_POSITIONS } from '../graphics/map-layout.ts';
 import { WESTERN_MAP_PASSAGES, WESTERN_MAP_POLYGONS, WESTERN_MAP_POSITIONS } from '../graphics/western-map-layout.ts';
-import type { HumanPlayView, TerritoryId } from '../regional/index.ts';
+import { buildHumanPublicDevelopments, type HumanPlayView, type TerritoryId } from '../regional/index.ts';
 import type { Game } from './game.ts';
 import type { Stage } from './layout.ts';
 import { factionColor } from './art.ts';
-import { esc, factionName, knownTerritories, num } from './text.ts';
+import { esc, factionName, josa as josaFix, knownTerritories, num } from './text.ts';
 
 interface MapSpace {
   width: number;
@@ -41,7 +41,7 @@ const spaceFor = (game: Game): MapSpace => game.scenarioId === 'western_campaign
 
 const camera = { scale: 1, x: 0, y: 0, fitted: false, touched: false };
 const MAX_ZOOM = 4;
-const LABEL_ZOOM = 1.35;
+const LABEL_ZOOM = 1.9;
 
 let stageEl: HTMLElement | null = null;
 let worldEl: HTMLElement | null = null;
@@ -93,7 +93,7 @@ const zoomAt = (factor: number, cx: number, cy: number): void => {
 const focusOn = (territoryId: TerritoryId): void => {
   const pos = space.positions[territoryId];
   if (!pos || !stageEl) return;
-  camera.scale = Math.max(camera.scale, fitScale() * 1.6);
+  camera.scale = Math.max(camera.scale, fitScale() * 2.2);
   camera.x = stageEl.clientWidth / 2 - (pos.x / 100) * space.width * camera.scale;
   camera.y = stageEl.clientHeight / 2 - (pos.y / 100) * space.height * camera.scale;
   camera.touched = true;
@@ -139,24 +139,139 @@ const wirePanZoom = (el: HTMLElement): void => {
 
 // ---- drawing ----
 
-const regionsSvg = (game: Game, view: HumanPlayView, targets: Set<TerritoryId>): string => {
+/** How the map colours territories. Friend-or-foe answers "who is my enemy" at a glance. */
+export type MapMode = 'stance' | 'realm' | 'front';
+let mapMode: MapMode = 'stance';
+export const setMapMode = (mode: MapMode): void => { mapMode = mode; };
+
+export type Stance = 'self' | 'ally' | 'war' | 'peace' | 'neutral';
+export const STANCE_COLOR: Record<Stance, string> = { self: '#f2c14e', ally: '#46c483', war: '#e5483b', peace: '#7fb6e6', neutral: '#8c8270' };
+export const STANCE_NAME: Record<Stance, string> = { self: '우리', ally: '동맹', war: '교전 중', peace: '휴전·조공', neutral: '중립' };
+
+/**
+ * The player's standing with every realm, from what the player knows: their
+ * own treaties, and the fronts on the map (a front between us is a war).
+ */
+export interface WarEvent { round: number; territoryId: TerritoryId; enemy: string; text: string; cls: 'atk' | 'def' }
+const WAR_MEMORY = 3;
+
+/** Our battles and lost or won land in the last few rounds, from the public record. */
+export const recentWar = (game: Game, view: HumanPlayView): WarEvent[] => {
+  if (!game.session) return [];
+  const me = view.playerFactionId;
+  const name = (id: TerritoryId) => view.territories.find(t => t.id === id)?.name.split(' · ').at(-1) ?? id;
+  const out: WarEvent[] = [];
+  for (const d of buildHumanPublicDevelopments(game.session, 0)) {
+    if (d.round < view.round - WAR_MEMORY) continue;
+    if (d.kind === 'territory_captured' && d.previousOwnerFactionId === me && d.newOwnerFactionId !== me) {
+      out.push({ round: d.round, territoryId: d.territoryId, enemy: d.newOwnerFactionId, text: `${name(d.territoryId)}을(를) ${factionName(d.newOwnerFactionId)}에게 잃음`, cls: 'def' });
+    } else if (d.kind === 'territory_captured' && d.newOwnerFactionId === me && d.previousOwnerFactionId !== me) {
+      out.push({ round: d.round, territoryId: d.territoryId, enemy: d.previousOwnerFactionId, text: `${name(d.territoryId)}을(를) ${factionName(d.previousOwnerFactionId)}에게서 빼앗음`, cls: 'atk' });
+    } else if (d.kind === 'own_battle') {
+      const res = d.result === 'won' ? '승리' : d.result === 'held' ? '막아냄' : '패배';
+      out.push({ round: d.round, territoryId: d.territoryId, enemy: d.opponentFactionId, text: `${name(d.territoryId)}에서 ${factionName(d.opponentFactionId)}과(와) 교전 · ${res}`, cls: d.ownRole === 'attacker' ? 'atk' : 'def' });
+    }
+  }
+  return out.reverse();
+};
+
+export const stancesOf = (game: Game, view: HumanPlayView): Record<string, Stance> => {
+  const me = view.playerFactionId;
+  const out: Record<string, Stance> = {};
+  for (const f of view.factionOrder) out[f] = f === me ? 'self' : 'neutral';
+  for (const t of view.territories) {
+    const a = t.activeFront?.attackerFactionId;
+    if (!a) continue;
+    if (t.ownerFactionId === me && a !== me) out[a] = 'war';
+    if (a === me && t.ownerFactionId !== me) out[t.ownerFactionId] = 'war';
+  }
+  // A realm that fought us in the last three rounds is still at war with us.
+  for (const d of recentWar(game, view)) if (out[d.enemy] === 'neutral') out[d.enemy] = 'war';
+  for (const f of view.allyFactionIds ?? []) out[f] = 'ally';
+  for (const t of game.session?.world.economy?.truces ?? []) {
+    if (t.untilRound < view.round) continue;
+    const other = t.a === me ? t.b : t.b === me ? t.a : null;
+    if (other && out[other] !== 'ally') out[other] = 'peace';
+  }
+  return out;
+};
+
+/** Friend-or-foe paints us, allies, enemies and truce partners; neutral realms keep a faint colour of their own. */
+const fillFor = (stances: Record<string, Stance>, owner: string): string => {
+  if (mapMode !== 'stance') return factionColor(owner);
+  const stance = stances[owner] ?? 'neutral';
+  return stance === 'neutral' ? factionColor(owner) : STANCE_COLOR[stance];
+};
+
+const pt = (id: TerritoryId): { x: number; y: number } | undefined => {
+  const p = space.positions[id];
+  return p ? { x: (p.x / 100) * space.width, y: (p.y / 100) * space.height } : undefined;
+};
+
+const regionsSvg = (game: Game, view: HumanPlayView, targets: Set<TerritoryId>, stances: Record<string, Stance>): string => {
   const known = knownTerritories(view);
   return view.territories.map(t => {
     const points = space.polygons[t.id];
     if (!points) return '';
     const cls = [
       'region',
+      `st-${stances[t.ownerFactionId] ?? 'neutral'}`,
       t.id === game.selectedTerritoryId ? 'selected' : '',
       targets.has(t.id) ? 'target' : '',
       t.activeFront ? 'front' : '',
       t.ownerFactionId === view.playerFactionId ? 'own' : '',
       known.has(t.id) ? '' : 'fogged',
     ].join(' ');
-    return `<polygon class="${cls}" data-act="territory" data-id="${t.id}" points="${points}" style="--owner:${factionColor(t.ownerFactionId)}"/>`;
+    const veil = known.has(t.id) ? '' : `<polygon class="fog-veil" points="${points}"/>`;
+    return `<polygon class="${cls}" data-act="territory" data-id="${t.id}" points="${points}" style="--owner:${fillFor(stances, t.ownerFactionId)};--realm:${factionColor(t.ownerFactionId)}"/>${veil}`;
   }).join('');
 };
 
-const nodesHtml = (game: Game, view: HumanPlayView): string => {
+/** Arrows for every front the player can see: from the attacker's nearest land to the contested territory. */
+const frontsSvg = (view: HumanPlayView): string => {
+  const known = knownTerritories(view);
+  const byId = new Map(view.territories.map(t => [t.id, t]));
+  return view.territories.filter(t => t.activeFront && known.has(t.id)).map(t => {
+    const attacker = t.activeFront!.attackerFactionId;
+    const to = pt(t.id);
+    if (!to) return '';
+    const origin = t.adjacentTerritoryIds.map(id => byId.get(id)).find(n => n?.ownerFactionId === attacker);
+    const from = origin ? pt(origin.id) : undefined;
+    const kind = attacker === view.playerFactionId ? 'self' : t.ownerFactionId === view.playerFactionId ? 'war' : 'other';
+    const color = kind === 'self' ? STANCE_COLOR.self : kind === 'war' ? STANCE_COLOR.war : '#d8cfb8';
+    let arrow = '';
+    if (from) {
+      // Stop short of the node so the head shows.
+      const dx = to.x - from.x;
+      const dy = to.y - from.y;
+      const len = Math.hypot(dx, dy) || 1;
+      arrow = `<line class="front-arrow k-${kind}" x1="${from.x}" y1="${from.y}" x2="${to.x - (dx / len) * 18}" y2="${to.y - (dy / len) * 18}" stroke="${color}" marker-end="url(#arrow-${kind})"/>`;
+    }
+    return `${arrow}<circle class="front-ring k-${kind}" cx="${to.x}" cy="${to.y}" r="19" stroke="${color}"/>`;
+  }).join('');
+};
+
+/** Each realm's name over the middle of the land the player can see of it. */
+const realmLabelsSvg = (view: HumanPlayView, stances: Record<string, Stance>): string => {
+  const groups = new Map<string, { x: number; y: number; n: number }>();
+  for (const t of view.territories) {
+    const p = pt(t.id);
+    if (!p) continue;
+    const g = groups.get(t.ownerFactionId) ?? { x: 0, y: 0, n: 0 };
+    g.x += p.x;
+    g.y += p.y;
+    g.n += 1;
+    groups.set(t.ownerFactionId, g);
+  }
+  return [...groups].map(([f, g]) => {
+    const stance = stances[f] ?? 'neutral';
+    const size = Math.min(22, 11 + g.n * 1.6);
+    const tag = stance === 'self' || stance === 'neutral' ? '' : ` · ${STANCE_NAME[stance]}`;
+    return `<text class="realm-label st-${stance}" x="${g.x / g.n}" y="${g.y / g.n + 6}" font-size="${size}">${esc(factionName(f))}${tag}</text>`;
+  }).join('');
+};
+
+const nodesHtml = (game: Game, view: HumanPlayView, stances: Record<string, Stance>): string => {
   const commands = game.selectedForceId ? game.legal.filter(c => c.forceId === game.selectedForceId) : [];
   const known = knownTerritories(view);
   return view.territories.map((t, index) => {
@@ -167,24 +282,33 @@ const nodesHtml = (game: Game, view: HumanPlayView): string => {
     const own = view.ownForces.filter(f => f.territoryId === t.id);
     const reports = view.enemyReports.filter(r => r.believedTerritoryId === t.id);
     const flash = game.mapFlash?.territoryId === t.id ? game.mapFlash : null;
+    const fog = !known.has(t.id);
+    const front = t.activeFront;
+    const ourFront = front && (front.attackerFactionId === view.playerFactionId || t.ownerFactionId === view.playerFactionId);
     const cls = [
       'node',
+      `st-${stances[t.ownerFactionId] ?? 'neutral'}`,
       t.id === game.selectedTerritoryId ? 'selected' : '',
       attack ? 'target-attack' : here.length > 0 ? 'target-move' : '',
-      t.activeFront ? 'front' : '',
+      front ? 'front' : '',
+      ourFront ? 'our-front' : '',
       own.length > 0 ? 'has-own' : '',
       own.some(f => f.id === game.selectedForceId) ? 'has-selected-force' : '',
-      known.has(t.id) ? '' : 'fogged',
+      fog ? 'fogged' : '',
+      mapMode === 'front' && !front && own.length === 0 ? 'quiet' : '',
     ].join(' ');
     const intel = reports.length > 0
       ? `<span class="node-intel" title="마지막 보고">적 ~${num(reports.reduce((sum, r) => sum + r.estimatedStrength, 0))}</span>`
       : '';
+    const frontTag = front && !fog
+      ? `<span class="node-front">⚔<small>${front.depth}/${front.totalControlPoints}</small></span>`
+      : '';
+    const title = `${t.name} · ${fog ? '소식 끊김' : factionName(t.ownerFactionId)}${front ? ` · ${factionName(front.attackerFactionId)}의 공세 ${front.depth}/${front.totalControlPoints}` : ''}`;
     return `<button class="${cls}" data-act="territory" data-id="${t.id}"
-        style="left:${pos.x}%;top:${pos.y}%;--owner:${factionColor(t.ownerFactionId)}"
-        title="${esc(t.name)} · ${known.has(t.id) ? esc(factionName(t.ownerFactionId)) : '소식 끊김'}${t.activeFront ? ` · 전선 ${t.activeFront.depth}/${t.activeFront.totalControlPoints}` : ''}">
+        style="left:${pos.x}%;top:${pos.y}%;--owner:${fillFor(stances, t.ownerFactionId)}" title="${esc(title)}">
       <span class="node-dot">${index + 1}</span>
       ${own.length > 0 ? `<span class="node-flag" aria-label="아군 ${own.length}">⚑${own.length > 1 ? own.length : ''}</span>` : ''}
-      ${t.activeFront ? '<span class="node-front" aria-label="전선">!</span>' : ''}
+      ${frontTag}
       <span class="node-label">${esc(t.name.split(' · ').at(-1) ?? t.name)}</span>
       ${intel}
       ${flash ? `<span class="node-flash flash-${flash.kind}">${esc(flash.label)}</span>` : ''}
@@ -192,20 +316,56 @@ const nodesHtml = (game: Game, view: HumanPlayView): string => {
   }).join('');
 };
 
+const legendFor = (): string => mapMode === 'realm'
+  ? '<span>세력마다 고유 색</span><span>⚔ 공세 중 (점령 진행)</span><span>→ 공세 방향</span><span>빗금: 적 병력 안 보임</span>'
+  : mapMode === 'front'
+    ? `<span><i class="sw" style="background:${STANCE_COLOR.self}"></i>우리 공세</span><span><i class="sw" style="background:${STANCE_COLOR.war}"></i>우리를 향한 공세</span><span><i class="sw" style="background:#d8cfb8"></i>다른 나라끼리</span>`
+    : (Object.keys(STANCE_COLOR) as Stance[]).map(k => `<span><i class="sw" style="background:${STANCE_COLOR[k]}"></i>${STANCE_NAME[k]}</span>`).join('') + '<span>⚔ 전선</span><span>빗금: 적 병력 안 보임</span>';
+
+/** Who we are fighting, where, and who stands with us. Each line focuses the map. */
+const warBoard = (game: Game, view: HumanPlayView, stances: Record<string, Stance>): string => {
+  const me = view.playerFactionId;
+  const mine = view.territories.filter(t => t.ownerFactionId === me);
+  const attacking = view.territories.filter(t => t.activeFront?.attackerFactionId === me);
+  const defending = mine.filter(t => t.activeFront && t.activeFront.attackerFactionId !== me);
+  const short = (t: (typeof view.territories)[number]) => esc(t.name.split(' · ').at(-1) ?? t.name);
+  const list = (s: Stance) => view.factionOrder.filter(f => stances[f] === s).map(f => esc(factionName(f))).join(', ');
+  const line = (t: (typeof view.territories)[number], icon: string, text: string, cls: string) =>
+    `<button class="wb-line ${cls}" data-act="focus-territory" data-id="${t.id}"><span>${icon}</span>${text}</button>`;
+  return `
+    <div class="wb-head"><i class="sw" style="background:${STANCE_COLOR.self}"></i><b>${esc(factionName(me))}</b><small>영지 ${mine.length}곳${list('war') ? ` · <em class="wb-war">교전 ${view.factionOrder.filter(f => stances[f] === 'war').length}</em>` : ''}</small></div>
+    <div class="wb-row war"><small>교전 중</small><span>${list('war') || '없음'}</span></div>
+    ${defending.map(t => line(t, '🛡', `${short(t)} — ${esc(factionName(t.activeFront!.attackerFactionId))}의 공격 ${t.activeFront!.depth}/${t.activeFront!.totalControlPoints}`, 'def')).join('')}
+    ${attacking.map(t => line(t, '⚔', `${short(t)} — ${esc(factionName(t.ownerFactionId))} 땅 공략 ${t.activeFront!.depth}/${t.activeFront!.totalControlPoints}`, 'atk')).join('')}
+    ${recentWar(game, view).slice(0, 4).map(e => `<button class="wb-line ${e.cls} past" data-act="focus-territory" data-id="${e.territoryId}"><span>R${e.round}</span>${esc(josaFix(e.text))}</button>`).join('')}
+    ${list('ally') ? `<div class="wb-row ally"><small>동맹</small><span>${list('ally')}</span></div>` : ''}
+    ${list('peace') ? `<div class="wb-row peace"><small>휴전</small><span>${list('peace')}</span></div>` : ''}
+    <button class="wb-toggle ghost" data-act="war-board-toggle" aria-label="전황판 접고 펴기">⇅</button>`;
+};
+
 const draw = (game: Game): void => {
   if (!worldEl || !game.session) return;
   const view = game.view;
+  const stances = stancesOf(game, view);
   const commands = game.selectedForceId ? game.legal.filter(c => c.forceId === game.selectedForceId) : [];
   const targets = new Set(commands.map(c => c.targetTerritoryId));
-  worldEl.querySelector('.map-regions')!.innerHTML = regionsSvg(game, view, targets);
-  worldEl.querySelector('.map-nodes')!.innerHTML = nodesHtml(game, view);
+  worldEl.dataset.mode = mapMode;
+  worldEl.querySelector('.map-regions')!.innerHTML = regionsSvg(game, view, targets, stances);
+  worldEl.querySelector('.map-fronts')!.innerHTML = frontsSvg(view);
+  worldEl.querySelector('.map-realms')!.innerHTML = mapMode === 'front' ? '' : realmLabelsSvg(view, stances);
+  worldEl.querySelector('.map-nodes')!.innerHTML = nodesHtml(game, view, stances);
+  stageEl?.querySelectorAll<HTMLElement>('[data-act="map-mode"]').forEach(b => b.classList.toggle('on', b.dataset.mode === mapMode));
+  const legend = stageEl?.querySelector('.map-legend');
+  if (legend) legend.innerHTML = legendFor();
+  const board = stageEl?.querySelector('.war-board');
+  if (board) board.innerHTML = warBoard(game, view, stances);
   if (game.focusTerritoryId) {
     focusOn(game.focusTerritoryId);
     game.focusTerritoryId = null;
   }
 };
 
-export const legendHtml = `<div class="map-legend" aria-hidden="true"><span>⚑ 아군</span><span>! 전선</span><span class="lg-attack">공격 가능</span><span class="lg-move">이동 가능</span></div>`;
+export const legendHtml = `<div class="map-legend" aria-hidden="true"></div>`;
 
 /** One shared stage object, so every screen that shows the map keeps the same element. */
 export const mapStage = (game: Game): Stage => ({
@@ -219,8 +379,16 @@ export const mapStage = (game: Game): Stage => ({
         <div class="map-world" style="width:${space.width}px;height:${space.height}px">
           <svg class="map-svg" viewBox="0 0 ${space.width} ${space.height}" width="${space.width}" height="${space.height}">
             ${space.image ? `<image href="${space.image.href}" width="${space.image.width}" height="${space.image.height}"/>` : `<rect class="map-sea" width="${space.width}" height="${space.height}"/>`}
+            <defs>
+              <marker id="arrow-self" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="4" markerHeight="4" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#f2c14e"/></marker>
+              <marker id="arrow-war" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="4" markerHeight="4" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#e5483b"/></marker>
+              <marker id="arrow-other" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="4" markerHeight="4" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#d8cfb8"/></marker>
+              <pattern id="fog-hatch" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="8" height="8" fill="#2b2b31"/><line x1="0" y1="0" x2="0" y2="8" stroke="#4a4a52" stroke-width="3"/></pattern>
+            </defs>
             <g class="map-regions"></g>
             <g class="map-passages">${space.passages.map(p => `<polyline points="${p}"/>`).join('')}</g>
+            <g class="map-fronts"></g>
+            <g class="map-realms"></g>
           </svg>
           <div class="map-nodes"></div>
         </div>
@@ -229,7 +397,12 @@ export const mapStage = (game: Game): Stage => ({
         <button data-act="map-zoom" data-dir="in" aria-label="확대">＋</button>
         <button data-act="map-zoom" data-dir="out" aria-label="축소">－</button>
         <button data-act="map-fit" aria-label="전체 보기">전체</button>
+        <span class="map-tools-gap"></span>
+        <button data-act="map-mode" data-mode="stance" title="우리·동맹·적·중립으로 칠한다">피아</button>
+        <button data-act="map-mode" data-mode="realm" title="세력마다 고유 색">세력</button>
+        <button data-act="map-mode" data-mode="front" title="전선만 강조">전선</button>
       </div>
+      <div class="war-board"></div>
       ${legendHtml}`;
     worldEl = el.querySelector<HTMLElement>('.map-world');
     wirePanZoom(el.querySelector<HTMLElement>('.map-viewport')!);
@@ -264,3 +437,6 @@ export const resetMapCamera = (): void => {
   camera.touched = false;
 };
 
+
+/** Focus the camera on a territory (from the war board). */
+export const mapFocus = (territoryId: TerritoryId): void => focusOn(territoryId);

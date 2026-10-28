@@ -200,6 +200,8 @@ export class Game {
       ? `전쟁이 시작되었습니다. 첫 차례 전에 다른 세력 ${opening.aiPhasesResolved}곳이 움직였습니다.`
       : '전쟁이 시작되었습니다. 지도를 보고 첫 명령을 정하세요.';
     this.selectFirstReadyForce();
+    // Open on our own land.
+    this.focusTerritoryId = Object.values(this.session.world.territories).find(t => t.ownerFactionId === playerFactionId)?.id ?? null;
     this.onChange();
   }
 

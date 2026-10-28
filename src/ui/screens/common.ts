@@ -51,11 +51,11 @@ const victoryPanel = (game: Game): string => {
   };
   const counts = factionCounts(view);
   const rivals = view.factionOrder.filter(f => f !== view.playerFactionId && counts[f] > 0).sort((a, b) => counts[b] - counts[a]).slice(0, 4)
-    .map(f => `<li>${emblem(f)}${esc(factionName(f))} · 보이는 영지 ${counts[f]}</li>`).join('');
+    .map(f => `<li>${emblem(f)}${esc(factionName(f))} · 영지 ${counts[f]}</li>`).join('');
   return `
     <p class="muted">아무 조건이나 먼저 이룬 나라가 이깁니다. 다른 나라도 같은 조건으로 이길 수 있습니다. 서부 49곳을 모두 차지하면 곧바로 통일입니다.</p>
     ${mine.map(p => `<div class="goal ${p.done ? 'done' : ''}"><b>${esc(p.label)}</b> <small>${esc(DESC[p.kind])}</small><div>${esc(p.detail)}</div></div>`).join('')}
-    <h3 class="slot-title">앞서 보이는 나라 <small>지도에 보이는 영지만</small></h3>
+    <h3 class="slot-title">영지가 많은 나라</h3>
     <ol class="state-log">${rivals}</ol>
     <p class="muted">다른 나라의 금고와 개발 정도는 알 수 없습니다.</p>`;
 };
@@ -180,7 +180,7 @@ export const modalOverlay = (game: Game): string | undefined => {
         <td><span class="bar"><i style="width:${Math.round(counts[id] / view.territories.length * 100)}%"></i></span></td>
       </tr>`).join('');
     return dialog('세력 현황', `
-      <p class="muted">${esc(HUMAN_SCENARIOS[game.scenarioId].title)} · 소식이 닿는 영지 ${knownTerritories(view).size}/${view.territories.length}곳 · 행동 순서 ${view.factionOrder.map(factionName).map(esc).join(' → ')}</p>
+      <p class="muted">${esc(HUMAN_SCENARIOS[game.scenarioId].title)} · 영지 ${view.territories.length}곳 · 시야 안 ${knownTerritories(view).size}곳 · 행동 순서 ${view.factionOrder.map(factionName).map(esc).join(' → ')}</p>
       <table class="faction-table"><thead><tr><th>세력</th><th>영지</th><th></th></tr></thead><tbody>${rows}</tbody></table>`);
   }
   if (game.modal === 'statecraft' && game.session.world.economy) return dialog('국정', statecraft(game));

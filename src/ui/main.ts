@@ -10,7 +10,7 @@ import { Delegation, type ReportDepth } from './delegation.ts';
 import type { Autonomy, Objective } from '../delegation/campaign.ts';
 import { Game } from './game.ts';
 import { renderFrame, type Frame } from './layout.ts';
-import { mapFit, mapZoom, resetMapCamera } from './map.ts';
+import { mapFit, mapFocus, mapZoom, resetMapCamera, setMapMode, type MapMode } from './map.ts';
 import { arenaFrame, drawArenaStage } from './screens/arena.ts';
 import { delegationFrame } from './screens/delegation.ts';
 import { battleReportFrame, preBattleFrame } from './screens/battle.ts';
@@ -106,6 +106,9 @@ const ACTIONS: Record<string, Action> = {
   truce: el => game.proposeTruce(el.dataset.id as FactionId),
   'map-zoom': el => mapZoom(el.dataset.dir === 'out' ? 'out' : 'in'),
   'map-fit': () => mapFit(),
+  'map-mode': el => { setMapMode(el.dataset.mode as MapMode); requestRender(); },
+  'focus-territory': el => { mapFocus(el.dataset.id as TerritoryId); game.selectTerritory(el.dataset.id as TerritoryId); },
+  'war-board-toggle': el => { el.closest('.war-board')?.classList.toggle('flip'); },
   // dialogs
   modal: el => game.setModal(el.dataset.modal as 'menu' | 'factions' | 'chronicle' | 'statecraft' | 'victory'),
   'modal-close': () => game.closeModal(),

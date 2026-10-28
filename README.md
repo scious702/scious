@@ -11,7 +11,7 @@
 | 어떤 상황에 어떤 화면을 보여 줄지 | `src/ui/main.ts`의 `currentFrame` |
 | 버튼이 하는 일 | `src/ui/main.ts`의 `ACTIONS` 표 (버튼에는 `data-act`만 붙인다) |
 | 각 화면의 내용 | `src/ui/screens/` (setup, strategy, battle, events, common) |
-| 지도 그리기·확대·이동 | `src/ui/map.ts` |
+| 지도 그리기·확대·이동, 보기(피아·세력·전선), 전선 화살표, 나라 이름, 전황판 | `src/ui/map.ts` (관계 판정 `stancesOf`, 최근 교전 `recentWar`) |
 | 화면 문장, 이름 | `src/ui/text.ts` (`이(가)`, `을(를)` 표기는 자동으로 고쳐진다) |
 | 게임 진행(선택, 명령, 전투 순서, 저장) | `src/ui/game.ts` — DOM을 만지지 않는다 |
 | 첫 위임 (장군에게 맡기고 보고를 받는 판) | 규칙 `src/delegation/`, 화면 `src/ui/delegation.ts` · `src/ui/screens/delegation.ts`, 기획 `docs/DESIGN.md` |
