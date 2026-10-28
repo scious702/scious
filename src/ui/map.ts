@@ -6,7 +6,7 @@ import { WESTERN_MAP_PASSAGES, WESTERN_MAP_POLYGONS, WESTERN_MAP_POSITIONS } fro
 import { buildHumanPublicDevelopments, type HumanPlayView, type TerritoryId } from '../regional/index.ts';
 import type { Game } from './game.ts';
 import { SITE_SYMBOLS, roadsSvg, sitesSvg } from './map-features.ts';
-import { BASE_DEFS, baseMapSvg } from './map-base.ts';
+import { BASE_DEFS, baseMapSvg, basinShares, type BasinShare } from './map-base.ts';
 import type { Stage } from './layout.ts';
 import { factionColor } from './art.ts';
 import { esc, factionName, josa as josaFix, knownTerritories, num } from './text.ts';
@@ -212,6 +212,7 @@ const pt = (id: TerritoryId): { x: number; y: number } | undefined => {
 
 const regionsSvg = (game: Game, view: HumanPlayView, targets: Set<TerritoryId>, stances: Record<string, Stance>): string => {
   const known = knownTerritories(view);
+  const shares = space === WESTERN_SPACE ? basinShares(space.polygons) : {};
   return view.territories.map(t => {
     const points = space.polygons[t.id];
     if (!points) return '';
@@ -225,7 +226,11 @@ const regionsSvg = (game: Game, view: HumanPlayView, targets: Set<TerritoryId>, 
       known.has(t.id) ? '' : 'fogged',
     ].join(' ');
     const veil = known.has(t.id) ? '' : `<polygon class="fog-veil" points="${points}"/>`;
-    return `<polygon class="${cls}" data-act="territory" data-id="${t.id}" points="${points}" style="--owner:${fillFor(stances, t.ownerFactionId)};--realm:${factionColor(t.ownerFactionId)}"/>${veil}`;
+    const style = `--owner:${fillFor(stances, t.ownerFactionId)};--realm:${factionColor(t.ownerFactionId)}`;
+    // Its share of the open ground around the pit, drawn as the same territory.
+    const share = shares[t.id];
+    const extra = share ? `<path class="${cls} basin-share" data-act="territory" data-id="${t.id}" d="${share.path}" style="${style}"/>` : '';
+    return `${extra}<polygon class="${cls}" data-act="territory" data-id="${t.id}" points="${points}" style="${style}"/>${veil}`;
   }).join('');
 };
 
@@ -381,7 +386,18 @@ const draw = (game: Game): void => {
   if (!base.firstChild) base.innerHTML = baseMapSvg(space.width, space.height, space.polygons, view, space === WESTERN_SPACE);
   worldEl.querySelector('.map-roads')!.innerHTML = roadsSvg(view, pt);
   const courts = game.session.world.courts ?? {};
-  worldEl.querySelector('.map-sites')!.innerHTML = sitesSvg(view, pt, courts, f => factionColor(f));
+  const rimTowns = space === WESTERN_SPACE
+    ? Object.values(Object.entries(basinShares(space.polygons)).reduce<Record<string, [string, BasinShare]>>((acc, [id, sh]) => {
+      // One town per realm, on its land nearest the pit.
+      const owner = view.territories.find(x => x.id === id)?.ownerFactionId;
+      if (owner && (!acc[owner] || sh.reach < acc[owner][1].reach)) acc[owner] = [id, sh];
+      return acc;
+    }, {})).map(([id, sh]) => {
+      const t = view.territories.find(x => x.id === id);
+      return t ? `<g class="rim-town"><title>${esc(t.name.split(' · ').at(-1)!)} · 대마궁 변두리 마을</title><circle cx="${sh.town[0]}" cy="${sh.town[1]}" r="7" fill="${factionColor(t.ownerFactionId)}"/><use href="#site-town" x="${sh.town[0] - 7}" y="${sh.town[1] - 8}" width="14" height="14"/></g>` : '';
+    }).join('')
+    : '';
+  worldEl.querySelector('.map-sites')!.innerHTML = sitesSvg(view, pt, courts, f => factionColor(f)) + rimTowns;
   worldEl.querySelector('.map-fronts')!.innerHTML = frontsSvg(view);
   worldEl.querySelector('.map-realms')!.innerHTML = mapMode === 'front' ? '' : realmLabelsSvg(view, stances);
   worldEl.querySelector('.map-nodes')!.innerHTML = nodesHtml(game, view, stances);

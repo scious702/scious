@@ -641,3 +641,10 @@ button.top-stat { text-align: left; }
 .node.fogged .plate { opacity: .82; }
 .node.quiet { opacity: .3; }
 .node.minor.tier-castle .plate-icon, .node.minor.seat .plate-icon { width: 17px; height: 18px; }
+/* the pit's surroundings belong to the realms around it */
+.region.basin-share { stroke: none; }
+.map-world[data-mode="stance"] .region.basin-share { stroke: none; }
+.base-land circle.maze-zone { display: none; }
+.rim-town circle { stroke: #1a140c; stroke-width: 1.2; opacity: .9; }
+.rim-town use { filter: drop-shadow(0 1px 1px #000a); }
+.pit-label { opacity: .35; font-size: 9px; }

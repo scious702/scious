@@ -192,3 +192,69 @@ export const BASE_DEFS = `
   <pattern id="sea-lines" width="22" height="10" patternUnits="userSpaceOnUse">
     <path d="M0,6 q5.5,-4 11,0 t11,0" fill="none" stroke="#9fc0cf" stroke-width=".8" opacity=".35"/>
   </pattern>`;
+
+// ---- the pit's surroundings shared out among the realms around it ----
+
+export interface BasinShare {
+  /** Extra land drawn as part of this territory (cells of the open ground around the pit). */
+  path: string;
+  /** Where this territory comes closest to the pit: its small town on the rim country. */
+  town: P;
+  /** How close its land comes to the pit. */
+  reach: number;
+}
+
+const segDist = (x: number, y: number, a: P, b: P): number => {
+  const dx = b[0] - a[0];
+  const dy = b[1] - a[1];
+  const t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (y - a[1]) * dy) / (dx * dx + dy * dy || 1)));
+  return Math.hypot(x - (a[0] + t * dx), y - (a[1] + t * dy));
+};
+const edgeDist = (x: number, y: number, poly: P[]): number => {
+  let d = Infinity;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) d = Math.min(d, segDist(x, y, poly[j], poly[i]));
+  return d;
+};
+
+let shareCache: Record<string, BasinShare> | null = null;
+
+/**
+ * The open ground the territories leave around the pit, handed to whichever
+ * territory is nearest, so the realms meet at the pit itself. Each gets a
+ * small town where its land comes closest to the rim.
+ */
+export const basinShares = (polygons: Record<string, string>): Record<string, BasinShare> => {
+  if (shareCache) return shareCache;
+  const lands = Object.entries(polygons).map(([id, s]) => ({ id, poly: parse(s) }));
+  const near = lands.flatMap(l => l.poly).filter(([x, y]) => Math.hypot(x - PIT.x, y - PIT.y) < 230);
+  const basin = hull(near);
+  const cell = 6;
+  const xs = basin.map(p => p[0]);
+  const ys = basin.map(p => p[1]);
+  const cells: Record<string, string[]> = {};
+  const best: Record<string, { d: number; p: P }> = {};
+  const close = lands.filter(l => l.poly.some(([x, y]) => Math.hypot(x - PIT.x, y - PIT.y) < 260));
+  for (let y = Math.min(...ys); y < Math.max(...ys); y += cell) {
+    for (let x = Math.min(...xs); x < Math.max(...xs); x += cell) {
+      const cx = x + cell / 2;
+      const cy = y + cell / 2;
+      if (!inside(cx, cy, basin)) continue;
+      if (close.some(l => inside(cx, cy, l.poly))) continue;
+      let owner = '';
+      let d = Infinity;
+      for (const l of close) { const e = edgeDist(cx, cy, l.poly); if (e < d) { d = e; owner = l.id; } }
+      if (!owner) continue;
+      (cells[owner] ??= []).push(`M${x - 0.5},${y - 0.5}h${cell + 1}v${cell + 1}h${-cell - 1}Z`);
+      const toPit = Math.hypot(cx - PIT.x, cy - PIT.y);
+      if (toPit > 26 && (!best[owner] || toPit < best[owner].d)) best[owner] = { d: toPit, p: [cx, cy] };
+    }
+  }
+  shareCache = Object.fromEntries(Object.entries(cells).map(([id, c]) => {
+    // A town a little way out from the rim, toward the territory's own land.
+    const b = best[id]?.p ?? [PIT.x, PIT.y];
+    const ang = Math.atan2(b[1] - PIT.y, b[0] - PIT.x);
+    const town: P = [PIT.x + Math.cos(ang) * 44, PIT.y + Math.sin(ang) * 40];
+    return [id, { path: c.join(''), town, reach: best[id]?.d ?? Infinity }];
+  }));
+  return shareCache;
+};
