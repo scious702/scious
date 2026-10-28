@@ -273,10 +273,21 @@ const realmLabelsSvg = (view: HumanPlayView, stances: Record<string, Stance>): s
   }).join('');
 };
 
+/** Short strength for a counter: 4,500 → 4.5k. */
+const kilo = (n: number): string => (n >= 1000 ? `${(n / 1000).toFixed(n >= 10000 ? 0 : 1)}k` : `${n}`);
+
+/**
+ * Territory markers, after how campaign maps do it (Total War, Crusader
+ * Kings, Nobunaga's Ambition, Civilization): no ID numbers; a settlement
+ * plate in the owner's colour is the thing you click; castles and courts are
+ * bigger than plain land; armies are separate counters beside the plate;
+ * minor places show only their icon until you zoom in.
+ */
 const nodesHtml = (game: Game, view: HumanPlayView, stances: Record<string, Stance>): string => {
   const commands = game.selectedForceId ? game.legal.filter(c => c.forceId === game.selectedForceId) : [];
   const known = knownTerritories(view);
-  return view.territories.map((t, index) => {
+  const courts = game.session?.world.courts ?? {};
+  return view.territories.map(t => {
     const pos = space.positions[t.id];
     if (!pos) return '';
     const here = commands.filter(c => c.targetTerritoryId === t.id && c.targetTerritoryId !== view.ownForces.find(f => f.id === c.forceId)?.territoryId);
@@ -287,32 +298,45 @@ const nodesHtml = (game: Game, view: HumanPlayView, stances: Record<string, Stan
     const fog = !known.has(t.id);
     const front = t.activeFront;
     const ourFront = front && (front.attackerFactionId === view.playerFactionId || t.ownerFactionId === view.playerFactionId);
+    const stance = stances[t.ownerFactionId] ?? 'neutral';
+    const castle = t.controlPoints.some(c => c.kind === 'castle');
+    const seat = courts[t.ownerFactionId] === t.id;
+    const selected = t.id === game.selectedTerritoryId;
+    // What needs its name even from afar; castles and courts get theirs once zoomed in.
+    const major = stance === 'self' || Boolean(front) || here.length > 0 || selected || own.length > 0 || reports.length > 0;
     const cls = [
       'node',
-      `st-${stances[t.ownerFactionId] ?? 'neutral'}`,
-      t.id === game.selectedTerritoryId ? 'selected' : '',
+      `st-${stance}`,
+      castle ? 'tier-castle' : 'tier-land',
+      seat ? 'seat' : '',
+      major ? 'major' : 'minor',
+      selected ? 'selected' : '',
       attack ? 'target-attack' : here.length > 0 ? 'target-move' : '',
       front ? 'front' : '',
       ourFront ? 'our-front' : '',
-      own.length > 0 ? 'has-own' : '',
       own.some(f => f.id === game.selectedForceId) ? 'has-selected-force' : '',
       fog ? 'fogged' : '',
       mapMode === 'front' && !front && own.length === 0 ? 'quiet' : '',
     ].join(' ');
-    const intel = reports.length > 0
-      ? `<span class="node-intel" title="마지막 보고">적 ~${num(reports.reduce((sum, r) => sum + r.estimatedStrength, 0))}</span>`
+    const icon = seat ? 'site-crown' : castle ? 'site-castle' : 'site-tower';
+    const ownCounter = own.length
+      ? `<span class="counter own ${own.some(f => f.id === game.selectedForceId) ? 'sel' : ''}" title="아군 ${own.length}부대">⚑ ${kilo(own.reduce((a, f) => a + f.strength, 0))}</span>`
+      : '';
+    const foeCounter = reports.length
+      ? `<span class="counter foe" title="마지막 보고 · 추정">적 ~${kilo(reports.reduce((a, r) => a + r.estimatedStrength, 0))}</span>`
       : '';
     const frontTag = front && !fog
-      ? `<span class="node-front">⚔<small>${front.depth}/${front.totalControlPoints}</small></span>`
+      ? `<span class="plate-front" title="${esc(factionName(front.attackerFactionId))}의 공세">⚔ ${front.depth}/${front.totalControlPoints}</span>`
       : '';
-    const title = `${t.name} · ${fog ? '소식 끊김' : factionName(t.ownerFactionId)}${front ? ` · ${factionName(front.attackerFactionId)}의 공세 ${front.depth}/${front.totalControlPoints}` : ''}`;
+    const title = `${t.name} · ${factionName(t.ownerFactionId)}${fog ? ' · 시야 밖' : ''}${front ? ` · ${factionName(front.attackerFactionId)}의 공세 ${front.depth}/${front.totalControlPoints}` : ''}`;
     return `<button class="${cls}" data-act="territory" data-id="${t.id}"
-        style="left:${pos.x}%;top:${pos.y}%;--owner:${fillFor(stances, t.ownerFactionId)}" title="${esc(title)}">
-      <span class="node-dot">${index + 1}</span>
-      ${own.length > 0 ? `<span class="node-flag" aria-label="아군 ${own.length}">⚑${own.length > 1 ? own.length : ''}</span>` : ''}
-      ${frontTag}
-      <span class="node-label">${esc(t.name.split(' · ').at(-1) ?? t.name)}</span>
-      ${intel}
+        style="left:${pos.x}%;top:${pos.y}%;--owner:${fillFor(stances, t.ownerFactionId)};--realm:${factionColor(t.ownerFactionId)}" title="${esc(title)}">
+      <span class="plate">
+        <svg class="plate-icon" viewBox="-10 -12 20 22" aria-hidden="true"><use href="#${icon}" x="-10" y="-11" width="20" height="20"/></svg>
+        <span class="plate-name">${esc(t.name.split(' · ').at(-1) ?? t.name)}</span>
+        ${frontTag}
+      </span>
+      ${ownCounter || foeCounter ? `<span class="counters">${ownCounter}${foeCounter}</span>` : ''}
       ${flash ? `<span class="node-flash flash-${flash.kind}">${esc(flash.label)}</span>` : ''}
     </button>`;
   }).join('');

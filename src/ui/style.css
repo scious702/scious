@@ -600,3 +600,44 @@ button.top-stat { text-align: left; }
 /* the painted coast already rings the land: territories need no sea halo of their own */
 .base-shallows.masked { display: none; }
 .base-land polygon.basin { fill: #c4ae82; stroke: #c4ae82; }
+
+/* ---- settlement plates and army counters (2026-10-28) ---- */
+.node { display: grid; justify-items: center; gap: 2px; }
+.node-dot, .node-flag, .node-front, .node-label, .node-intel { display: none !important; }
+.plate {
+  display: inline-flex; align-items: center; gap: 3px; white-space: nowrap;
+  padding: 1px 7px 1px 3px; border-radius: 3px;
+  background: linear-gradient(#2a2016f2, #1a140cf2); color: #f6ecd4; font-size: 11px; line-height: 16px;
+  border: 1px solid #00000099; border-left: 4px solid var(--realm); box-shadow: 0 1px 3px #000c;
+}
+.plate-icon { width: 15px; height: 16px; flex: none; overflow: visible; }
+.tier-castle .plate { font-size: 12.5px; font-weight: 700; padding: 2px 8px 2px 3px; }
+.tier-castle .plate-icon { width: 19px; height: 20px; }
+.seat .plate { border-top: 2px solid #f2c14e; }
+.node.st-self .plate { background: linear-gradient(#5a4316f2, #3a2a0cf2); border-color: #f2c14e; border-left-color: #f2c14e; color: #fff4d0; }
+.node.st-war .plate { border-left-color: #e5483b; }
+.node.st-ally .plate { border-left-color: #46c483; }
+.node.st-peace .plate { border-left-color: #7fb6e6; }
+.plate-front { margin-left: 3px; padding: 0 4px; border-radius: 2px; background: #1a140c; color: #ffd36b; font-size: 10px; }
+.node.our-front .plate-front { background: #9b1d14; color: #fff; }
+.counters { display: flex; gap: 3px; }
+.counter { font-size: 10px; font-weight: 700; padding: 0 5px; border-radius: 8px; border: 1px solid #000; line-height: 15px; white-space: nowrap; }
+.counter.own { background: #f2c14e; color: #1a140c; }
+.counter.own.sel { background: #fff6c8; box-shadow: 0 0 0 2px #f2c14e; }
+.counter.foe { background: #8e1f17; color: #ffe2dc; }
+/* minor places: just the icon until zoomed in */
+.node.minor .plate { padding: 0; background: none; border: 0; box-shadow: none; }
+.node.minor .plate-name { display: none; }
+.node.minor .plate-icon { width: 13px; height: 14px; filter: drop-shadow(0 1px 1px #000); }
+.map-world.show-labels .node.minor .plate { padding: 1px 6px 1px 2px; background: #1a140cd0; border-left: 3px solid var(--realm); }
+.map-world.show-labels .node.minor .plate-name { display: inline; }
+/* states */
+.node.selected .plate { outline: 2px solid #fff; outline-offset: 1px; }
+.node.target-attack .plate { box-shadow: 0 0 0 2px #e5483b, 0 0 10px #e5483b; animation: pulse 1.4s infinite; }
+.node.target-move .plate { box-shadow: 0 0 0 2px #7fb6e6; }
+.node.target-attack.minor .plate-name, .node.target-move.minor .plate-name, .node.selected.minor .plate-name { display: inline; }
+.node.target-attack.minor .plate, .node.target-move.minor .plate, .node.selected.minor .plate { padding: 1px 6px 1px 2px; background: #1a140cd0; border-left: 3px solid var(--realm); }
+.node.hover-target .plate { outline: 2px solid #fff; }
+.node.fogged .plate { opacity: .82; }
+.node.quiet { opacity: .3; }
+.node.minor.tier-castle .plate-icon, .node.minor.seat .plate-icon { width: 17px; height: 18px; }

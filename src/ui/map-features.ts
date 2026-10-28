@@ -101,13 +101,7 @@ export const sitesSvg = (
 ): string => view.territories.map(t => {
   const p = at(t.id);
   if (!p) return '';
-  const castle = t.controlPoints.find(c => c.kind === 'castle');
-  const main = castle
-    ? `<use href="#site-castle" x="${p.x - 26}" y="${p.y - 30}" width="20" height="20" style="--flag:${flag(t.ownerFactionId)}"/>`
-    : `<use href="#site-tower" x="${p.x - 22}" y="${p.y - 24}" width="14" height="14"/>`;
-  const kinds = landKind(t.name).map((k, i) => `<use href="#site-${k}" x="${p.x + 12 + i * 13}" y="${p.y - 22}" width="13" height="13"/>`).join('');
-  const seat = Object.entries(courts).some(([f, id]) => id === t.id && f === t.ownerFactionId)
-    ? `<use href="#site-crown" x="${p.x - 7}" y="${p.y - 34}" width="14" height="14"/>`
-    : '';
-  return `<g class="site">${main}${kinds}${seat}</g>`;
+  // The castle or tower and the crown now sit on the territory's plate; only the land's kind is drawn here.
+  const kinds = landKind(t.name).map((k, i) => `<use href="#site-${k}" x="${p.x + 4 + i * 13}" y="${p.y + 9}" width="12" height="12"/>`).join('');
+  return `<g class="site">${kinds}</g>`;
 }).join('');
