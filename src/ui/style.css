@@ -593,3 +593,10 @@ button.top-stat { text-align: left; }
 .title-stage h1 { text-shadow: 0 2px 0 #000, 0 0 18px #000; }
 .title-stage p { text-shadow: 0 1px 3px #000; }
 .title-map .pit-label { display: none; }
+.base-mask-shallows { fill: #5f8796; stroke: #5f8796; stroke-width: 18; }
+.base-mask { fill: #bba77d; }
+.base-ranges .t-mtn { fill: #9c8560; stroke: #3e2f1c; }
+.base-ranges .t-mtn-shade { fill: #5e4c32; opacity: .6; }
+/* the painted coast already rings the land: territories need no sea halo of their own */
+.base-shallows.masked { display: none; }
+.base-land polygon.basin { fill: #c4ae82; stroke: #c4ae82; }

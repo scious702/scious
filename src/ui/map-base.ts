@@ -5,6 +5,8 @@
 // about the size of a walled city — with cracks running out tens of km into
 // the land around it. Everything is SVG drawn here; no image assets.
 
+import { landRects } from '../graphics/western-land-mask.ts';
+
 type P = [number, number];
 
 /** Where the pit sits on the western board (the gap the territories leave around it). */
@@ -154,10 +156,27 @@ export const baseMapSvg = (width: number, height: number, polygons: Record<strin
     if (/하곡|하류|강|연안/.test(t.name)) marks.push(river(poly, r));
     return marks.join('');
   }).join('');
+  // Outside the territories on the western board: the mountain ranges that wall the west in.
+  const mask = withPit ? landRects() : [];
+  const maskPath = mask.map(([x0, y0, x1, y1]) => `M${x0},${y0}H${x1}V${y1}H${x0}Z`).join('');
+  const r0 = rng(0x5eed);
+  const peaks: string[] = [];
+  if (withPit) {
+    const polys = lands.map(l => l.poly);
+    for (let y = 10; y < height; y += 19) for (let x = 8; x < width; x += 21) {
+      const px = x + (r0() - 0.5) * 12;
+      const py = y + (r0() - 0.5) * 10;
+      if (!mask.some(([x0, y0, x1, y1]) => px > x0 + 6 && px < x1 - 6 && py > y0 - 1 && py < y1 + 1)) continue;
+      if (polys.some(p => inside(px, py, p) || inside(px, py + 9, p) || inside(px - 9, py, p) || inside(px + 9, py, p))) continue;
+      if (Math.hypot(px - PIT.x, py - PIT.y) < 120) continue;
+      peaks.push(mountain([px, py], 1.1 + r0() * 0.7));
+    }
+  }
   const svg = `
     <rect class="base-sea" width="${width}" height="${height}"/>
     <rect class="base-sea-lines" width="${width}" height="${height}" fill="url(#sea-lines)"/>
-    <g class="base-shallows">${shapes.map(s => `<polygon points="${s}"/>`).join('')}${basin ? `<polygon points="${basin}"/>` : ''}</g>
+    ${withPit ? `<path class="base-mask-shallows" d="${maskPath}" filter="url(#coast-soft)"/><path class="base-mask" d="${maskPath}" filter="url(#coast-soft)"/><g class="base-ranges">${peaks.join('')}</g>` : ''}
+    <g class="base-shallows ${withPit ? 'masked' : ''}">${shapes.map(s => `<polygon points="${s}"/>`).join('')}${basin ? `<polygon points="${basin}"/>` : ''}</g>
     <g class="base-land">${shapes.map(s => `<polygon points="${s}"/>`).join('')}${basin ? `<polygon class="basin" points="${basin}"/><circle class="maze-zone" cx="${PIT.x}" cy="${PIT.y}" r="95"/>` : ''}</g>
     <g class="base-terrain">${terrain}</g>
     ${withPit ? `<g class="base-maze">${cracks()}${pit()}</g>` : ''}`;
@@ -166,6 +185,10 @@ export const baseMapSvg = (width: number, height: number, polygons: Record<strin
 };
 
 export const BASE_DEFS = `
+  <filter id="coast-soft" x="-5%" y="-5%" width="110%" height="110%">
+    <feGaussianBlur stdDeviation="5"/>
+    <feComponentTransfer><feFuncA type="table" tableValues="0 0 0 1 1 1"/></feComponentTransfer>
+  </filter>
   <pattern id="sea-lines" width="22" height="10" patternUnits="userSpaceOnUse">
     <path d="M0,6 q5.5,-4 11,0 t11,0" fill="none" stroke="#9fc0cf" stroke-width=".8" opacity=".35"/>
   </pattern>`;
