@@ -6,6 +6,7 @@ import { WESTERN_MAP_PASSAGES, WESTERN_MAP_POLYGONS, WESTERN_MAP_POSITIONS } fro
 import { buildHumanPublicDevelopments, type HumanPlayView, type TerritoryId } from '../regional/index.ts';
 import type { Game } from './game.ts';
 import { SITE_SYMBOLS, roadsSvg, sitesSvg } from './map-features.ts';
+import { BASE_DEFS, baseMapSvg } from './map-base.ts';
 import type { Stage } from './layout.ts';
 import { factionColor } from './art.ts';
 import { esc, factionName, josa as josaFix, knownTerritories, num } from './text.ts';
@@ -352,6 +353,8 @@ const draw = (game: Game): void => {
   const targets = new Set(commands.map(c => c.targetTerritoryId));
   worldEl.dataset.mode = mapMode;
   worldEl.querySelector('.map-regions')!.innerHTML = regionsSvg(game, view, targets, stances);
+  const base = worldEl.querySelector('.map-base')!;
+  if (!base.firstChild) base.innerHTML = baseMapSvg(space.width, space.height, space.polygons, view, space === WESTERN_SPACE);
   worldEl.querySelector('.map-roads')!.innerHTML = roadsSvg(view, pt);
   const courts = game.session.world.courts ?? {};
   worldEl.querySelector('.map-sites')!.innerHTML = sitesSvg(view, pt, courts, f => factionColor(f));
@@ -382,14 +385,13 @@ export const mapStage = (game: Game): Stage => ({
       <div class="map-viewport">
         <div class="map-world" style="width:${space.width}px;height:${space.height}px">
           <svg class="map-svg" viewBox="0 0 ${space.width} ${space.height}" width="${space.width}" height="${space.height}">
-            <defs>${SITE_SYMBOLS}
+            <defs>${SITE_SYMBOLS}${BASE_DEFS}
               <marker id="arrow-self" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="4" markerHeight="4" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#f2c14e"/></marker>
               <marker id="arrow-war" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="4" markerHeight="4" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#e5483b"/></marker>
               <marker id="arrow-other" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="4" markerHeight="4" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#d8cfb8"/></marker>
               <pattern id="fog-hatch" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="8" height="8" fill="#2b2b31"/><line x1="0" y1="0" x2="0" y2="8" stroke="#4a4a52" stroke-width="3"/></pattern>
             </defs>
-            ${space.image ? `<image href="${space.image.href}" width="${space.image.width}" height="${space.image.height}" filter="url(#map-tone)"/>` : `<rect class="map-sea" width="${space.width}" height="${space.height}"/>`}
-            <rect class="map-parchment" width="${space.width}" height="${space.height}"/>
+            <g class="map-base"></g>
             <g class="map-regions"></g>
             <g class="map-roads"></g>
             <g class="map-passages">${space.passages.map(p => `<polyline points="${p}"/>`).join('')}</g>

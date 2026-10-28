@@ -558,3 +558,28 @@ button.top-stat { text-align: left; }
 .map-world.show-labels .site-label { display: block; }
 .region { fill-opacity: .42; }
 .region.own { fill-opacity: .5; }
+
+/* ---- drawn base map (2026-10-28) ---- */
+.map-base { pointer-events: none; }
+.base-sea { fill: #2c4a5c; }
+.base-shallows polygon, .base-shallows circle { fill: #5f8796; stroke: #5f8796; stroke-width: 14; stroke-linejoin: round; }
+.base-land polygon, .base-land circle { fill: #d9c79c; stroke: #d9c79c; stroke-width: 5; stroke-linejoin: round; }
+.t-mtn { fill: #a8916a; stroke: #4a3a24; stroke-width: 1.1; stroke-linejoin: round; }
+.t-mtn-shade { fill: #6f5c3e; opacity: .55; }
+.t-tree { fill: #5f7a45; stroke: #34452a; stroke-width: .8; }
+.t-trunk { stroke: #4a3a24; stroke-width: 1; }
+.t-hill { fill: none; stroke: #8a7550; stroke-width: 1.3; stroke-linecap: round; }
+.t-field { stroke: #b49a5c; stroke-width: 1; stroke-linecap: round; }
+.t-river { fill: none; stroke: #4f7f96; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; opacity: .85; }
+.crack { fill: none; stroke: #2a170c; stroke-linecap: round; stroke-linejoin: round; opacity: .85; }
+.pit-glow { fill: #3b2414; opacity: .35; }
+.pit-rim { fill: #5a3a22; stroke: #2a170c; stroke-width: 1.4; }
+.pit-hole { fill: #050302; }
+.pit-label { font-size: 11px; font-weight: 800; fill: #f3e2c0; text-anchor: middle; paint-order: stroke; stroke: #2a170c; stroke-width: 3px; }
+/* the drawn land is already pale: realm colours can sit a little stronger */
+.map-vignette { opacity: .7; }
+.base-shallows polygon, .base-shallows circle { stroke-width: 22; }
+.base-land polygon { stroke-width: 13; }
+.base-land circle { fill: #c9b285; stroke: #c9b285; }
+.base-land polygon.basin { fill: #d9c79c; stroke: #d9c79c; }
+.base-land circle.maze-zone { fill: #8a6a44; stroke: none; opacity: .18; }

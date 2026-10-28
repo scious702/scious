@@ -1,0 +1,172 @@
+// The drawn base map under the strategic board, in place of the painted
+// image: sea, coast and land from the territory shapes, terrain read from each
+// territory's name (mountains, forest, hills, farmland, rivers), and the Great
+// Maze as LORE.md has it (15-1, 15-2): a vertical pit only a few km across —
+// about the size of a walled city — with cracks running out tens of km into
+// the land around it. Everything is SVG drawn here; no image assets.
+import type { HumanPlayView } from '../regional/index.ts';
+
+type P = [number, number];
+
+/** Where the pit sits on the western board (the gap the territories leave around it). */
+export const PIT = { x: 452, y: 467 };
+
+const parse = (points: string): P[] => points.trim().split(/\s+/).map(s => s.split(',').map(Number) as P);
+
+const inside = (x: number, y: number, p: P[]): boolean => {
+  let c = false;
+  for (let i = 0, j = p.length - 1; i < p.length; j = i++) {
+    const [xi, yi] = p[i];
+    const [xj, yj] = p[j];
+    if ((yi > y) !== (yj > y) && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) c = !c;
+  }
+  return c;
+};
+
+/** A small seeded generator, so the same board always draws the same. */
+const rng = (seed: number) => () => {
+  seed = (seed + 0x6d2b79f5) >>> 0;
+  let t = seed;
+  t = Math.imul(t ^ (t >>> 15), t | 1);
+  t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+  return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+};
+const hash = (s: string): number => { let h = 2166136261; for (const c of s) h = Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0; return h; };
+
+type Land = 'mountain' | 'forest' | 'hill' | 'farm' | 'plain';
+const landOf = (name: string): Land[] => {
+  const out: Land[] = [];
+  if (/산록|고원|협곡|광산|산악|고개/.test(name)) out.push('mountain');
+  if (/숲|산림|삼림|수림/.test(name)) out.push('forest');
+  if (/구릉|변경|경계/.test(name)) out.push('hill');
+  if (/곡창|평야|분지|하곡|하류|도시|공화국/.test(name)) out.push('farm');
+  if (out.length === 0) out.push('plain');
+  return out;
+};
+
+/** Points scattered inside a territory, kept off its edges, for terrain marks. */
+const scatter = (poly: P[], n: number, r: () => number): P[] => {
+  const xs = poly.map(p => p[0]);
+  const ys = poly.map(p => p[1]);
+  const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+  const out: P[] = [];
+  for (let tries = 0; tries < n * 30 && out.length < n; tries++) {
+    const x = x0 + r() * (x1 - x0);
+    const y = y0 + r() * (y1 - y0);
+    if (!inside(x, y, poly)) continue;
+    if (![[-7, 0], [7, 0], [0, -7], [0, 7]].every(([dx, dy]) => inside(x + dx, y + dy, poly))) continue;
+    if (out.some(([px, py]) => Math.hypot(px - x, py - y) < 13)) continue;
+    out.push([x, y]);
+  }
+  return out;
+};
+
+const mountain = ([x, y]: P, s: number): string =>
+  `<path class="t-mtn" d="M${x - 7 * s},${y + 4 * s} L${x},${y - 6 * s} L${x + 7 * s},${y + 4 * s}"/><path class="t-mtn-shade" d="M${x},${y - 6 * s} L${x + 7 * s},${y + 4 * s} L${x + 1 * s},${y + 4 * s} Z"/>`;
+const tree = ([x, y]: P): string => `<circle class="t-tree" cx="${x}" cy="${y}" r="3.4"/><path class="t-trunk" d="M${x},${y + 3} v3"/>`;
+const hill = ([x, y]: P): string => `<path class="t-hill" d="M${x - 7},${y + 2} Q${x},${y - 6} ${x + 7},${y + 2}"/>`;
+const field = ([x, y]: P): string => `<path class="t-field" d="M${x - 6},${y} h12 M${x - 5},${y + 3} h10"/>`;
+
+/** A winding river across the territory, along its longest side. */
+const river = (poly: P[], r: () => number): string => {
+  let best: [P, P] = [poly[0], poly[1]];
+  let far = 0;
+  for (const a of poly) for (const b of poly) { const d = Math.hypot(a[0] - b[0], a[1] - b[1]); if (d > far) { far = d; best = [a, b]; } }
+  const [a, b] = best;
+  const steps = 6;
+  const pts: P[] = [];
+  for (let i = 1; i < steps; i++) {
+    const t = i / steps;
+    const nx = -(b[1] - a[1]) / far;
+    const ny = (b[0] - a[0]) / far;
+    const wob = (r() - 0.5) * 18;
+    pts.push([a[0] + (b[0] - a[0]) * t + nx * wob, a[1] + (b[1] - a[1]) * t + ny * wob]);
+  }
+  const keep = pts.filter(p => inside(p[0], p[1], poly));
+  if (keep.length < 2) return '';
+  return `<polyline class="t-river" points="${keep.map(p => p.map(v => v.toFixed(1)).join(',')).join(' ')}"/>`;
+};
+
+/** Cracks: jagged lines running out from the pit, splitting as they go. */
+const cracks = (): string => {
+  const r = rng(0xabcdef);
+  const out: string[] = [];
+  const branch = (x: number, y: number, angle: number, length: number, width: number, depth: number): void => {
+    const pts: P[] = [[x, y]];
+    let cx = x;
+    let cy = y;
+    let a = angle;
+    const seg = 9;
+    for (let d = 0; d < length; d += seg) {
+      a += (r() - 0.5) * 0.7;
+      cx += Math.cos(a) * seg;
+      cy += Math.sin(a) * seg;
+      pts.push([cx, cy]);
+      if (depth < 2 && r() < 0.16) branch(cx, cy, a + (r() < 0.5 ? -1 : 1) * (0.5 + r() * 0.6), length * (0.3 + r() * 0.3), width * 0.6, depth + 1);
+    }
+    out.push(`<polyline class="crack" style="stroke-width:${width.toFixed(2)}" points="${pts.map(p => p.map(v => v.toFixed(1)).join(',')).join(' ')}"/>`);
+  };
+  const arms = 9;
+  for (let i = 0; i < arms; i++) {
+    const angle = (i / arms) * Math.PI * 2 + (r() - 0.5) * 0.5;
+    branch(PIT.x + Math.cos(angle) * 7, PIT.y + Math.sin(angle) * 6, angle, 55 + r() * 110, 2.2, 0);
+  }
+  return out.join('');
+};
+
+/** The pit itself: small, dark, with a ragged rim and a town clinging to its edge. */
+const pit = (): string => `
+  <ellipse class="pit-glow" cx="${PIT.x}" cy="${PIT.y}" rx="22" ry="18"/>
+  <ellipse class="pit-rim" cx="${PIT.x}" cy="${PIT.y}" rx="9.5" ry="8"/>
+  <ellipse class="pit-hole" cx="${PIT.x}" cy="${PIT.y + 0.6}" rx="7.2" ry="5.8"/>
+  <text class="pit-label" x="${PIT.x}" y="${PIT.y + 24}">대마궁</text>`;
+
+/** Convex hull (monotone chain) of a point set. */
+const hull = (pts: P[]): P[] => {
+  const ps = [...pts].sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  const cross = (o: P, a: P, b: P) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+  const lower: P[] = [];
+  for (const p of ps) { while (lower.length >= 2 && cross(lower[lower.length - 2], lower[lower.length - 1], p) <= 0) lower.pop(); lower.push(p); }
+  const upper: P[] = [];
+  for (const p of [...ps].reverse()) { while (upper.length >= 2 && cross(upper[upper.length - 2], upper[upper.length - 1], p) <= 0) upper.pop(); upper.push(p); }
+  return [...lower.slice(0, -1), ...upper.slice(0, -1)];
+};
+
+let cache: { key: string; svg: string } | null = null;
+
+/** The whole base map, drawn once per board. */
+export const baseMapSvg = (width: number, height: number, polygons: Record<string, string>, view: HumanPlayView, withPit: boolean): string => {
+  const key = `${width}x${height}:${Object.keys(polygons).length}:${withPit}`;
+  if (cache?.key === key) return cache.svg;
+  const lands = view.territories.filter(t => polygons[t.id]).map(t => ({ t, poly: parse(polygons[t.id]) }));
+  const shapes = lands.map(({ poly }) => poly.map(p => p.join(',')).join(' '));
+  // The land the territories leave open around the pit: the hull of their nearby corners.
+  const near = lands.flatMap(({ poly }) => poly).filter(([x, y]) => Math.hypot(x - PIT.x, y - PIT.y) < 230);
+  const basin = withPit && near.length > 2 ? hull(near).map(p => p.join(',')).join(' ') : '';
+  const terrain = lands.map(({ t, poly }) => {
+    const r = rng(hash(t.id));
+    const kinds = landOf(t.name);
+    const marks: string[] = [];
+    if (kinds.includes('mountain')) for (const p of scatter(poly, 7, r)) marks.push(mountain(p, 0.9 + r() * 0.5));
+    if (kinds.includes('forest')) for (const p of scatter(poly, 9, r)) marks.push(tree(p));
+    if (kinds.includes('hill')) for (const p of scatter(poly, 4, r)) marks.push(hill(p));
+    if (kinds.includes('farm')) for (const p of scatter(poly, 4, r)) marks.push(field(p));
+    if (kinds.includes('plain')) for (const p of scatter(poly, 2, r)) marks.push(r() < 0.5 ? tree(p) : hill(p));
+    if (/하곡|하류|강|연안/.test(t.name)) marks.push(river(poly, r));
+    return marks.join('');
+  }).join('');
+  const svg = `
+    <rect class="base-sea" width="${width}" height="${height}"/>
+    <rect class="base-sea-lines" width="${width}" height="${height}" fill="url(#sea-lines)"/>
+    <g class="base-shallows">${shapes.map(s => `<polygon points="${s}"/>`).join('')}${basin ? `<polygon points="${basin}"/>` : ''}</g>
+    <g class="base-land">${shapes.map(s => `<polygon points="${s}"/>`).join('')}${basin ? `<polygon class="basin" points="${basin}"/><circle class="maze-zone" cx="${PIT.x}" cy="${PIT.y}" r="95"/>` : ''}</g>
+    <g class="base-terrain">${terrain}</g>
+    ${withPit ? `<g class="base-maze">${cracks()}${pit()}</g>` : ''}`;
+  cache = { key, svg };
+  return svg;
+};
+
+export const BASE_DEFS = `
+  <pattern id="sea-lines" width="22" height="10" patternUnits="userSpaceOnUse">
+    <path d="M0,6 q5.5,-4 11,0 t11,0" fill="none" stroke="#9fc0cf" stroke-width=".8" opacity=".35"/>
+  </pattern>`;
