@@ -94,6 +94,7 @@ const ACTIONS: Record<string, Action> = {
   order: el => { const c = game.legal[Number(el.dataset.index)]; if (c) game.issue(c); },
   recruit: el => game.startRecruit(el.dataset.id || null),
   'end-turn': () => game.endTurn(),
+  'center-tab': el => { game.centerTab = el.dataset.id === 'officer' ? 'officer' : 'territory'; requestRender(); },
   tax: el => game.setTax(el.dataset.id as 'low' | 'normal' | 'high'),
   reinforce: el => game.reinforce(el.dataset.id!),
   hire: el => game.hire(el.dataset.id!),
@@ -192,3 +193,12 @@ document.addEventListener('keydown', event => {
 });
 
 void game.restoreBattle().finally(render);
+
+// Hovering an order lights up its target on the map.
+app.addEventListener('pointerover', event => {
+  const el = (event.target as HTMLElement).closest<HTMLElement>('[data-hover-territory]');
+  app.querySelectorAll('.hover-target').forEach(n => n.classList.remove('hover-target'));
+  if (!el) return;
+  const id = el.dataset.hoverTerritory!;
+  app.querySelectorAll(`.node[data-id="${CSS.escape(id)}"], .region[data-id="${CSS.escape(id)}"]`).forEach(n => n.classList.add('hover-target'));
+});

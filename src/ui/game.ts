@@ -159,6 +159,8 @@ export class Game {
   mapFlash: MapFlash | null = null;
   /** Territory the map camera should move to on the next draw. */
   focusTerritoryId: TerritoryId | null = null;
+  /** What the middle of the command panel shows when a force is selected. */
+  centerTab: 'territory' | 'officer' = 'territory';
   busy = false;
 
   private queuedFlash: MapFlash | null = null;
@@ -222,12 +224,14 @@ export class Game {
     this.selectedForceId = forceId;
     this.selectedTerritoryId = force.territoryId;
     this.recruitingForceId = null;
+    this.centerTab = 'officer';
     this.onChange();
   }
 
   selectTerritory(territoryId: TerritoryId): void {
     if (!this.session) return;
     this.selectedTerritoryId = territoryId;
+    this.centerTab = 'territory';
     if (!this.selectedForceId) {
       const here = this.view.ownForces.filter(f => f.territoryId === territoryId);
       const ready = here.filter(f => this.legal.some(c => c.forceId === f.id));
