@@ -648,3 +648,6 @@ button.top-stat { text-align: left; }
 .rim-town circle { stroke: #1a140c; stroke-width: 1.2; opacity: .9; }
 .rim-town use { filter: drop-shadow(0 1px 1px #000a); }
 .pit-label { opacity: .35; font-size: 9px; }
+.maze-city circle { stroke: #1a140c; stroke-width: 1.5; }
+.maze-city use { filter: drop-shadow(0 1px 2px #000); }
+.rim-town { display: none; }

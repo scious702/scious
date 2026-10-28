@@ -11,6 +11,12 @@ import {
   createHumanScenarioWorld,
   developHumanTerritory,
   LAST_ROUND,
+  MAZE_CITY_GOLD,
+  MAZE_CITY_TERRITORY,
+  MAZE_RIM_TERRITORIES,
+  establishMazeCity,
+  realmScore,
+  territoryYield,
   generateCommandCandidates,
   alliesOf,
   answerTributeDemand,
@@ -315,4 +321,23 @@ check('EC18_COALITIONS_MARCH_ON_THE_LEADER_AND_SPARE_THEIR_PARTNERS', () => {
   assert.ok(pressed.length > 0, 'coalition pressure applied');
 });
 
-console.log(`Economy: ${passed}/18 PASS`);
+check('EC19_THE_MAZE_CITY_IS_WORTH_FIGHTING_FOR', () => {
+  const s = session();
+  const plainGold = territoryYield(s.world, MAZE_CITY_TERRITORY).gold;
+  establishMazeCity(s.world);
+  validateRegionalWorldState(s.world);
+  const city = s.world.territories[MAZE_CITY_TERRITORY];
+  assert.ok(city.name.endsWith('대마궁 도시'));
+  for (const id of MAZE_RIM_TERRITORIES) {
+    assert.ok(city.adjacentTerritoryIds.includes(id) && s.world.territories[id].adjacentTerritoryIds.includes(city.id), `${id} borders the city`);
+  }
+  assert.ok(territoryYield(s.world, city.id).gold >= plainGold + MAZE_CITY_GOLD, 'the ertum trade pays');
+  const holder = city.ownerFactionId;
+  const before = realmScore(s.world, holder);
+  city.ownerFactionId = s.world.factionOrder.find(f => f !== holder)!;
+  assert.ok(realmScore(s.world, holder) < before - 30, 'losing it costs the chronicle');
+  const view = buildFactionAiView(s.world, s.world.factionOrder[0]);
+  assert.equal(view.mazeCity, city.id);
+});
+
+console.log(`Economy: ${passed}/19 PASS`);

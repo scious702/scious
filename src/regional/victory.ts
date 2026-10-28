@@ -9,6 +9,7 @@ import {
   PROSPERITY_DEVELOPMENT, PROSPERITY_GOLD, PROSPERITY_ROUNDS, PROSPERITY_TERRITORIES, alliesOf, developmentOf, ownedTerritories, prosperityRounds,
 } from './economy.ts';
 import type { FactionId, RegionalWorldState } from './types.ts';
+import { MAZE_CITY_SCORE, holdsMazeCity } from './maze-city.ts';
 
 export type VictoryKind = 'total' | 'conquest' | 'prosperity' | 'overlord' | 'chronicle';
 
@@ -30,7 +31,8 @@ export const followersOf = (world: RegionalWorldState, f: FactionId): FactionId[
 /** The chronicle's measure of a realm. */
 export const realmScore = (world: RegionalWorldState, f: FactionId): number =>
   ownedTerritories(world, f).length * 10 + developmentOf(world, f) * 5
-  + Math.floor((world.economy?.factions[f]?.gold ?? 0) / 100) + followersOf(world, f).length * 15;
+  + Math.floor((world.economy?.factions[f]?.gold ?? 0) / 100) + followersOf(world, f).length * 15
+  + (holdsMazeCity(world, f) ? MAZE_CITY_SCORE : 0);
 
 export interface VictoryProgress { kind: Exclude<VictoryKind, 'total'>; label: string; done: boolean; detail: string }
 

@@ -6,7 +6,7 @@ import { WESTERN_MAP_PASSAGES, WESTERN_MAP_POLYGONS, WESTERN_MAP_POSITIONS } fro
 import { buildHumanPublicDevelopments, type HumanPlayView, type TerritoryId } from '../regional/index.ts';
 import type { Game } from './game.ts';
 import { SITE_SYMBOLS, roadsSvg, sitesSvg } from './map-features.ts';
-import { BASE_DEFS, baseMapSvg, basinShares, type BasinShare } from './map-base.ts';
+import { BASE_DEFS, PIT, baseMapSvg, basinShares } from './map-base.ts';
 import type { Stage } from './layout.ts';
 import { factionColor } from './art.ts';
 import { esc, factionName, josa as josaFix, knownTerritories, num } from './text.ts';
@@ -205,14 +205,17 @@ const fillFor = (stances: Record<string, Stance>, owner: string): string => {
   return stance === 'neutral' ? factionColor(owner) : STANCE_COLOR[stance];
 };
 
+/** The maze city's marker sits beside the pit, not at its territory's old label point. */
+let currentCity: TerritoryId | undefined;
 const pt = (id: TerritoryId): { x: number; y: number } | undefined => {
+  if (id === currentCity && space === WESTERN_SPACE) return { x: PIT.x + 24, y: PIT.y - 30 };
   const p = space.positions[id];
   return p ? { x: (p.x / 100) * space.width, y: (p.y / 100) * space.height } : undefined;
 };
 
 const regionsSvg = (game: Game, view: HumanPlayView, targets: Set<TerritoryId>, stances: Record<string, Stance>): string => {
   const known = knownTerritories(view);
-  const shares = space === WESTERN_SPACE ? basinShares(space.polygons) : {};
+  const shares = space === WESTERN_SPACE ? basinShares(space.polygons, game.session?.world.mazeCity) : {};
   return view.territories.map(t => {
     const points = space.polygons[t.id];
     if (!points) return '';
@@ -292,8 +295,11 @@ const nodesHtml = (game: Game, view: HumanPlayView, stances: Record<string, Stan
   const commands = game.selectedForceId ? game.legal.filter(c => c.forceId === game.selectedForceId) : [];
   const known = knownTerritories(view);
   const courts = game.session?.world.courts ?? {};
+  const city = game.session?.world.mazeCity;
   return view.territories.map(t => {
-    const pos = space.positions[t.id];
+    const pos = t.id === city && space === WESTERN_SPACE
+      ? { x: ((PIT.x + 24) / space.width) * 100, y: ((PIT.y - 46) / space.height) * 100 }
+      : space.positions[t.id];
     if (!pos) return '';
     const here = commands.filter(c => c.targetTerritoryId === t.id && c.targetTerritoryId !== view.ownForces.find(f => f.id === c.forceId)?.territoryId);
     const attack = here.some(c => c.kind === 'ATTACK');
@@ -304,11 +310,11 @@ const nodesHtml = (game: Game, view: HumanPlayView, stances: Record<string, Stan
     const front = t.activeFront;
     const ourFront = front && (front.attackerFactionId === view.playerFactionId || t.ownerFactionId === view.playerFactionId);
     const stance = stances[t.ownerFactionId] ?? 'neutral';
-    const castle = t.controlPoints.some(c => c.kind === 'castle');
+    const castle = t.controlPoints.some(c => c.kind === 'castle') || t.id === city;
     const seat = courts[t.ownerFactionId] === t.id;
     const selected = t.id === game.selectedTerritoryId;
     // What needs its name even from afar; castles and courts get theirs once zoomed in.
-    const major = stance === 'self' || Boolean(front) || here.length > 0 || selected || own.length > 0 || reports.length > 0;
+    const major = t.id === city || stance === 'self' || Boolean(front) || here.length > 0 || selected || own.length > 0 || reports.length > 0;
     const cls = [
       'node',
       `st-${stance}`,
@@ -378,6 +384,7 @@ const draw = (game: Game): void => {
   if (!worldEl || !game.session) return;
   const view = game.view;
   const stances = stancesOf(game, view);
+  currentCity = game.session.world.mazeCity;
   const commands = game.selectedForceId ? game.legal.filter(c => c.forceId === game.selectedForceId) : [];
   const targets = new Set(commands.map(c => c.targetTerritoryId));
   worldEl.dataset.mode = mapMode;
@@ -386,18 +393,11 @@ const draw = (game: Game): void => {
   if (!base.firstChild) base.innerHTML = baseMapSvg(space.width, space.height, space.polygons, view, space === WESTERN_SPACE);
   worldEl.querySelector('.map-roads')!.innerHTML = roadsSvg(view, pt);
   const courts = game.session.world.courts ?? {};
-  const rimTowns = space === WESTERN_SPACE
-    ? Object.values(Object.entries(basinShares(space.polygons)).reduce<Record<string, [string, BasinShare]>>((acc, [id, sh]) => {
-      // One town per realm, on its land nearest the pit.
-      const owner = view.territories.find(x => x.id === id)?.ownerFactionId;
-      if (owner && (!acc[owner] || sh.reach < acc[owner][1].reach)) acc[owner] = [id, sh];
-      return acc;
-    }, {})).map(([id, sh]) => {
-      const t = view.territories.find(x => x.id === id);
-      return t ? `<g class="rim-town"><title>${esc(t.name.split(' · ').at(-1)!)} · 대마궁 변두리 마을</title><circle cx="${sh.town[0]}" cy="${sh.town[1]}" r="7" fill="${factionColor(t.ownerFactionId)}"/><use href="#site-town" x="${sh.town[0] - 7}" y="${sh.town[1] - 8}" width="14" height="14"/></g>` : '';
-    }).join('')
+  const city = game.session.world.mazeCity;
+  const cityMark = city && space === WESTERN_SPACE
+    ? `<g class="maze-city"><circle cx="${PIT.x + 24}" cy="${PIT.y - 18}" r="11" fill="${factionColor(view.territories.find(t => t.id === city)?.ownerFactionId ?? '')}"/><use href="#site-town" x="${PIT.x + 14}" y="${PIT.y - 29}" width="20" height="20"/></g>`
     : '';
-  worldEl.querySelector('.map-sites')!.innerHTML = sitesSvg(view, pt, courts, f => factionColor(f)) + rimTowns;
+  worldEl.querySelector('.map-sites')!.innerHTML = sitesSvg(view, pt, courts, f => factionColor(f)) + cityMark;
   worldEl.querySelector('.map-fronts')!.innerHTML = frontsSvg(view);
   worldEl.querySelector('.map-realms')!.innerHTML = mapMode === 'front' ? '' : realmLabelsSvg(view, stances);
   worldEl.querySelector('.map-nodes')!.innerHTML = nodesHtml(game, view, stances);

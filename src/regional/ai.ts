@@ -83,6 +83,8 @@ export interface FactionAiView {
   coalitionTarget?: FactionId;
   /** Realms at peace with this one (truces and alliances it made itself). */
   peaceWith?: FactionId[];
+  /** The city on the Great Maze's rim, which every realm wants (public). */
+  mazeCity?: TerritoryId;
   ownForces: Record<string, AiOwnForceView>;
   ownCommanderDoctrines: Record<string, CommanderDoctrine>;
   territories: Record<TerritoryId, AiTerritoryView>;
@@ -166,6 +168,7 @@ export function buildFactionAiView(
     ...(world.economy ? { gold: world.economy.factions[factionId]?.gold ?? 0 } : {}),
     ...(world.economy && coalitionTarget(world, factionId) ? { coalitionTarget: coalitionTarget(world, factionId) } : {}),
     ...(world.economy && peacePartners(world, factionId).length ? { peaceWith: peacePartners(world, factionId) } : {}),
+    ...(world.mazeCity ? { mazeCity: world.mazeCity } : {}),
     ownForces,
     ownCommanderDoctrines,
     territories,
@@ -472,6 +475,13 @@ const withCoalitionPressure = (view: FactionAiView, candidate: AiCandidate): AiC
   return { ...candidate, priorityBand: promotePriorityOneBand(candidate.priorityBand), rationale: `${candidate.rationale}|coalition` };
 };
 
+/** Everyone wants the city on the pit's rim. */
+const withMazePressure = (view: FactionAiView, candidate: AiCandidate): AiCandidate => {
+  if (!view.mazeCity || candidate.targetTerritoryId !== view.mazeCity) return candidate;
+  if (candidate.kind !== 'ATTACK' && candidate.kind !== 'SCOUT') return candidate;
+  return { ...candidate, priorityBand: promotePriorityOneBand(candidate.priorityBand), rationale: `${candidate.rationale}|maze_city` };
+};
+
 const legalAttackTargets = (
   view: FactionAiView,
   force: AiOwnForceView,
@@ -659,7 +669,7 @@ export function generateCommandCandidates(
     if (owner !== view.factionId && view.peaceWith?.includes(owner)) continue;
     const doctrineCandidate = attackOrScoutCandidate(view, force, doctrine, targetTerritoryId);
     const objectiveCandidate = withObjectivePriority(view, doctrineCandidate);
-    candidates.push(withCoalitionPressure(view, withVictoryRacePressure(view, objectiveCandidate)));
+    candidates.push(withMazePressure(view, withCoalitionPressure(view, withVictoryRacePressure(view, objectiveCandidate))));
   }
   const withdrawal = withdrawCandidate(view, force, doctrine);
   if (withdrawal) candidates.push(withdrawal);

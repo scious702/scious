@@ -7,6 +7,7 @@ import {
   advanceToPlayerPhase,
   appointFrontCommander,
   createCourts,
+  establishMazeCity,
   createEconomy,
   createHumanScenarioWorld,
   createOfficerLives,
@@ -35,6 +36,7 @@ const play = (seed: number, faction: string) => {
   // Every treasury runs on the AI's policy; the "player" realm only lends its seat.
   s.world.economy = createEconomy(s.world, []);
   s.world.lives = createOfficerLives(s.world, faction);
+  establishMazeCity(s.world);
   s.world.courts = createCourts(s.world);
   let adv = advanceToPlayerPhase(s);
   const settle = () => {

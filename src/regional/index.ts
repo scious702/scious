@@ -26,3 +26,4 @@ export * from './economy.ts';
 export * from './economy-text.ts';
 export * from './officer-lives.ts';
 export * from './victory.ts';
+export * from './maze-city.ts';

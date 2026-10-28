@@ -217,14 +217,16 @@ const edgeDist = (x: number, y: number, poly: P[]): number => {
 };
 
 let shareCache: Record<string, BasinShare> | null = null;
+let shareCacheCity: string | undefined;
 
 /**
  * The open ground the territories leave around the pit, handed to whichever
  * territory is nearest, so the realms meet at the pit itself. Each gets a
  * small town where its land comes closest to the rim.
  */
-export const basinShares = (polygons: Record<string, string>): Record<string, BasinShare> => {
-  if (shareCache) return shareCache;
+export const basinShares = (polygons: Record<string, string>, city?: string): Record<string, BasinShare> => {
+  if (shareCache && shareCacheCity === city) return shareCache;
+  shareCacheCity = city;
   const lands = Object.entries(polygons).map(([id, s]) => ({ id, poly: parse(s) }));
   const near = lands.flatMap(l => l.poly).filter(([x, y]) => Math.hypot(x - PIT.x, y - PIT.y) < 230);
   const basin = hull(near);
@@ -234,15 +236,38 @@ export const basinShares = (polygons: Record<string, string>): Record<string, Ba
   const cells: Record<string, string[]> = {};
   const best: Record<string, { d: number; p: P }> = {};
   const close = lands.filter(l => l.poly.some(([x, y]) => Math.hypot(x - PIT.x, y - PIT.y) < 260));
+  // The territories around the pit, each at the angle where its land comes nearest.
+  const rim = close.map(l => {
+    let bestD = Infinity;
+    let at: P = l.poly[0];
+    for (let i = 0, j = l.poly.length - 1; i < l.poly.length; j = i++) {
+      for (let k = 0; k <= 8; k++) {
+        const t = k / 8;
+        const q: P = [l.poly[j][0] + (l.poly[i][0] - l.poly[j][0]) * t, l.poly[j][1] + (l.poly[i][1] - l.poly[j][1]) * t];
+        const dd = Math.hypot(q[0] - PIT.x, q[1] - PIT.y);
+        if (dd < bestD) { bestD = dd; at = q; }
+      }
+    }
+    return { id: l.id, d: bestD, angle: Math.atan2(at[1] - PIT.y, at[0] - PIT.x) };
+  }).filter(r => r.d < 150 && r.id !== city);
   for (let y = Math.min(...ys); y < Math.max(...ys); y += cell) {
     for (let x = Math.min(...xs); x < Math.max(...xs); x += cell) {
       const cx = x + cell / 2;
       const cy = y + cell / 2;
       if (!inside(cx, cy, basin)) continue;
       if (close.some(l => inside(cx, cy, l.poly))) continue;
+      // Pizza slices: each cell goes to the rim territory lying in its direction from the pit,
+      // so every realm around the pit holds a wedge that runs right up to its edge.
+      const ang = Math.atan2(cy - PIT.y, cx - PIT.x);
       let owner = '';
       let d = Infinity;
-      for (const l of close) { const e = edgeDist(cx, cy, l.poly); if (e < d) { d = e; owner = l.id; } }
+      for (const r of rim) {
+        let diff = Math.abs(ang - r.angle);
+        if (diff > Math.PI) diff = 2 * Math.PI - diff;
+        if (diff < d) { d = diff; owner = r.id; }
+      }
+      // Only a thin ring at the very edge is the city's.
+      if (city && Math.hypot(cx - PIT.x, cy - PIT.y) < 24) owner = city;
       if (!owner) continue;
       (cells[owner] ??= []).push(`M${x - 0.5},${y - 0.5}h${cell + 1}v${cell + 1}h${-cell - 1}Z`);
       const toPit = Math.hypot(cx - PIT.x, cy - PIT.y);

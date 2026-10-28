@@ -1,3 +1,4 @@
+import { MAZE_CITY_TERRITORY, MAZE_RIM_TERRITORIES } from './maze-city.ts';
 import {
   REGIONAL_TERRITORY_IDS,
   type FactionId,
@@ -13,6 +14,14 @@ export class RegionalStateValidationError extends Error {
     this.name = 'RegionalStateValidationError';
   }
 }
+
+/** The approved western graph, plus the roads to the maze city when the campaign has one. */
+const approvedAdjacency = (world: { mazeCity?: string }, id: string): string[] => {
+  const base = westernAdjacentTerritoryIds(id);
+  if (world.mazeCity !== MAZE_CITY_TERRITORY) return base;
+  const extra = id === MAZE_CITY_TERRITORY ? MAZE_RIM_TERRITORIES : MAZE_RIM_TERRITORIES.includes(id) ? [MAZE_CITY_TERRITORY] : [];
+  return [...new Set([...base, ...extra])].filter(x => x !== id).sort();
+};
 
 const fail = (message: string): never => {
   throw new RegionalStateValidationError(message);
@@ -131,7 +140,7 @@ export function validateRegionalWorldState(world: RegionalWorldState): void {
     if (!Array.isArray(territory.adjacentTerritoryIds) || !Array.isArray(territory.controlPoints)) {
       fail(`${territoryKey} requires adjacency and control point arrays`);
     }
-    if (western && JSON.stringify([...territory.adjacentTerritoryIds].sort()) !== JSON.stringify(westernAdjacentTerritoryIds(territoryKey))) {
+    if (western && JSON.stringify([...territory.adjacentTerritoryIds].sort()) !== JSON.stringify(approvedAdjacency(world, territoryKey))) {
       fail(`${territoryKey} adjacency differs from approved western graph`);
     }
     if (territory.id !== territoryKey) fail(`territory key/id mismatch for ${territoryKey}`);
