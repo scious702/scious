@@ -12,8 +12,8 @@ if not exist "node_modules\.bin\vite.cmd" (
   if errorlevel 1 goto :INSTALL_FAILED
 )
 
-echo Validating Combat Slice before launch...
-call VERIFY_COMBAT_SLICE.cmd
+echo Checking the code before launch (full tests: RUN_TESTS.cmd)...
+call pnpm -s lint
 if errorlevel 1 goto :VERIFY_FAILED
 
 echo Checking the graphics server and opening the game...
@@ -37,7 +37,7 @@ exit /b 1
 
 :VERIFY_FAILED
 echo.
-echo [ERROR] Combat Slice validation failed. Graphics server was not started.
+echo [ERROR] The code check failed. Graphics server was not started.
 echo See artifacts\test-runs for the detailed run log and summary.
 echo.
 pause
