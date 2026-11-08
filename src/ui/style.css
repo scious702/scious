@@ -651,3 +651,4 @@ button.top-stat { text-align: left; }
 .maze-city circle { stroke: #1a140c; stroke-width: 1.5; }
 .maze-city use { filter: drop-shadow(0 1px 2px #000); }
 .rim-town { display: none; }
+.region.basin-share { fill-rule: evenodd; }

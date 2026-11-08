@@ -6,7 +6,8 @@ import { WESTERN_MAP_PASSAGES, WESTERN_MAP_POLYGONS, WESTERN_MAP_POSITIONS } fro
 import { buildHumanPublicDevelopments, type HumanPlayView, type TerritoryId } from '../regional/index.ts';
 import type { Game } from './game.ts';
 import { SITE_SYMBOLS, roadsSvg, sitesSvg } from './map-features.ts';
-import { BASE_DEFS, PIT, baseMapSvg, basinShares } from './map-base.ts';
+import { BASE_DEFS, CITY_R, PIT, baseMapSvg, basinShares } from './map-base.ts';
+import { MAZE_CITY_HEIR } from '../regional/maze-city.ts';
 import type { Stage } from './layout.ts';
 import { factionColor } from './art.ts';
 import { esc, factionName, josa as josaFix, knownTerritories, num } from './text.ts';
@@ -208,14 +209,16 @@ const fillFor = (stances: Record<string, Stance>, owner: string): string => {
 /** The maze city's marker sits beside the pit, not at its territory's old label point. */
 let currentCity: TerritoryId | undefined;
 const pt = (id: TerritoryId): { x: number; y: number } | undefined => {
-  if (id === currentCity && space === WESTERN_SPACE) return { x: PIT.x + 24, y: PIT.y - 30 };
+  if (id === currentCity && space === WESTERN_SPACE) return { x: PIT.x, y: PIT.y - CITY_R };
   const p = space.positions[id];
   return p ? { x: (p.x / 100) * space.width, y: (p.y / 100) * space.height } : undefined;
 };
 
 const regionsSvg = (game: Game, view: HumanPlayView, targets: Set<TerritoryId>, stances: Record<string, Stance>): string => {
   const known = knownTerritories(view);
-  const shares = space === WESTERN_SPACE ? basinShares(space.polygons, game.session?.world.mazeCity) : {};
+  const city = space === WESTERN_SPACE ? game.session?.world.mazeCity : undefined;
+  const heir = city ? MAZE_CITY_HEIR : undefined;
+  const shares = space === WESTERN_SPACE ? basinShares(space.polygons, city) : {};
   return view.territories.map(t => {
     const points = space.polygons[t.id];
     if (!points) return '';
@@ -233,7 +236,11 @@ const regionsSvg = (game: Game, view: HumanPlayView, targets: Set<TerritoryId>, 
     // Its share of the open ground around the pit, drawn as the same territory.
     const share = shares[t.id];
     const extra = share ? `<path class="${cls} basin-share" data-act="territory" data-id="${t.id}" d="${share.path}" style="${style}"/>` : '';
-    return `${extra}<polygon class="${cls}" data-act="territory" data-id="${t.id}" points="${points}" style="${style}"/>${veil}`;
+    // The maze city is just the ring at the pit; its old land reads as its neighbour's.
+    if (t.id === city) return extra;
+    const inherited = t.id === heir && city && space.polygons[city]
+      ? `<polygon class="${cls}" data-act="territory" data-id="${t.id}" points="${space.polygons[city]}" style="${style}"/>` : '';
+    return `${extra}${inherited}<polygon class="${cls}" data-act="territory" data-id="${t.id}" points="${points}" style="${style}"/>${veil}`;
   }).join('');
 };
 
@@ -298,7 +305,7 @@ const nodesHtml = (game: Game, view: HumanPlayView, stances: Record<string, Stan
   const city = game.session?.world.mazeCity;
   return view.territories.map(t => {
     const pos = t.id === city && space === WESTERN_SPACE
-      ? { x: ((PIT.x + 24) / space.width) * 100, y: ((PIT.y - 46) / space.height) * 100 }
+      ? { x: (PIT.x / space.width) * 100, y: ((PIT.y - CITY_R - 22) / space.height) * 100 }
       : space.positions[t.id];
     if (!pos) return '';
     const here = commands.filter(c => c.targetTerritoryId === t.id && c.targetTerritoryId !== view.ownForces.find(f => f.id === c.forceId)?.territoryId);
@@ -395,7 +402,7 @@ const draw = (game: Game): void => {
   const courts = game.session.world.courts ?? {};
   const city = game.session.world.mazeCity;
   const cityMark = city && space === WESTERN_SPACE
-    ? `<g class="maze-city"><circle cx="${PIT.x + 24}" cy="${PIT.y - 18}" r="11" fill="${factionColor(view.territories.find(t => t.id === city)?.ownerFactionId ?? '')}"/><use href="#site-town" x="${PIT.x + 14}" y="${PIT.y - 29}" width="20" height="20"/></g>`
+    ? `<g class="maze-city"><use href="#site-town" x="${PIT.x - 6}" y="${PIT.y - CITY_R - 7}" width="12" height="12"/></g>`
     : '';
   worldEl.querySelector('.map-sites')!.innerHTML = sitesSvg(view, pt, courts, f => factionColor(f)) + cityMark;
   worldEl.querySelector('.map-fronts')!.innerHTML = frontsSvg(view);

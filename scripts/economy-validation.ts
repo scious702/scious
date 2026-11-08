@@ -332,6 +332,11 @@ check('EC19_THE_MAZE_CITY_IS_WORTH_FIGHTING_FOR', () => {
     assert.ok(city.adjacentTerritoryIds.includes(id) && s.world.territories[id].adjacentTerritoryIds.includes(city.id), `${id} borders the city`);
   }
   assert.ok(territoryYield(s.world, city.id).gold >= plainGold + MAZE_CITY_GOLD, 'the ertum trade pays');
+  // The rim reaches the maze through cracks, for less than the city gets.
+  const rimId = MAZE_RIM_TERRITORIES[0];
+  const rimGold = territoryYield(s.world, rimId).gold;
+  const plainRim = (() => { const m = s.world.mazeCity; s.world.mazeCity = undefined; const g = territoryYield(s.world, rimId).gold; s.world.mazeCity = m; return g; })();
+  assert.ok(rimGold > plainRim && rimGold - plainRim < MAZE_CITY_GOLD, 'cracks pay less than the city');
   const holder = city.ownerFactionId;
   const before = realmScore(s.world, holder);
   city.ownerFactionId = s.world.factionOrder.find(f => f !== holder)!;

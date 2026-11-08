@@ -6,14 +6,27 @@ import type { FactionId, RegionalWorldState, TerritoryId } from './types.ts';
 
 /** The territory nearest the pit becomes the city. */
 export const MAZE_CITY_TERRITORY: TerritoryId = 'westwind_march_sector_03';
-/** Territories whose land reaches the open ground around the pit: all of them border the city. */
+/**
+ * Territories whose slice of the open ground runs up to the pit (the same
+ * twelve the map draws as pizza slices): each reaches the maze down its own
+ * crack, and all of them border the city.
+ */
 export const MAZE_RIM_TERRITORIES: TerritoryId[] = [
-  'landed_principality_sector_01', 'westwind_march_sector_01', 'rovain_sector_02', 'landed_principality_sector_02',
-  'rovain_sector_01', 'westwind_march_sector_02', 'nerva_sector_02',
+  'kassel_sector_03', 'landed_principality_sector_01', 'landed_principality_sector_02', 'landed_principality_sector_03',
+  'landed_principality_sector_04', 'nerva_sector_02', 'rosen_dual_crown_sector_01', 'rosen_dual_crown_sector_03',
+  'rovain_sector_01', 'rovain_sector_02', 'westwind_march_sector_01', 'westwind_march_sector_02',
 ];
+/** The city's ground is only the ring at the pit's edge; the land of its old territory is drawn as this neighbour's. */
+export const MAZE_CITY_HEIR: TerritoryId = 'westwind_march_sector_02';
 export const MAZE_CITY_NAME = '대마궁 도시';
-/** Gold the ertum trade brings its holder each round (before tax). */
+/**
+ * Gold the ertum trade brings each round (before tax). Every realm on the rim
+ * reaches the maze down its own cracks; the city sits on the pit's edge where
+ * goods move far more easily, so holding it is worth much more (user decision
+ * 2026-11-08: the city helps toward mastery of the west).
+ */
 export const MAZE_CITY_GOLD = 150;
+export const MAZE_CRACK_GOLD = 35;
 /** What holding it adds to the chronicle's score. */
 export const MAZE_CITY_SCORE = 40;
 

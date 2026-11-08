@@ -6,11 +6,14 @@
 // the land around it. Everything is SVG drawn here; no image assets.
 
 import { landRects } from '../graphics/western-land-mask.ts';
+import { MAZE_CITY_TERRITORY } from '../regional/maze-city.ts';
 
 type P = [number, number];
 
 /** Where the pit sits on the western board (the gap the territories leave around it). */
 export const PIT = { x: 452, y: 467 };
+/** The maze city's ground: a ring only a little wider than the pit. */
+export const CITY_R = 14;
 
 const parse = (points: string): P[] => points.trim().split(/\s+/).map(s => s.split(',').map(Number) as P);
 
@@ -88,8 +91,12 @@ const river = (poly: P[], r: () => number): string => {
   return `<polyline class="t-river" points="${keep.map(p => p.map(v => v.toFixed(1)).join(',')).join(' ')}"/>`;
 };
 
-/** Cracks: jagged lines running out from the pit, splitting as they go. */
-const cracks = (): string => {
+/**
+ * Cracks: jagged lines running out from the pit, splitting as they go. One
+ * main crack runs into every territory around the pit: that is how each realm
+ * reaches the maze (LORE 15-2, 15-4: hoists on the cracks, cave mouths).
+ */
+const cracks = (angles: number[]): string => {
   const r = rng(0xabcdef);
   const out: string[] = [];
   const branch = (x: number, y: number, angle: number, length: number, width: number, depth: number): void => {
@@ -107,10 +114,13 @@ const cracks = (): string => {
     }
     out.push(`<polyline class="crack" style="stroke-width:${width.toFixed(2)}" points="${pts.map(p => p.map(v => v.toFixed(1)).join(',')).join(' ')}"/>`);
   };
-  const arms = 9;
-  for (let i = 0; i < arms; i++) {
-    const angle = (i / arms) * Math.PI * 2 + (r() - 0.5) * 0.5;
-    branch(PIT.x + Math.cos(angle) * 7, PIT.y + Math.sin(angle) * 6, angle, 55 + r() * 110, 2.2, 0);
+  for (const angle of angles) {
+    branch(PIT.x + Math.cos(angle) * CITY_R, PIT.y + Math.sin(angle) * CITY_R, angle, 80 + r() * 60, 2.4, 0);
+  }
+  // Hairline cracks in between.
+  for (let i = 0; i < 6; i++) {
+    const angle = r() * Math.PI * 2;
+    branch(PIT.x + Math.cos(angle) * CITY_R, PIT.y + Math.sin(angle) * CITY_R, angle, 25 + r() * 35, 1.2, 1);
   }
   return out.join('');
 };
@@ -180,7 +190,7 @@ export const baseMapSvg = (width: number, height: number, polygons: Record<strin
     <g class="base-shallows ${withPit ? 'masked' : ''}">${shapes.map(s => `<polygon points="${s}"/>`).join('')}${basin ? `<polygon points="${basin}"/>` : ''}</g>
     <g class="base-land">${shapes.map(s => `<polygon points="${s}"/>`).join('')}${basin ? `<polygon class="basin" points="${basin}"/><circle class="maze-zone" cx="${PIT.x}" cy="${PIT.y}" r="95"/>` : ''}</g>
     <g class="base-terrain">${terrain}</g>
-    ${withPit ? `<g class="base-maze">${cracks()}${pit()}</g>` : ''}`;
+    ${withPit ? `<g class="base-maze">${cracks(rimOf(polygons, MAZE_CITY_TERRITORY).map(x => x.angle))}${pit()}</g>` : ''}`;
   cache = { key, svg };
   return svg;
 };
@@ -217,6 +227,25 @@ const edgeDist = (x: number, y: number, poly: P[]): number => {
   return d;
 };
 
+/** The territories around the pit, each at the angle where its land comes nearest. */
+export const rimOf = (polygons: Record<string, string>, exclude?: string): { id: string; d: number; angle: number }[] => {
+  const lands = Object.entries(polygons).map(([id, s]) => ({ id, poly: parse(s) }));
+  const close = lands.filter(l => l.poly.some(([x, y]) => Math.hypot(x - PIT.x, y - PIT.y) < 260));
+  return close.map(l => {
+    let bestD = Infinity;
+    let at: P = l.poly[0];
+    for (let i = 0, j = l.poly.length - 1; i < l.poly.length; j = i++) {
+      for (let k = 0; k <= 8; k++) {
+        const t = k / 8;
+        const q: P = [l.poly[j][0] + (l.poly[i][0] - l.poly[j][0]) * t, l.poly[j][1] + (l.poly[i][1] - l.poly[j][1]) * t];
+        const dd = Math.hypot(q[0] - PIT.x, q[1] - PIT.y);
+        if (dd < bestD) { bestD = dd; at = q; }
+      }
+    }
+    return { id: l.id, d: bestD, angle: Math.atan2(at[1] - PIT.y, at[0] - PIT.x) };
+  }).filter(r => r.d < 150 && r.id !== exclude);
+};
+
 let shareCache: Record<string, BasinShare> | null = null;
 let shareCacheCity: string | undefined;
 
@@ -237,20 +266,7 @@ export const basinShares = (polygons: Record<string, string>, city?: string): Re
   const cells: Record<string, string[]> = {};
   const best: Record<string, { d: number; p: P }> = {};
   const close = lands.filter(l => l.poly.some(([x, y]) => Math.hypot(x - PIT.x, y - PIT.y) < 260));
-  // The territories around the pit, each at the angle where its land comes nearest.
-  const rim = close.map(l => {
-    let bestD = Infinity;
-    let at: P = l.poly[0];
-    for (let i = 0, j = l.poly.length - 1; i < l.poly.length; j = i++) {
-      for (let k = 0; k <= 8; k++) {
-        const t = k / 8;
-        const q: P = [l.poly[j][0] + (l.poly[i][0] - l.poly[j][0]) * t, l.poly[j][1] + (l.poly[i][1] - l.poly[j][1]) * t];
-        const dd = Math.hypot(q[0] - PIT.x, q[1] - PIT.y);
-        if (dd < bestD) { bestD = dd; at = q; }
-      }
-    }
-    return { id: l.id, d: bestD, angle: Math.atan2(at[1] - PIT.y, at[0] - PIT.x) };
-  }).filter(r => r.d < 150 && r.id !== city);
+  const rim = rimOf(polygons, city);
   for (let y = Math.min(...ys); y < Math.max(...ys); y += cell) {
     for (let x = Math.min(...xs); x < Math.max(...xs); x += cell) {
       const cx = x + cell / 2;
@@ -267,8 +283,8 @@ export const basinShares = (polygons: Record<string, string>, city?: string): Re
         if (diff > Math.PI) diff = 2 * Math.PI - diff;
         if (diff < d) { d = diff; owner = r.id; }
       }
-      // Only a thin ring at the very edge is the city's.
-      if (city && Math.hypot(cx - PIT.x, cy - PIT.y) < 24) owner = city;
+      // The city's ground is a ring just bigger than the pit, drawn on its own below.
+      if (city && Math.hypot(cx - PIT.x, cy - PIT.y) < CITY_R + 4) continue;
       if (!owner) continue;
       (cells[owner] ??= []).push(`M${x - 0.5},${y - 0.5}h${cell + 1}v${cell + 1}h${-cell - 1}Z`);
       const toPit = Math.hypot(cx - PIT.x, cy - PIT.y);
@@ -282,5 +298,14 @@ export const basinShares = (polygons: Record<string, string>, city?: string): Re
     const town: P = [PIT.x + Math.cos(ang) * 44, PIT.y + Math.sin(ang) * 40];
     return [id, { path: c.join(''), town, reach: best[id]?.d ?? Infinity }];
   }));
+  if (city) {
+    const r = CITY_R + 4;
+    // A ring: the pit stays open in the middle.
+    const h = 9.5;
+    shareCache[city] = {
+      path: `M${PIT.x - r},${PIT.y} a${r},${r} 0 1,0 ${2 * r},0 a${r},${r} 0 1,0 ${-2 * r},0 Z M${PIT.x - h},${PIT.y} a${h},${h} 0 1,1 ${2 * h},0 a${h},${h} 0 1,1 ${-2 * h},0 Z`,
+      town: [PIT.x, PIT.y - r], reach: 0,
+    };
+  }
   return shareCache;
 };

@@ -6,7 +6,7 @@
 // The player sets a few policies (tax, where to invest, whom to make peace
 // with) and lives with what they cause.
 import type { FactionId, RegionalWorldState, TerritoryId } from './types.ts';
-import { MAZE_CITY_GOLD } from './maze-city.ts';
+import { MAZE_CITY_GOLD, MAZE_CRACK_GOLD, MAZE_RIM_TERRITORIES } from './maze-city.ts';
 
 export type TaxLevel = 'low' | 'normal' | 'high';
 export const TAX_NAME: Record<TaxLevel, string> = { low: '낮음', normal: '보통', high: '높음' };
@@ -96,6 +96,8 @@ export const territoryYield = (world: RegionalWorldState, territoryId: Territory
   if (/산록|고원|협곡/.test(name)) food -= 15;
   // The city on the pit's rim: the ertum trade runs through it.
   if (world.mazeCity === territoryId) gold += MAZE_CITY_GOLD;
+  // Rim territories reach the maze down their own cracks: a smaller share of the trade.
+  else if (world.mazeCity && MAZE_RIM_TERRITORIES.includes(territoryId)) gold += MAZE_CRACK_GOLD;
   return { gold, food };
 };
 
