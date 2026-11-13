@@ -203,14 +203,15 @@ const finalOf = (ch: string): number => {
 
 /** Fixes "이(가)", "을(를)", "은(는)", "과(와)", "(으)로" after Hangul or digits. */
 export const josa = (text: string): string =>
-  text.replace(/([가-힣]|\d+)(이\(가\)|을\(를\)|은\(는\)|과\(와\)|\(으\)로)/g, (_, word: string, mark: string) => {
+  // Closing tags between the word and its particle (<b>name</b>이(가)) are kept and looked past.
+  text.replace(/([가-힣]|\d+)((?:<\/[a-z]+>)*)(이\(가\)|을\(를\)|은\(는\)|과\(와\)|\(으\)로)/g, (_, word: string, tags: string, mark: string) => {
     const last = word.length > 1 && /^\d+$/.test(word) && word.endsWith('0') ? 1 : finalOf(word.at(-1)!);
     const has = last !== 0;
     switch (mark) {
-      case '이(가)': return word + (has ? '이' : '가');
-      case '을(를)': return word + (has ? '을' : '를');
-      case '은(는)': return word + (has ? '은' : '는');
-      case '과(와)': return word + (has ? '과' : '와');
-      default: return word + (has && last !== 8 ? '으로' : '로');
+      case '이(가)': return word + tags + (has ? '이' : '가');
+      case '을(를)': return word + tags + (has ? '을' : '를');
+      case '은(는)': return word + tags + (has ? '은' : '는');
+      case '과(와)': return word + tags + (has ? '과' : '와');
+      default: return word + tags + (has && last !== 8 ? '으로' : '로');
     }
   });
