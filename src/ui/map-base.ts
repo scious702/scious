@@ -190,12 +190,20 @@ export const baseMapSvg = (width: number, height: number, polygons: Record<strin
     <g class="base-shallows ${withPit ? 'masked' : ''}">${shapes.map(s => `<polygon points="${s}"/>`).join('')}${basin ? `<polygon points="${basin}"/>` : ''}</g>
     <g class="base-land">${shapes.map(s => `<polygon points="${s}"/>`).join('')}${basin ? `<polygon class="basin" points="${basin}"/><circle class="maze-zone" cx="${PIT.x}" cy="${PIT.y}" r="95"/>` : ''}</g>
     <g class="base-terrain">${terrain}</g>
+    ${withPit ? `<image class="base-painting" href="/assets/western/world-geography-v08.png" width="1536" height="1024" filter="url(#map-tone)" mask="url(#painting-mask)"/>` : ''}
     ${withPit ? `<g class="base-maze">${cracks(rimOf(polygons, MAZE_CITY_TERRITORY).map(x => x.angle))}${pit()}</g>` : ''}`;
   cache = { key, svg };
   return svg;
 };
 
 export const BASE_DEFS = `
+  <radialGradient id="pit-fade" cx="${PIT.x}" cy="${PIT.y}" r="125" gradientUnits="userSpaceOnUse">
+    <stop offset="0" stop-color="#000"/><stop offset=".55" stop-color="#000"/><stop offset="1" stop-color="#fff"/>
+  </radialGradient>
+  <mask id="painting-mask" maskUnits="userSpaceOnUse" x="0" y="0" width="1536" height="1024">
+    <rect width="1536" height="1024" fill="#fff"/>
+    <circle cx="${PIT.x}" cy="${PIT.y}" r="125" fill="url(#pit-fade)"/>
+  </mask>
   <filter id="coast-soft" x="-5%" y="-5%" width="110%" height="110%">
     <feGaussianBlur stdDeviation="5"/>
     <feComponentTransfer><feFuncA type="table" tableValues="0 0 0 1 1 1"/></feComponentTransfer>

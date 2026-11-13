@@ -681,3 +681,5 @@ button.top-stat { text-align: left; }
 /* the pit is a mark on the map, not a region of its own */
 .base-land polygon.basin { fill: #d9c79c; stroke: #d9c79c; }
 .pit-glow { opacity: .15; }
+/* the painted map, half-way under the drawn one: texture and relief, not the old big pit */
+.base-painting { opacity: .55; pointer-events: none; }

@@ -6,6 +6,7 @@ import { emblem, factionColor } from '../art.ts';
 import { createHumanScenarioWorld } from '../../regional/index.ts';
 import { WESTERN_V2_POLYGONS as WESTERN_MAP_POLYGONS } from '../../graphics/western-layout-v2.ts';
 import { BASE_DEFS, baseMapSvg } from '../map-base.ts';
+import { SITE_SYMBOLS } from '../map-features.ts';
 import type { Game } from '../game.ts';
 import type { Frame } from '../layout.ts';
 import { esc, factionName, factionSubtitle } from '../text.ts';
@@ -22,7 +23,7 @@ const titleMap = (chosen: FactionId): string => {
     return `<polygon class="title-realm ${mine ? 'chosen' : ''}" points="${WESTERN_MAP_POLYGONS[t.id]}" style="--c:${mine ? '#f2c14e' : factionColor(t.ownerFactionId)}"/>`;
   }).join('');
   return `<svg class="title-map" viewBox="0 0 915 975" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
-    <defs>${BASE_DEFS}</defs>${baseMapSvg(915, 975, WESTERN_MAP_POLYGONS, { territories: ts }, true)}${realms}</svg>`;
+    <defs>${SITE_SYMBOLS}${BASE_DEFS}</defs>${baseMapSvg(915, 975, WESTERN_MAP_POLYGONS, { territories: ts }, true)}${realms}</svg>`;
 };
 
 export const setupForm = {
