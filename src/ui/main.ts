@@ -111,7 +111,7 @@ const ACTIONS: Record<string, Action> = {
   'focus-territory': el => { mapFocus(el.dataset.id as TerritoryId); game.selectTerritory(el.dataset.id as TerritoryId); },
   'war-board-toggle': el => { el.closest('.war-board')?.classList.toggle('flip'); },
   // dialogs
-  modal: el => game.setModal(el.dataset.modal as 'menu' | 'factions' | 'chronicle' | 'statecraft' | 'victory'),
+  modal: el => game.setModal(el.dataset.modal as 'menu' | 'factions' | 'chronicle' | 'statecraft' | 'victory' | 'help'),
   'modal-close': () => game.closeModal(),
   'copy-summary': async el => {
     try { await navigator.clipboard.writeText(summaryText()); el.textContent = '복사됨'; } catch { el.textContent = '복사 실패'; }

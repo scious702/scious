@@ -60,6 +60,43 @@ const victoryPanel = (game: Game): string => {
     <p class="muted">다른 나라의 금고와 개발 정도는 알 수 없습니다.</p>`;
 };
 
+/** One page for a first game: what is on the screen and what a turn is. */
+const HELP = `
+  <div class="help">
+    <h3 class="slot-title">한 라운드</h3>
+    <ol>
+      <li><b>부대 고르기</b> — 아래 왼쪽 카드나 지도의 금색 ⚑ 말을 누릅니다.</li>
+      <li><b>명령</b> — 오른쪽에서 공격·정찰·이동·정비를 고릅니다. 명령마다 명령력이 들고, 명령력은 라운드마다 다시 찹니다. 명령에 마우스를 올리면 지도에 대상이 밝아집니다.</li>
+      <li><b>전투</b> — 공격하면 편성 화면이 열립니다. 직접 지휘하거나, 지휘관에게 맡깁니다(명령 엄수 · 제한적 재량 · 전권 위임).</li>
+      <li><b>턴 종료</b> — 다른 나라들이 움직입니다. 공격받으면 방어전이 열립니다.</li>
+    </ol>
+    <h3 class="slot-title">지도 읽기</h3>
+    <ul>
+      <li><b>피아 보기</b>: 금색 우리 · 초록 동맹 · 빨강 교전 중 · 하늘색 휴전 · 옅은 색 중립. <b>세력 보기</b>는 나라마다 고유 색, <b>전선 보기</b>는 싸움만 보여 줍니다.</li>
+      <li>명판 = 영지. 성·금관은 중요한 곳입니다. ⚔ 1/2는 공세가 거점 둘 중 하나를 넘었다는 뜻입니다. "적 ~3.5k"는 마지막 보고일 뿐 지금 그대로라는 보장은 없습니다.</li>
+      <li>빗금 친 땅은 지금 적 병력을 볼 수 없는 곳입니다. 정찰하거나 동맹을 맺으면 보입니다.</li>
+      <li>왼쪽 위 <b>전황판</b>에 누구와 싸우는지, 어디가 공격받는지 나옵니다. 줄을 누르면 그곳으로 갑니다.</li>
+    </ul>
+    <h3 class="slot-title">사람에게 맡기기</h3>
+    <ul>
+      <li>지휘관의 실력·정직함·야망은 숨어 있습니다. 보이는 것은 기록·평판·소문뿐이고, 소문은 틀릴 수 있습니다.</li>
+      <li>맡긴 전투의 보고는 전령이 가져옵니다. 궁정에서 멀면 늦게 옵니다. 공식 보고와 병참 장교의 점호가 다르면 누군가 꾸민 것입니다.</li>
+      <li><b>전선 사령관</b>으로 임명하면 턴을 마칠 때 그 부대가 알아서 움직입니다.</li>
+    </ul>
+    <h3 class="slot-title">국정과 외교 (상단 '국정')</h3>
+    <ul>
+      <li>영지는 금과 식량을 내고, 군대는 식량과 급료를 먹습니다. 식량이 떨어지면 병사들이 흩어집니다.</li>
+      <li>세율을 올리면 금이 늘지만 민심이 나빠지고, 들끓으면 반란이 납니다. 잔치로 가라앉힐 수 있습니다.</li>
+      <li>선물로 호의를 쌓으면 휴전·동맹이 쉬워집니다. 약한 이웃에게는 조공을 요구하고, 강한 이웃에게는 바쳐서 평화를 삽니다.</li>
+    </ul>
+    <h3 class="slot-title">대마궁과 승리</h3>
+    <ul>
+      <li>지도 가운데의 구멍이 대마궁입니다. 둘레 영지는 균열로 에르툼 거래를 해 금을 더 받습니다. 가장자리의 <b>대마궁 도시</b>는 물자가 모이는 곳이라 훨씬 큰 몫을 냅니다. 누구나 노리는 자리입니다.</li>
+      <li>승리 조건은 상단 '승리 조건'에서 봅니다. 패권(영지 25곳) · 번영(6라운드 유지) · 맹주(동맹·조공국 4곳) · 연대기의 끝(R80 최고 점수) 중 하나입니다. 너무 커지면 이웃들이 연합해 덤빕니다.</li>
+      <li>처음 몇 라운드는 이웃들이 먼저 치지 않습니다. 그동안 정찰하고 국정을 정비하세요.</li>
+    </ul>
+  </div>`;
+
 const unrestWord = (u: number): string => u >= 70 ? '봉기 직전' : u >= 50 ? '들끓음' : u >= 30 ? '불만' : '평온';
 
 /** Tax, investment, truces, and what happened in the realm lately. */
@@ -139,6 +176,7 @@ export const topBar = (game: Game): string => {
     ${game.session?.world.economy ? '<button class="ghost" data-act="modal" data-modal="statecraft">국정</button>' : ''}
     <button class="ghost" data-act="modal" data-modal="factions">세력 현황</button>
     <button class="ghost" data-act="modal" data-modal="chronicle">전황 기록</button>
+    <button class="ghost" data-act="modal" data-modal="help" title="처음 하는 사람을 위한 안내">도움말</button>
     <button class="ghost" data-act="modal" data-modal="menu">메뉴</button>`;
 };
 
@@ -193,6 +231,7 @@ export const modalOverlay = (game: Game): string | undefined => {
       <button class="ghost" data-act="answer-demand" data-id="${f}" data-pay="0">거절한다</button></div></div>`).join('')}
       <p class="muted">답하지 않고 닫으면 이번 라운드가 끝날 때 거절한 것으로 칩니다. 국정 창에서 다시 볼 수 있습니다.</p>`);
   }
+  if (game.modal === 'help') return dialog('도움말', HELP);
   if (game.modal === 'victory' && game.session.world.economy) return dialog('승리 조건', victoryPanel(game));
   if (game.modal === 'general-report' && game.generalReport) {
     const { commanderId, report: r } = game.generalReport;

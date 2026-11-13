@@ -114,7 +114,7 @@ export type FieldBattle =
 export type MapFlashKind = 'scout' | 'front' | 'capture' | 'hold' | 'move' | 'withdraw';
 export interface MapFlash { territoryId: TerritoryId; kind: MapFlashKind; label: string }
 
-export type Modal = 'menu' | 'factions' | 'chronicle' | 'pick-player' | 'statecraft' | 'general-report' | 'victory' | 'tribute' | null;
+export type Modal = 'menu' | 'factions' | 'chronicle' | 'pick-player' | 'statecraft' | 'general-report' | 'victory' | 'tribute' | 'help' | null;
 
 interface SaveFile {
   format: 'regional-control-graphics-v1' | 'regional-control-graphics-v2';
@@ -201,6 +201,10 @@ export class Game {
       : '전쟁이 시작되었습니다. 지도를 보고 첫 명령을 정하세요.';
     this.message += ` 처음 ${OPENING_GRACE_ROUNDS}라운드 동안은 이웃 나라들이 먼저 치지 않습니다. 우리가 먼저 치면 그 나라는 바로 반격해 옵니다.`;
     this.selectFirstReadyForce();
+    // The first war ever opens with the help page.
+    try {
+      if (!localStorage.getItem('gp2-help-seen')) { this.modal = 'help'; localStorage.setItem('gp2-help-seen', '1'); }
+    } catch { /* no storage: skip */ }
     // Open on our own land.
     this.focusTerritoryId = Object.values(this.session.world.territories).find(t => t.ownerFactionId === playerFactionId)?.id ?? null;
     this.onChange();

@@ -652,3 +652,6 @@ button.top-stat { text-align: left; }
 .maze-city use { filter: drop-shadow(0 1px 2px #000); }
 .rim-town { display: none; }
 .region.basin-share { fill-rule: evenodd; }
+.help { font-size: 13px; line-height: 1.55; }
+.help ol, .help ul { margin: 0 0 10px 18px; display: grid; gap: 4px; }
+.help h3 { margin-top: 8px; }
