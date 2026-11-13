@@ -202,5 +202,5 @@ app.addEventListener('pointerover', event => {
   app.querySelectorAll('.hover-target').forEach(n => n.classList.remove('hover-target'));
   if (!el) return;
   const id = el.dataset.hoverTerritory!;
-  app.querySelectorAll(`.node[data-id="${CSS.escape(id)}"], .region[data-id="${CSS.escape(id)}"]`).forEach(n => n.classList.add('hover-target'));
+  app.querySelectorAll(`.node[data-id="${CSS.escape(id)}"], .terr[data-id="${CSS.escape(id)}"]`).forEach(n => n.classList.add('hover-target'));
 });

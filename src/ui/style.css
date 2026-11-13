@@ -655,3 +655,29 @@ button.top-stat { text-align: left; }
 .help { font-size: 13px; line-height: 1.55; }
 .help ol, .help ul { margin: 0 0 10px 18px; display: grid; gap: 4px; }
 .help h3 { margin-top: 8px; }
+
+/* ---- territories as one piece each, borders drawn on their own (2026-11-13) ---- */
+.terr { cursor: pointer; opacity: .42; transition: opacity .15s; }
+.terr .fill { fill: var(--owner); stroke: var(--owner); stroke-width: 1.2; stroke-linejoin: round; }
+.terr .fill.basin-share { fill-rule: evenodd; }
+.terr:hover { opacity: .6; }
+.terr.own { opacity: .55; }
+.terr.st-war { opacity: .52; }
+.terr.target { opacity: .62; }
+.terr.selected { opacity: .72; }
+.terr.hover-target { opacity: .85; }
+.terr.fogged { opacity: .36; }
+.map-world[data-mode="stance"] .terr.st-neutral { opacity: .28; }
+.map-world[data-mode="stance"] .terr.st-neutral:hover { opacity: .45; }
+.map-world[data-mode="front"] .terr { opacity: .18; }
+.map-world[data-mode="front"] .terr.front { opacity: .6; }
+.terr .fog-veil { fill: url(#fog-hatch); opacity: .9; pointer-events: none; }
+.map-borders { pointer-events: none; }
+.map-borders path { fill: none; stroke-linecap: round; stroke-linejoin: round; }
+.border-inner { stroke: #2a1d10; stroke-width: .9; stroke-opacity: .45; stroke-dasharray: 3 3; }
+.border-realm { stroke: #1a110a; stroke-width: 2.2; stroke-opacity: .85; }
+.border-ours { stroke: #fff1c2; stroke-width: 2.6; stroke-opacity: .95; }
+.border-selected { stroke: #fff; stroke-width: 3.4; }
+/* the pit is a mark on the map, not a region of its own */
+.base-land polygon.basin { fill: #d9c79c; stroke: #d9c79c; }
+.pit-glow { opacity: .15; }

@@ -309,3 +309,94 @@ export const basinShares = (polygons: Record<string, string>, city?: string): Re
   }
   return shareCache;
 };
+
+// ---- who holds a point of the open ground, and where the borders run ----
+
+/** The territory whose slice (or the city's ring) covers this point of the open ground, or '' if it is not open ground. */
+export const basinOwnerAt = (polygons: Record<string, string>, city?: string) => {
+  const lands = Object.entries(polygons).map(([id, s]) => ({ id, poly: parse(s) }));
+  const near = lands.flatMap(l => l.poly).filter(([x, y]) => Math.hypot(x - PIT.x, y - PIT.y) < 230);
+  const basin = hull(near);
+  const rim = rimOf(polygons, city);
+  return (x: number, y: number): string => {
+    if (!inside(x, y, basin) || lands.some(l => inside(x, y, l.poly))) return '';
+    if (city && Math.hypot(x - PIT.x, y - PIT.y) < CITY_R + 4) return city;
+    const ang = Math.atan2(y - PIT.y, x - PIT.x);
+    let owner = '';
+    let d = Infinity;
+    for (const r of rim) {
+      let diff = Math.abs(ang - r.angle);
+      if (diff > Math.PI) diff = 2 * Math.PI - diff;
+      if (diff < d) { d = diff; owner = r.id; }
+    }
+    return owner;
+  };
+};
+
+/** A border segment and the two territories on either side ('' = sea or the land beyond). */
+export interface BorderSeg { x1: number; y1: number; x2: number; y2: number; a: string; b: string }
+
+let borderCache: { city?: string; segs: BorderSeg[] } | null = null;
+
+/**
+ * Every border on the board, once: the edges of the territory shapes, except
+ * where a territory runs on into its own slice of the open ground (so no ring
+ * shows around the pit), plus the lines between the slices themselves.
+ * `heir` takes over the city's old shape.
+ */
+export const borderSegments = (polygons: Record<string, string>, city?: string, heir?: string): BorderSeg[] => {
+  if (borderCache && borderCache.city === city) return borderCache.segs;
+  const lands = Object.entries(polygons).map(([id, s]) => ({ id, poly: parse(s) }));
+  const ownerOfShape = (id: string) => (id === city && heir ? heir : id);
+  const openOwner = basinOwnerAt(polygons, city);
+  const whoAt = (x: number, y: number): string => {
+    const l = lands.find(q => inside(x, y, q.poly));
+    if (l) return ownerOfShape(l.id);
+    return openOwner(x, y);
+  };
+  const segs: BorderSeg[] = [];
+  const seen = new Set<string>();
+  for (const l of lands) {
+    const me = ownerOfShape(l.id);
+    const p = l.poly;
+    for (let i = 0, j = p.length - 1; i < p.length; j = i++) {
+      const [x1, y1] = p[j];
+      const [x2, y2] = p[i];
+      const key = [x1, y1, x2, y2].map(v => v.toFixed(1)).sort().join('|');
+      if (seen.has(key)) continue;
+      seen.add(key);
+      const len = Math.hypot(x2 - x1, y2 - y1) || 1;
+      const nx = -(y2 - y1) / len;
+      const ny = (x2 - x1) / len;
+      const mx = (x1 + x2) / 2;
+      const my = (y1 + y2) / 2;
+      // Which side is this shape? The other side is whoever holds the point across the edge.
+      const sideA = inside(mx + nx * 3, my + ny * 3, p);
+      const other = sideA ? whoAt(mx - nx * 3, my - ny * 3) : whoAt(mx + nx * 3, my + ny * 3);
+      if (other === me) continue; // runs on into its own slice (or its inherited shape): no line
+      segs.push({ x1, y1, x2, y2, a: me, b: other });
+    }
+  }
+  // Lines between neighbouring slices: walk outward from the city's ring along the bisectors.
+  const rim = rimOf(polygons, city).sort((a, b) => a.angle - b.angle);
+  for (let k = 0; k < rim.length; k++) {
+    const r1 = rim[k];
+    const r2 = rim[(k + 1) % rim.length];
+    let mid = (r1.angle + r2.angle) / 2;
+    if (k === rim.length - 1) mid += Math.PI;
+    const start = CITY_R + 4;
+    let end = start;
+    for (let d = start; d < 260; d += 2) {
+      if (openOwner(PIT.x + Math.cos(mid) * d, PIT.y + Math.sin(mid) * d) === '') break;
+      end = d;
+    }
+    if (end > start) {
+      segs.push({
+        x1: PIT.x + Math.cos(mid) * start, y1: PIT.y + Math.sin(mid) * start,
+        x2: PIT.x + Math.cos(mid) * end, y2: PIT.y + Math.sin(mid) * end, a: r1.id, b: r2.id,
+      });
+    }
+  }
+  borderCache = { city, segs };
+  return segs;
+};

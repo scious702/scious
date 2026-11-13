@@ -6,7 +6,7 @@ import { WESTERN_MAP_PASSAGES, WESTERN_MAP_POLYGONS, WESTERN_MAP_POSITIONS } fro
 import { buildHumanPublicDevelopments, type HumanPlayView, type TerritoryId } from '../regional/index.ts';
 import type { Game } from './game.ts';
 import { SITE_SYMBOLS, roadsSvg, sitesSvg } from './map-features.ts';
-import { BASE_DEFS, CITY_R, PIT, baseMapSvg, basinShares } from './map-base.ts';
+import { BASE_DEFS, CITY_R, PIT, baseMapSvg, basinShares, borderSegments } from './map-base.ts';
 import { MAZE_CITY_HEIR } from '../regional/maze-city.ts';
 import type { Stage } from './layout.ts';
 import { factionColor } from './art.ts';
@@ -223,25 +223,52 @@ const regionsSvg = (game: Game, view: HumanPlayView, targets: Set<TerritoryId>, 
     const points = space.polygons[t.id];
     if (!points) return '';
     const cls = [
-      'region',
+      'terr',
       `st-${stances[t.ownerFactionId] ?? 'neutral'}`,
       t.id === game.selectedTerritoryId ? 'selected' : '',
       targets.has(t.id) ? 'target' : '',
       t.activeFront ? 'front' : '',
       t.ownerFactionId === view.playerFactionId ? 'own' : '',
+      t.id === city ? 'city' : '',
       known.has(t.id) ? '' : 'fogged',
     ].join(' ');
-    const veil = known.has(t.id) ? '' : `<polygon class="fog-veil" points="${points}"/>`;
-    const style = `--owner:${fillFor(stances, t.ownerFactionId)};--realm:${factionColor(t.ownerFactionId)}`;
-    // Its share of the open ground around the pit, drawn as the same territory.
+    // One group per territory: its own shape, its slice of the open ground, and (for the heir)
+    // the city's old shape all read as one piece of land, in one colour.
+    const parts: string[] = [];
     const share = shares[t.id];
-    const extra = share ? `<path class="${cls} basin-share" data-act="territory" data-id="${t.id}" d="${share.path}" style="${style}"/>` : '';
-    // The maze city is just the ring at the pit; its old land reads as its neighbour's.
-    if (t.id === city) return extra;
-    const inherited = t.id === heir && city && space.polygons[city]
-      ? `<polygon class="${cls}" data-act="territory" data-id="${t.id}" points="${space.polygons[city]}" style="${style}"/>` : '';
-    return `${extra}${inherited}<polygon class="${cls}" data-act="territory" data-id="${t.id}" points="${points}" style="${style}"/>${veil}`;
+    if (share) parts.push(`<path class="fill basin-share" d="${share.path}"/>`);
+    if (t.id !== city) parts.push(`<polygon class="fill" points="${points}"/>`);
+    if (t.id === heir && city && space.polygons[city]) parts.push(`<polygon class="fill" points="${space.polygons[city]}"/>`);
+    if (!known.has(t.id) && t.id !== city) parts.push(`<polygon class="fog-veil" points="${points}"/>`);
+    return `<g class="${cls}" data-act="territory" data-id="${t.id}" style="--owner:${fillFor(stances, t.ownerFactionId)};--realm:${factionColor(t.ownerFactionId)}">${parts.join('')}</g>`;
   }).join('');
+};
+
+/**
+ * Borders: thin between territories of one realm, strong between realms,
+ * none where a territory runs on into its own slice of the open ground.
+ * The selected territory is outlined on top.
+ */
+const bordersSvg = (game: Game, view: HumanPlayView): string => {
+  const city = space === WESTERN_SPACE ? game.session?.world.mazeCity : undefined;
+  const segs = borderSegments(space.polygons, city, city ? MAZE_CITY_HEIR : undefined);
+  const owner = new Map(view.territories.map(t => [t.id, t.ownerFactionId]));
+  const me = view.playerFactionId;
+  const inner: string[] = [];
+  const realm: string[] = [];
+  const ours: string[] = [];
+  const sel: string[] = [];
+  const selected = game.selectedTerritoryId;
+  for (const g of segs) {
+    const d = `M${g.x1.toFixed(1)},${g.y1.toFixed(1)}L${g.x2.toFixed(1)},${g.y2.toFixed(1)}`;
+    const oa = owner.get(g.a);
+    const ob = g.b ? owner.get(g.b) : undefined;
+    if (oa !== ob) realm.push(d); else inner.push(d);
+    if ((oa === me) !== (ob === me)) ours.push(d);
+    if (selected && (g.a === selected || g.b === selected)) sel.push(d);
+  }
+  return `<path class="border-inner" d="${inner.join('')}"/><path class="border-realm" d="${realm.join('')}"/>`
+    + `<path class="border-ours" d="${ours.join('')}"/><path class="border-selected" d="${sel.join('')}"/>`;
 };
 
 /** Arrows for every front the player can see: from the attacker's nearest land to the contested territory. */
@@ -317,11 +344,12 @@ const nodesHtml = (game: Game, view: HumanPlayView, stances: Record<string, Stan
     const front = t.activeFront;
     const ourFront = front && (front.attackerFactionId === view.playerFactionId || t.ownerFactionId === view.playerFactionId);
     const stance = stances[t.ownerFactionId] ?? 'neutral';
-    const castle = t.controlPoints.some(c => c.kind === 'castle') || t.id === city;
+    const castle = t.controlPoints.some(c => c.kind === 'castle');
     const seat = courts[t.ownerFactionId] === t.id;
     const selected = t.id === game.selectedTerritoryId;
     // What needs its name even from afar; castles and courts get theirs once zoomed in.
-    const major = t.id === city || stance === 'self' || Boolean(front) || here.length > 0 || selected || own.length > 0 || reports.length > 0;
+    // The maze city is one more town on the map, named once you zoom in like any other.
+    const major = stance === 'self' || Boolean(front) || here.length > 0 || selected || own.length > 0 || reports.length > 0;
     const cls = [
       'node',
       `st-${stance}`,
@@ -396,6 +424,7 @@ const draw = (game: Game): void => {
   const targets = new Set(commands.map(c => c.targetTerritoryId));
   worldEl.dataset.mode = mapMode;
   worldEl.querySelector('.map-regions')!.innerHTML = regionsSvg(game, view, targets, stances);
+  worldEl.querySelector('.map-borders')!.innerHTML = bordersSvg(game, view);
   const base = worldEl.querySelector('.map-base')!;
   if (!base.firstChild) base.innerHTML = baseMapSvg(space.width, space.height, space.polygons, view, space === WESTERN_SPACE);
   worldEl.querySelector('.map-roads')!.innerHTML = roadsSvg(view, pt);
@@ -440,6 +469,7 @@ export const mapStage = (game: Game): Stage => ({
             </defs>
             <g class="map-base"></g>
             <g class="map-regions"></g>
+            <g class="map-borders"></g>
             <g class="map-roads"></g>
             <g class="map-passages">${space.passages.map(p => `<polyline points="${p}"/>`).join('')}</g>
             <g class="map-sites"></g>
