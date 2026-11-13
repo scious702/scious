@@ -45,7 +45,7 @@ import { describeResult, factionName } from './text.ts';
 import type { MissionReport } from '../delegation/campaign.ts';
 import type { ArmyPlan } from '../arena/roster.ts';
 import {
-  TAX_NAME, TRUCE_ROUNDS, answerTributeDemand, pendingTributeDemands, appointFrontCommander, establishMazeCity, breakHumanAlliance, defaultFieldPlan, demandHumanTribute, payHumanTribute, proposeHumanAlliance, TRIBUTE_AMOUNT, TRIBUTE_ROUNDS, dismissFrontCommander, createEconomy, createOfficerLives, createCourts, couriersOnTheRoad, markCourierRead, unreadCourierReports, delegateFieldBattle, officerLife, developHumanTerritory, reinforceHumanForce, hireHumanMercenaries, sendHumanGift, holdHumanFeast, proposeHumanTruce, setHumanTax, type TaxLevel,
+  TAX_NAME, TRUCE_ROUNDS, answerTributeDemand, pendingTributeDemands, appointFrontCommander, enableFullCampaign, OPENING_GRACE_ROUNDS, breakHumanAlliance, defaultFieldPlan, demandHumanTribute, payHumanTribute, proposeHumanAlliance, TRIBUTE_AMOUNT, TRIBUTE_ROUNDS, dismissFrontCommander, couriersOnTheRoad, markCourierRead, unreadCourierReports, delegateFieldBattle, officerLife, developHumanTerritory, reinforceHumanForce, hireHumanMercenaries, sendHumanGift, holdHumanFeast, proposeHumanTruce, setHumanTax, type TaxLevel,
 } from '../regional/index.ts';
 import type { FrontAction } from '../regional/index.ts';
 import { CAMPAIGN_FACTION_CONTENT } from '../regional/campaign-content.ts';
@@ -191,10 +191,7 @@ export class Game {
       fieldDefense: true,
       fieldBattlesForAll: true,
     };
-    this.session.world.economy = createEconomy(this.session.world, [playerFactionId]);
-    this.session.world.lives = createOfficerLives(this.session.world, playerFactionId);
-    establishMazeCity(this.session.world);
-    this.session.world.courts = createCourts(this.session.world);
+    enableFullCampaign(this.session);
     const before = this.view;
     const opening = advanceToPlayerPhase(this.session);
     this.absorbDevelopments(opening.publicDevelopments, before);
@@ -202,6 +199,7 @@ export class Game {
     this.message = opening.aiPhasesResolved > 0
       ? `전쟁이 시작되었습니다. 첫 차례 전에 다른 세력 ${opening.aiPhasesResolved}곳이 움직였습니다.`
       : '전쟁이 시작되었습니다. 지도를 보고 첫 명령을 정하세요.';
+    this.message += ` 처음 ${OPENING_GRACE_ROUNDS}라운드 동안은 이웃 나라들이 먼저 치지 않습니다. 우리가 먼저 치면 그 나라는 바로 반격해 옵니다.`;
     this.selectFirstReadyForce();
     // Open on our own land.
     this.focusTerritoryId = Object.values(this.session.world.territories).find(t => t.ownerFactionId === playerFactionId)?.id ?? null;

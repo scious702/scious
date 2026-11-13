@@ -1,9 +1,11 @@
 import type { ProposedCommand } from './ai.ts';
-import { delegateFieldBattle, delegatedReport, officerLife, sendCourier, type Courier } from './officer-lives.ts';
+import { createCourts, createOfficerLives, delegateFieldBattle, delegatedReport, officerLife, sendCourier, type Courier } from './officer-lives.ts';
+import { establishMazeCity } from './maze-city.ts';
+import { createEconomy } from './economy.ts';
 import { defaultFieldPlan } from './field-battle.ts';
 import type { MissionReport } from '../delegation/campaign.ts';
 import {
-  DEVELOP_COST, FEAST_COST, FEAST_UNREST, GIFT_COST, MAX_DEVELOPED, MAX_GOODWILL, mercenaries, reinforcement, TRUCE_COST, TRUCE_ROUNDS, TRIBUTE_AMOUNT, TRIBUTE_ROUNDS, allianceBetween, alliesOf, atPeace, truceBetween, wouldAcceptAlliance, wouldAcceptTruce, wouldPayTribute, type TaxLevel,
+  DEVELOP_COST, FEAST_COST, FEAST_UNREST, GIFT_COST, MAX_DEVELOPED, MAX_GOODWILL, mercenaries, reinforcement, TRUCE_COST, TRUCE_ROUNDS, TRIBUTE_AMOUNT, TRIBUTE_ROUNDS, OPENING_GRACE_ROUNDS, allianceBetween, alliesOf, atPeace, openingGrace, truceBetween, wouldAcceptAlliance, wouldAcceptTruce, wouldPayTribute, type TaxLevel,
 } from './economy.ts';
 import type {
   FactionId,
@@ -1270,6 +1272,11 @@ export function executeHumanCommand(
       field = runFieldBattle(fieldSetup, command.fieldBattle);
       tacticalModifiers = fieldModifiers(fieldOutcome(field));
     }
+    // Striking a realm during the opening grace ends it for that realm.
+    const struck = defenderFor(world, { ...command, factionId: playerFactionId } as never)?.factionId ?? world.territories[command.targetTerritoryId]?.ownerFactionId;
+    if (world.economy && struck && struck !== playerFactionId && world.round <= OPENING_GRACE_ROUNDS && !world.economy.graceBroken?.includes(struck)) {
+      (world.economy.graceBroken ??= []).push(struck);
+    }
     const result = attackForce(
       world,
       command.forceId,
@@ -1414,6 +1421,15 @@ const runCurrentAiPhase = (session: HumanPlaySession, resume?: AiPhaseResume): F
       rationale: proposal.rationale,
       decisionOrdinal: decisionOrdinal - 1,
     });
+    // A truce holds: no attack on a faction this one is at peace with.
+    if (proposal.kind === 'ATTACK' && proposal.targetTerritoryId && world.economy) {
+      const target = world.territories[proposal.targetTerritoryId];
+      const other = defenderFor(world, proposal)?.factionId ?? target?.ownerFactionId;
+      if (other && other !== factionId && (atPeace(world, factionId, other) || openingGrace(world, factionId, other))) {
+        appendRegionalHistory(world, 'ai_hold', { factionId, forceId, commanderId: world.forces[forceId]?.commanderId, rationale: 'truce' });
+        continue;
+      }
+    }
     const defender = session.fieldDefense ? playerDefenderFor(session, proposal) : undefined;
     if (defender) {
       session.pendingDefense = {
@@ -1426,15 +1442,6 @@ const runCurrentAiPhase = (session: HumanPlaySession, resume?: AiPhaseResume): F
         resume: { forceIds, nextIndex: index + 1, decisionOrdinal },
       };
       return 'awaiting_defense';
-    }
-    // A truce holds: no attack on a faction this one is at peace with.
-    if (proposal.kind === 'ATTACK' && proposal.targetTerritoryId && world.economy) {
-      const target = world.territories[proposal.targetTerritoryId];
-      const other = defenderFor(world, proposal)?.factionId ?? target?.ownerFactionId;
-      if (other && other !== factionId && atPeace(world, factionId, other)) {
-        appendRegionalHistory(world, 'ai_hold', { factionId, forceId, commanderId: world.forces[forceId]?.commanderId, rationale: 'truce' });
-        continue;
-      }
     }
     const historyBeforeCommand = world.history.length;
     // AI against AI: fought out unseen on the same field battle rules.
@@ -1920,4 +1927,19 @@ export function answerTributeDemand(session: HumanPlaySession, from: FactionId, 
     eco.truces.push({ a: playerFactionId, b: from, untilRound: world.round + TRIBUTE_ROUNDS });
   } else if (eco.goodwill) delete eco.goodwill[`${playerFactionId}>${from}`];
   appendRegionalHistory(world, 'tribute_demand_answered', { factionId: playerFactionId, partnerFactionId: from, paid: pay });
+}
+
+/**
+ * Turns on everything the finished game plays with (statecraft, officers'
+ * hidden lives, courts and couriers, the maze city). Call once on a fresh
+ * western session, before the first phase advance.
+ */
+export function enableFullCampaign(session: HumanPlaySession): void {
+  const { world, playerFactionId } = session;
+  session.fieldDefense = true;
+  session.fieldBattlesForAll = true;
+  world.economy = createEconomy(world, [playerFactionId]);
+  world.lives = createOfficerLives(world, playerFactionId);
+  establishMazeCity(world);
+  world.courts = createCourts(world);
 }

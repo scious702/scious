@@ -36,6 +36,8 @@ export interface EconomyState {
   alliances?: { a: FactionId; b: FactionId; sinceRound: number; untilRound?: number; against?: FactionId }[];
   /** Tribute an AI realm demanded of the player, waiting for an answer in the player's phase. */
   demands?: { from: FactionId; to: FactionId; round: number }[];
+  /** AI realms the player attacked during the opening grace: they no longer hold back. */
+  graceBroken?: FactionId[];
   /** Round since which each realm has met the prosperity mark without a break. */
   prosperousSince?: Record<FactionId, number>;
   /** Gold paid every round from one realm to another until a round. */
@@ -104,10 +106,15 @@ export const territoryYield = (world: RegionalWorldState, territoryId: Territory
 export const createEconomy = (world: RegionalWorldState, humans: FactionId[] = []): EconomyState => ({
   humans: [...humans],
   factions: Object.fromEntries(world.factionOrder.map(id => [id, { gold: START_GOLD, food: START_FOOD, tax: 'normal' as TaxLevel }])),
-  territories: Object.fromEntries(Object.values(world.territories).map(t => [t.id, { unrest: 10, developed: 0, lastOwner: t.ownerFactionId }])),
+  territories: Object.fromEntries(territoriesOf(world).map(t => [t.id, { unrest: 10, developed: 0, lastOwner: t.ownerFactionId }])),
   truces: [],
   developedThisRound: [],
 });
+
+// Always in id order: a loaded save holds the same things in a different key order,
+// and the game must carry on the same either way.
+const forcesOf = (world: RegionalWorldState) => Object.values(world.forces).sort((a, b) => a.id.localeCompare(b.id));
+const territoriesOf = (world: RegionalWorldState) => Object.values(world.territories).sort((a, b) => a.id.localeCompare(b.id));
 
 const rng = (world: RegionalWorldState, salt: string): number => {
   let h = (world.seed ^ (world.round * 2654435761)) >>> 0;
@@ -117,10 +124,10 @@ const rng = (world: RegionalWorldState, salt: string): number => {
 };
 
 export const ownedTerritories = (world: RegionalWorldState, factionId: FactionId): TerritoryId[] =>
-  Object.values(world.territories).filter(t => t.ownerFactionId === factionId).map(t => t.id);
+  territoriesOf(world).filter(t => t.ownerFactionId === factionId).map(t => t.id);
 
 export const armyMen = (world: RegionalWorldState, factionId: FactionId): number =>
-  Object.values(world.forces).filter(f => f.factionId === factionId).reduce((s, f) => s + f.strength, 0);
+  forcesOf(world).filter(f => f.factionId === factionId).reduce((s, f) => s + f.strength, 0);
 
 /** This faction's income and upkeep per round, as things stand. */
 export const ledger = (world: RegionalWorldState, factionId: FactionId) => {
@@ -173,10 +180,10 @@ const knownStrength = (world: RegionalWorldState, viewer: FactionId, who: Factio
 export const wouldAcceptAlliance = (world: RegionalWorldState, proposer: FactionId, target: FactionId): boolean => {
   const goodwill = world.economy?.goodwill?.[`${proposer}>${target}`] ?? 0;
   if (goodwill < ALLIANCE_GOODWILL) return false;
-  const fightingUs = Object.values(world.territories).some(t => t.activeFront
+  const fightingUs = territoriesOf(world).some(t => t.activeFront
     && ((t.activeFront.attackerFactionId === proposer && t.ownerFactionId === target) || (t.activeFront.attackerFactionId === target && t.ownerFactionId === proposer)));
   if (fightingUs) return false;
-  const pressed = Object.values(world.territories).some(t => t.activeFront && t.ownerFactionId === target && t.activeFront.attackerFactionId !== proposer);
+  const pressed = territoriesOf(world).some(t => t.activeFront && t.ownerFactionId === target && t.activeFront.attackerFactionId !== proposer);
   return goodwill >= MAX_GOODWILL || pressed || ownedTerritories(world, target).length <= 3;
 };
 
@@ -194,7 +201,7 @@ export const wouldAcceptTruce = (world: RegionalWorldState, proposer: FactionId,
   const report = world.knowledge[target]?.enemyForceReports ?? {};
   const theirsKnown = Object.values(report).filter(r => r.forceId.startsWith(`${proposer}_`)).reduce((s, r) => s + r.estimatedStrength, 0);
   const theirs = theirsKnown || armyMen(world, proposer);
-  const busy = Object.values(world.territories).some(t =>
+  const busy = territoriesOf(world).some(t =>
     t.activeFront && (t.activeFront.attackerFactionId === target || t.ownerFactionId === target)
     && t.activeFront.attackerFactionId !== proposer && t.ownerFactionId !== proposer);
   const losing = ownedTerritories(world, target).length <= 2;
@@ -241,12 +248,12 @@ const aiPolicy = (world: RegionalWorldState, f: FactionId): void => {
   }
   // Rich and at war: hire a free company for the weakest force on a front.
   if (t.gold > 1500) {
-    const weakest = Object.values(world.forces).filter(x => x.factionId === f).sort((a, b) => a.strength - b.strength)[0];
+    const weakest = forcesOf(world).filter(x => x.factionId === f).sort((a, b) => a.strength - b.strength)[0];
     const offer = weakest && mercenaries(world, weakest.id);
     if (offer && t.gold - offer.cost > 600) { t.gold -= offer.cost; weakest.strength += offer.men; (eco.hiredThisRound ??= []).push(f); }
   }
   // Fill out worn-down forces standing at home.
-  for (const force of Object.values(world.forces).filter(x => x.factionId === f).sort((a, b) => a.strength - b.strength)) {
+  for (const force of forcesOf(world).filter(x => x.factionId === f).sort((a, b) => a.strength - b.strength)) {
     const offer = reinforcement(world, force.id);
     if (offer && t.gold - offer.cost > 300) { t.gold -= offer.cost; force.strength += offer.men; }
   }
@@ -310,7 +317,7 @@ export const settleEconomyRound = (world: RegionalWorldState): EconomyEvent[] =>
   eco.demands = (eco.demands ?? []).filter(d => d.round >= world.round);
 
   // Conquest unsettles: a territory that changed hands starts restless.
-  for (const t of Object.values(world.territories)) {
+  for (const t of territoriesOf(world)) {
     const h = eco.territories[t.id] ??= { unrest: 10, developed: 0, lastOwner: t.ownerFactionId };
     if (h.lastOwner !== t.ownerFactionId) {
       h.unrest = Math.max(h.unrest, CAPTURE_UNREST);
@@ -329,7 +336,7 @@ export const settleEconomyRound = (world: RegionalWorldState): EconomyEvent[] =>
     treasury.food += l.food - l.upkeep;
     // Hunger: an army without food melts away.
     if (treasury.food < 0) {
-      for (const force of Object.values(world.forces).filter(x => x.factionId === f && x.strength > 1)) {
+      for (const force of forcesOf(world).filter(x => x.factionId === f && x.strength > 1)) {
         force.strength = Math.max(1, Math.floor(force.strength * 0.92));
       }
       out.push({ factionId: f, kind: 'hunger', food: treasury.food });
@@ -338,12 +345,12 @@ export const settleEconomyRound = (world: RegionalWorldState): EconomyEvent[] =>
     // Unrest drifts with the tax and cools where troops stand guard.
     for (const id of owned) {
       const h = eco.territories[id];
-      const garrison = Object.values(world.forces).some(x => x.factionId === f && x.territoryId === id && x.status === 'ready');
+      const garrison = forcesOf(world).some(x => x.factionId === f && x.territoryId === id && x.status === 'ready');
       h.unrest = Math.max(0, Math.min(100, h.unrest + TAX_UNREST[treasury.tax] - (garrison ? 4 : 0)));
       if (h.unrest >= REVOLT_AT) {
         // A revolt: the year's taxes burn, the garrison bleeds, the anger spends itself.
         treasury.gold = Math.max(0, treasury.gold - 150);
-        const guard = Object.values(world.forces).find(x => x.factionId === f && x.territoryId === id && x.strength > 1);
+        const guard = forcesOf(world).find(x => x.factionId === f && x.territoryId === id && x.strength > 1);
         if (guard) guard.strength = Math.max(1, Math.floor(guard.strength * 0.85));
         h.unrest = 50;
         h.developed = Math.max(0, h.developed - 1);
@@ -379,10 +386,10 @@ export const COALITION_ROUNDS = 12;
 export const MAX_AI_ALLIANCES = 2;
 
 const borders = (world: RegionalWorldState, a: FactionId, b: FactionId): boolean =>
-  Object.values(world.territories).some(t => t.ownerFactionId === a && t.adjacentTerritoryIds.some(n => world.territories[n]?.ownerFactionId === b));
+  territoriesOf(world).some(t => t.ownerFactionId === a && t.adjacentTerritoryIds.some(n => world.territories[n]?.ownerFactionId === b));
 
 const atWar = (world: RegionalWorldState, a: FactionId, b: FactionId): boolean =>
-  Object.values(world.territories).some(t => t.activeFront
+  territoriesOf(world).some(t => t.activeFront
     && ((t.activeFront.attackerFactionId === a && t.ownerFactionId === b) || (t.activeFront.attackerFactionId === b && t.ownerFactionId === a)));
 
 /**
@@ -443,9 +450,17 @@ export const recruitCost = (menAdded: number): number => Math.ceil(menAdded * RE
 export const coalitionTarget = (world: RegionalWorldState, f: FactionId): FactionId | undefined =>
   (world.economy?.alliances ?? []).find(x => (x.a === f || x.b === f) && x.against && ownedTerritories(world, x.against).length > 0)?.against;
 
-/** Realms this faction is at peace with now (truce or alliance). */
+/** In the opening rounds the AI realms leave the player alone, unless the player strikes them first. */
+export const OPENING_GRACE_ROUNDS = 4;
+export const openingGrace = (world: RegionalWorldState, ai: FactionId, other: FactionId): boolean => {
+  const eco = world.economy;
+  return Boolean(eco && world.round <= OPENING_GRACE_ROUNDS && eco.humans.includes(other) && !eco.humans.includes(ai)
+    && !eco.graceBroken?.includes(ai));
+};
+
+/** Realms this faction will not attack now (truce, alliance, or the opening grace toward the player). */
 export const peacePartners = (world: RegionalWorldState, f: FactionId): FactionId[] =>
-  world.factionOrder.filter(g => g !== f && atPeace(world, f, g));
+  world.factionOrder.filter(g => g !== f && (atPeace(world, f, g) || openingGrace(world, f, g)));
 
 export const developmentOf = (world: RegionalWorldState, f: FactionId): number =>
   ownedTerritories(world, f).reduce((s, id) => s + (world.economy?.territories[id]?.developed ?? 0), 0);
