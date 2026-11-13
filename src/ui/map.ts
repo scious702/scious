@@ -2,12 +2,12 @@
 // The camera lives here so it survives re-renders and screen changes that keep
 // the map (strategy, pre-battle, world reactions).
 import { GRAPHICS_TERRITORY_POLYGONS, GRAPHICS_TERRITORY_POSITIONS } from '../graphics/map-layout.ts';
-import { WESTERN_MAP_PASSAGES, WESTERN_MAP_POLYGONS, WESTERN_MAP_POSITIONS } from '../graphics/western-map-layout.ts';
+import { WESTERN_MAP_PASSAGES, WESTERN_MAP_POSITIONS } from '../graphics/western-map-layout.ts';
+import { WESTERN_V2_POLYGONS } from '../graphics/western-layout-v2.ts';
 import { buildHumanPublicDevelopments, type HumanPlayView, type TerritoryId } from '../regional/index.ts';
 import type { Game } from './game.ts';
 import { SITE_SYMBOLS, roadsSvg, sitesSvg } from './map-features.ts';
 import { BASE_DEFS, CITY_R, PIT, baseMapSvg, basinShares, borderSegments } from './map-base.ts';
-import { MAZE_CITY_HEIR } from '../regional/maze-city.ts';
 import type { Stage } from './layout.ts';
 import { factionColor } from './art.ts';
 import { esc, factionName, josa as josaFix, knownTerritories, num } from './text.ts';
@@ -25,7 +25,8 @@ const WESTERN_SPACE: MapSpace = {
   width: 915,
   height: 975,
   image: { href: '/assets/western/world-geography-v08.png', width: 1536, height: 1024 },
-  polygons: WESTERN_MAP_POLYGONS,
+  // The gap-free layout: every bit of land belongs to a territory.
+  polygons: WESTERN_V2_POLYGONS,
   positions: WESTERN_MAP_POSITIONS,
   passages: WESTERN_MAP_PASSAGES.map(p => p.polyline.map(point => point.join(',')).join(' ')),
 };
@@ -217,7 +218,8 @@ const pt = (id: TerritoryId): { x: number; y: number } | undefined => {
 const regionsSvg = (game: Game, view: HumanPlayView, targets: Set<TerritoryId>, stances: Record<string, Stance>): string => {
   const known = knownTerritories(view);
   const city = space === WESTERN_SPACE ? game.session?.world.mazeCity : undefined;
-  const heir = city ? MAZE_CITY_HEIR : undefined;
+  // On the gap-free layout the city's shape is its own ring: nobody inherits old land.
+  const heir = undefined as TerritoryId | undefined;
   const shares = space === WESTERN_SPACE ? basinShares(space.polygons, city) : {};
   return view.territories.map(t => {
     const points = space.polygons[t.id];
@@ -251,7 +253,7 @@ const regionsSvg = (game: Game, view: HumanPlayView, targets: Set<TerritoryId>, 
  */
 const bordersSvg = (game: Game, view: HumanPlayView): string => {
   const city = space === WESTERN_SPACE ? game.session?.world.mazeCity : undefined;
-  const segs = borderSegments(space.polygons, city, city ? MAZE_CITY_HEIR : undefined);
+  const segs = borderSegments(space.polygons, city);
   const owner = new Map(view.territories.map(t => [t.id, t.ownerFactionId]));
   const me = view.playerFactionId;
   const inner: string[] = [];

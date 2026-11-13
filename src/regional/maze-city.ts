@@ -3,6 +3,7 @@
 // holds it takes the ertum trade. On only in new campaigns (the game calls
 // establishMazeCity at the start); older worlds keep their map as it was.
 import type { FactionId, RegionalWorldState, TerritoryId } from './types.ts';
+import { WESTERN_V2_ADJACENCY } from '../graphics/western-layout-v2.ts';
 
 /** The territory nearest the pit becomes the city. */
 export const MAZE_CITY_TERRITORY: TerritoryId = 'westwind_march_sector_03';
@@ -45,6 +46,8 @@ export const establishMazeCity = (world: RegionalWorldState): void => {
   world.mazeCity = city.id;
   const owner = city.name.split(' · ')[0];
   city.name = `${owner} · ${MAZE_CITY_NAME}`;
+  // On the gap-free map the city's neighbours are whoever reaches its ring there.
+  if (world.layout === 'v2') return;
   for (const id of MAZE_RIM_TERRITORIES) {
     const t = world.territories[id];
     if (!t || id === city.id) continue;
@@ -53,4 +56,16 @@ export const establishMazeCity = (world: RegionalWorldState): void => {
   }
   city.adjacentTerritoryIds.sort();
   for (const id of MAZE_RIM_TERRITORIES) world.territories[id]?.adjacentTerritoryIds.sort();
+};
+
+/** Territories that reach the city (and so the maze by their own cracks). */
+export const rimTerritoriesOf = (world: RegionalWorldState): TerritoryId[] =>
+  world.layout === 'v2' && world.mazeCity ? [...(world.territories[world.mazeCity]?.adjacentTerritoryIds ?? [])] : MAZE_RIM_TERRITORIES;
+
+/** Switch a fresh western world to the gap-free map: its borders become the rules' borders. */
+export const applyLayoutV2 = (world: RegionalWorldState): void => {
+  world.layout = 'v2';
+  for (const [id, neighbours] of Object.entries(WESTERN_V2_ADJACENCY)) {
+    if (world.territories[id]) world.territories[id].adjacentTerritoryIds = [...neighbours];
+  }
 };

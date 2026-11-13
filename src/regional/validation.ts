@@ -1,4 +1,5 @@
 import { MAZE_CITY_TERRITORY, MAZE_RIM_TERRITORIES } from './maze-city.ts';
+import { WESTERN_V2_ADJACENCY } from '../graphics/western-layout-v2.ts';
 import {
   REGIONAL_TERRITORY_IDS,
   type FactionId,
@@ -16,7 +17,8 @@ export class RegionalStateValidationError extends Error {
 }
 
 /** The approved western graph, plus the roads to the maze city when the campaign has one. */
-const approvedAdjacency = (world: { mazeCity?: string }, id: string): string[] => {
+const approvedAdjacency = (world: { mazeCity?: string; layout?: string }, id: string): string[] => {
+  if (world.layout === 'v2') return [...(WESTERN_V2_ADJACENCY[id] ?? [])].sort();
   const base = westernAdjacentTerritoryIds(id);
   if (world.mazeCity !== MAZE_CITY_TERRITORY) return base;
   const extra = id === MAZE_CITY_TERRITORY ? MAZE_RIM_TERRITORIES : MAZE_RIM_TERRITORIES.includes(id) ? [MAZE_CITY_TERRITORY] : [];

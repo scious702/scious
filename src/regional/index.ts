@@ -27,3 +27,4 @@ export * from './economy-text.ts';
 export * from './officer-lives.ts';
 export * from './victory.ts';
 export * from './maze-city.ts';
+export { WESTERN_V2_ADJACENCY } from '../graphics/western-layout-v2.ts';

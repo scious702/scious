@@ -17,6 +17,7 @@ import {
   serializeRegionalWorldState,
   setHumanTax,
   validateRegionalWorldState,
+  WESTERN_V2_ADJACENCY,
   OPENING_GRACE_ROUNDS,
   buildFactionAiView,
   type HumanAdvanceResult,
@@ -104,4 +105,20 @@ check('FG04_OPENING_GRACE_SPARES_THE_PLAYER_UNTIL_THEY_STRIKE', () => {
   }
 });
 
-console.log(`Full game: ${passed}/4 PASS`);
+check('FG05_THE_GAP_FREE_MAP_IS_THE_RULES_MAP', () => {
+  const { s } = start(2, 'kassel');
+  assert.equal(s.world.layout, 'v2');
+  const ids = Object.keys(s.world.territories);
+  for (const id of ids) {
+    assert.deepEqual([...s.world.territories[id].adjacentTerritoryIds].sort(), [...WESTERN_V2_ADJACENCY[id]].sort(), `${id} borders as drawn`);
+    for (const n of s.world.territories[id].adjacentTerritoryIds) assert.ok(s.world.territories[n].adjacentTerritoryIds.includes(id), `${id}↔${n}`);
+  }
+  // Every territory can be reached from every other.
+  const seen = new Set([ids[0]]);
+  const queue = [ids[0]];
+  while (queue.length) for (const n of s.world.territories[queue.shift()!].adjacentTerritoryIds) if (!seen.has(n)) { seen.add(n); queue.push(n); }
+  assert.equal(seen.size, ids.length, 'the map is one piece');
+  assert.ok(s.world.territories[s.world.mazeCity!].adjacentTerritoryIds.length >= 4, 'several realms reach the city');
+});
+
+console.log(`Full game: ${passed}/5 PASS`);

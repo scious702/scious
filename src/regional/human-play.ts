@@ -1,6 +1,6 @@
 import type { ProposedCommand } from './ai.ts';
 import { createCourts, createOfficerLives, delegateFieldBattle, delegatedReport, officerLife, sendCourier, type Courier } from './officer-lives.ts';
-import { establishMazeCity } from './maze-city.ts';
+import { applyLayoutV2, establishMazeCity } from './maze-city.ts';
 import { createEconomy } from './economy.ts';
 import { defaultFieldPlan } from './field-battle.ts';
 import type { MissionReport } from '../delegation/campaign.ts';
@@ -1940,6 +1940,7 @@ export function enableFullCampaign(session: HumanPlaySession): void {
   session.fieldBattlesForAll = true;
   world.economy = createEconomy(world, [playerFactionId]);
   world.lives = createOfficerLives(world, playerFactionId);
+  applyLayoutV2(world);
   establishMazeCity(world);
   world.courts = createCourts(world);
 }

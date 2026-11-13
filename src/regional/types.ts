@@ -105,6 +105,8 @@ export interface RegionalWorldState {
   economy?: import('./economy.ts').EconomyState;
   /** Hidden lives of the player's officers ("faction:commander"). Never shown; only their public traces are. */
   lives?: Record<string, import('./officer-lives.ts').OfficerLife>;
+  /** 'v2': the gap-free map; who borders whom follows it (new campaigns). */
+  layout?: 'v2';
   /** The territory that is the city on the rim of the Great Maze (new campaigns). */
   mazeCity?: TerritoryId;
   /** Where each ruler holds court; officers' reports ride there. */

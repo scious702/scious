@@ -4,7 +4,7 @@ import { HUMAN_SCENARIOS } from '../../regional/index.ts';
 import type { FactionId, HumanScenarioId } from '../../regional/index.ts';
 import { emblem, factionColor } from '../art.ts';
 import { createHumanScenarioWorld } from '../../regional/index.ts';
-import { WESTERN_MAP_POLYGONS } from '../../graphics/western-map-layout.ts';
+import { WESTERN_V2_POLYGONS as WESTERN_MAP_POLYGONS } from '../../graphics/western-layout-v2.ts';
 import { BASE_DEFS, baseMapSvg } from '../map-base.ts';
 import type { Game } from '../game.ts';
 import type { Frame } from '../layout.ts';
