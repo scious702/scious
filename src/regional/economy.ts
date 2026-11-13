@@ -65,10 +65,10 @@ export const FEAST_COST = 120;
 export const FEAST_UNREST = 25;
 export const ALLIANCE_GOODWILL = 2;
 export const PROSPERITY_DEVELOPMENT = 27;
-export const PROSPERITY_GOLD = 10000;
+export const PROSPERITY_GOLD = 12000;
 export const PROSPERITY_TERRITORIES = 12;
 /** Prosperity wins only once it has lasted this many rounds: long enough for the neighbours to hear and act. */
-export const PROSPERITY_ROUNDS = 6;
+export const PROSPERITY_ROUNDS = 8;
 export const TRIBUTE_AMOUNT = 80;
 export const TRIBUTE_ROUNDS = 5;
 /** Demand tribute only from a realm your known armies outnumber this much. */

@@ -30,6 +30,8 @@ const requestRender = (): void => {
   queueMicrotask(() => { scheduled = false; render(); });
 };
 const game = new Game(requestRender);
+// Dev only: lets a browser session inspect and stage situations (never in a build).
+if (import.meta.env.DEV) (window as unknown as { __game: Game }).__game = game;
 const arena = new Arena(requestRender, () => drawArenaStage(arena));
 // A committed campaign attack is fought on the battle screen; its result goes back to the game.
 game.onField = field => arena.openCampaign(field.setup, orders => game.finishField(orders), undefined, game.canDelegate(field.setup) ? (plan, autonomy) => game.delegateOrders(field.setup, plan, autonomy) : undefined);

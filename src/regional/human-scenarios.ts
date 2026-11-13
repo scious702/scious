@@ -154,7 +154,7 @@ export const HUMAN_SCENARIOS: Record<HumanScenarioId, HumanScenarioDefinition> =
       '공세로 넓힌 전선과 비워 둔 후방을 살피고, 안전한 자기 영지에서 소모된 부대를 재정비할 수 있다.',
       '서부의 모든 영지를 제압하고 적의 침공 전선까지 물리치면 승리한다.'],
     startingTerritoryCounts:Object.fromEntries(WESTERN_SPACE.countries.map(c=>[c.id,WESTERN_SPACE.territories.filter(t=>t.initialFactionId===c.id).length])),
-    victoryRule:{kind:'territory_count',count:49,description:'패권(영지 25곳), 번영(개발과 금고를 6라운드 유지), 맹주(동맹·조공국 4곳), 연대기의 끝(R80 최고 기록) 중 하나를 먼저 이루면 승리한다. 49영지 통일도 승리다.'},
+    victoryRule:{kind:'territory_count',count:49,description:'패권(영지 25곳), 번영(개발과 금고를 8라운드 유지), 맹주(동맹·조공국 4곳), 연대기의 끝(R80 최고 기록) 중 하나를 먼저 이루면 승리한다. 49영지 통일도 승리다.'},
     factionBriefs:Object.fromEntries(WESTERN_SPACE.countries.map(c=>[c.id,`${c.name}의 선봉군과 수비군을 지휘한다. 이웃의 움직임은 정찰과 국경 첩보로 확인하라.`])),
     victoryBriefs:Object.fromEntries(WESTERN_SPACE.countries.map(c=>[c.id,`${c.name}의 깃발 아래 서부의 모든 영지가 모였고 침공 전선은 사라졌다.`])),
     defeatBriefs:Object.fromEntries(WESTERN_SPACE.countries.map(c=>[c.id,`${c.name}의 원정은 여기서 멈췄다. 이번 전쟁의 판도와 자기 부대의 행적을 돌아볼 수 있다.`])),
