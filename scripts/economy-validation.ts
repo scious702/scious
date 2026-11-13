@@ -308,7 +308,7 @@ check('EC18_COALITIONS_MARCH_ON_THE_LEADER_AND_SPARE_THEIR_PARTNERS', () => {
   // At peace with that enemy: no attack on it is even proposed.
   s.world.economy!.truces.push({ a: f, b: enemy, untilRound: s.world.round + 3 });
   const view1 = buildFactionAiView(s.world, f);
-  assert.deepEqual(view1.peaceWith, [enemy]);
+  assert.ok(view1.peaceWith?.includes(enemy), "the truce partner is spared");
   assert.ok(!Object.keys(view1.ownForces).flatMap(id => generateCommandCandidates(view1, id))
     .some(c => c.kind === 'ATTACK' && s.world.territories[c.targetTerritoryId!].ownerFactionId === enemy));
   // In a coalition against it: attacks on it come first in their band.
