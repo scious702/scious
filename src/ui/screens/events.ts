@@ -18,15 +18,23 @@ export const reactionFrame = (game: Game, reaction: StrategicReaction): Frame =>
   const territory = reaction.territoryId ? view.territories.find(t => t.id === reaction.territoryId) : undefined;
   return {
     screen: 'reaction',
-    top: topBar(game),
+    top: null,
     stage: mapStage(game),
-    panel: {
-      left: `<div class="speaker">${portrait(reaction.factionId, reaction.speakerId, name, 'lg')}</div>`,
-      center: `<p class="kicker">${emblem(reaction.factionId)}${esc(factionName(reaction.factionId))}${territory ? ` · ${esc(territory.name)}${territoryContent(territory.id)?.shortRole ? ` · ${esc(territoryContent(territory.id).shortRole)}` : ''}` : ''}</p>
-        <h2>${esc(reaction.headline)}</h2>
-        <p class="speech"><b>${esc(name)}</b>${speaker?.role ? ` <small>${esc(speaker.role)}</small>` : ''}<br>“${esc(reaction.line)}”</p>`,
-      right: `<div class="orders"><button class="primary big" data-act="reaction-ok">계속</button><small class="muted">라운드 ${reaction.round} · 판도 변화 ${game.reactions.length > 1 ? `(남은 ${game.reactions.length - 1})` : ''}</small></div>`,
-    },
+    panel: { center: '' },
+    overlay: `<div class="sh-overlay">
+      <header class="sh-top">${topBar(game)}</header>
+      <div class="sh-bottom">
+        <section class="sh-reaction">
+          <div class="sh-react-portrait">${portrait(reaction.factionId, reaction.speakerId, name, 'md')}</div>
+          <div class="sh-react-body">
+            <div class="kicker">${emblem(reaction.factionId)}${esc(factionName(reaction.factionId))}${territory ? ` · ${esc(territory.name.split(' · ').at(-1)!)}` : ''} · R${reaction.round}</div>
+            <h3>${esc(reaction.headline)}</h3>
+            <p class="speech"><b>${esc(name)}</b>${speaker?.role ? ` <small>${esc(speaker.role)}</small>` : ''} “${esc(reaction.line)}”</p>
+          </div>
+          <button class="primary big sh-react-ok" data-act="reaction-ok">계속${game.reactions.length > 1 ? ` (${game.reactions.length - 1})` : ''}</button>
+        </section>
+      </div>
+    </div>`,
   };
 };
 

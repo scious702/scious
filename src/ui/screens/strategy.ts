@@ -1,6 +1,18 @@
-// Strategy screen: map on the stage; the panel holds the roster (left), what is
-// selected (center) and the orders for it (right).
-import { HUMAN_SCENARIOS, officerDossier, mercenaries, reinforcement, buildWesternRecruitmentView, listWesternRecruitmentCandidates } from '../../regional/index.ts';
+// Unified Full-Screen Strategy HUD: 100% live map stage with sleek floating glass
+// controls layered directly on top — matching the Grand Battle HUD aesthetic.
+import {
+  DEVELOP_COST,
+  FEAST_COST,
+  MAX_DEVELOPED,
+  RATION_FOOD_COST,
+  RELIEF_FOOD_COST,
+  buildWesternRecruitmentView,
+  listWesternRecruitmentCandidates,
+  mercenaries,
+  officerDossier,
+  reinforcement,
+  territoryYield,
+} from '../../regional/index.ts';
 import type { HumanLegalCommand, HumanPlayView, TerritoryId } from '../../regional/index.ts';
 import { emblem, pips, portrait } from '../art.ts';
 import type { Game } from '../game.ts';
@@ -14,7 +26,6 @@ import {
   esc,
   factionName,
   factionOfForce,
-  factionSubtitle,
   forceRole,
   freshnessName,
   josa,
@@ -25,248 +36,338 @@ import {
 } from '../text.ts';
 import { modalOverlay, topBar } from './common.ts';
 
-/** Where a force stands and what threatens it, in a few words. */
+const unrestWord = (u: number): string => u >= 70 ? '봉기 직전' : u >= 50 ? '들끓음' : u >= 30 ? '불만' : '평온';
+
+const KIND_GLYPH: Record<string, string> = {
+  ATTACK: '⚔',
+  SCOUT: '🔍',
+  REDEPLOY: '🚩',
+  WITHDRAW: '↩',
+  REST: '🏕',
+  RECRUIT: '🛡',
+};
+
+const KIND_ORDER: Record<string, number> = {
+  ATTACK: 0,
+  SCOUT: 1,
+  REDEPLOY: 2,
+  WITHDRAW: 3,
+  REST: 4,
+  RECRUIT: 5,
+};
+
+/** Short status text for a force pill on the left dock. */
 const forceSituation = (view: HumanPlayView, force: HumanPlayView['ownForces'][number], stances: Record<string, Stance>): { text: string; cls: string } => {
   const here = view.territories.find(t => t.id === force.territoryId);
   if (!here) return { text: '', cls: '' };
   if (here.activeFront && here.activeFront.attackerFactionId !== view.playerFactionId) {
-    return { text: `${factionName(here.activeFront.attackerFactionId)}의 공격을 받는 중`, cls: 'danger' };
+    return { text: '방어전', cls: 'danger' };
   }
   if (here.activeFront && here.activeFront.attackerFactionId === view.playerFactionId) {
-    return { text: `${factionName(here.ownerFactionId)} 땅을 공략 중 ${here.activeFront.depth}/${here.activeFront.totalControlPoints}`, cls: 'attack' };
+    return { text: `공세 ${here.activeFront.depth}/${here.activeFront.totalControlPoints}`, cls: 'attack' };
   }
   const enemyNext = here.adjacentTerritoryIds.map(id => view.territories.find(t => t.id === id)).find(t => t && stances[t.ownerFactionId] === 'war');
-  if (enemyNext) return { text: `${factionName(enemyNext.ownerFactionId)}과(와) 맞닿음`, cls: 'warn' };
+  if (enemyNext) return { text: '접경', cls: 'warn' };
   return { text: '후방', cls: 'calm' };
 };
 
-const roster = (game: Game, view: HumanPlayView, legal: HumanLegalCommand[], stances: Record<string, Stance>): string => {
+/** Floating left dock: shown only when the player opens "부대" or selects a force. */
+const floatingForces = (game: Game, view: HumanPlayView, legal: HumanLegalCommand[], stances: Record<string, Stance>): string => {
+  if (!game.showForcesDock && !game.recruitingForceId) return '';
   const items = view.ownForces.map(force => {
     const name = commanderName(view.playerFactionId, force.commanderId);
     const ready = legal.some(c => c.forceId === force.id);
     const state = force.status === 'routed' ? 'routed' : ready ? 'ready' : 'done';
-    const pill = state === 'routed' ? '패주' : ready ? '명령 가능' : '행동 끝';
     const max = force.maxStrength ?? force.strength;
     const pct = Math.max(4, Math.min(100, Math.round((force.strength / Math.max(1, max)) * 100)));
     const where = forceSituation(view, force, stances);
-    const commanderPost = game.session?.world.appointments?.[force.id];
-    return `<button class="roster-item ${state} ${game.selectedForceId === force.id ? 'selected' : ''}" data-act="force" data-id="${force.id}">
+    const post = game.session?.world.appointments?.[force.id];
+    const selected = game.selectedForceId === force.id;
+    const pillText = state === 'routed' ? '패주' : post && ready ? '위임' : ready ? '대기' : '완료';
+    const place = territoryName(view, force.territoryId).split(' · ').at(-1)!;
+    return `<button class="sh-force ${state} ${selected ? 'selected' : ''}" data-act="force" data-id="${force.id}">
       ${portrait(view.playerFactionId, force.commanderId, name, 'sm')}
-      <span class="roster-copy">
-        <span class="roster-name"><b>${esc(name)}</b><small class="role">${forceRole(force.id)}</small>${commanderPost ? '<small class="badge">사령관</small>' : ''}</span>
-        <small class="roster-where">${esc(territoryName(view, force.territoryId).split(' · ').at(-1)!)} · <em class="${where.cls}">${esc(josa(where.text))}</em></small>
+      <span class="sh-force-body">
+        <span class="sh-force-head"><b>${esc(name)}</b><small>${forceRole(force.id)}</small></span>
+        <span class="sh-force-sub">${esc(place)} · <em class="${where.cls}">${esc(where.text)}</em>${post ? ' · <em class="auto">자동</em>' : ''}</span>
         <span class="strength-bar ${pct < 50 ? 'low' : ''}"><i style="width:${pct}%"></i></span>
       </span>
-      <span class="roster-num"><b>${num(force.strength)}</b><small class="pill ${state}">${pill}</small></span>
+      <span class="sh-force-num"><b>${num(force.strength)}</b><small class="pill ${state}">${pillText}</small></span>
     </button>`;
   }).join('');
-  const readyCount = view.ownForces.filter(f => legal.some(c => c.forceId === f.id)).length;
-  return `<h3 class="slot-title">아군 부대 <small>${view.ownForces.length} · 명령 가능 ${readyCount}</small></h3>
-    <div class="roster">${items || '<p class="muted">남은 부대가 없습니다.</p>'}</div>
-    ${recruitment(game, view, legal)}`;
+
+  // Western campaign: recreate lost vanguard or guard right from the left dock
+  let recreateHtml = '';
+  if (game.scenarioId === 'western_campaign' && !view.winnerFactionId && !view.defeatReason) {
+    const missing = (['vanguard', 'guard'] as const).filter(role => !view.ownForces.some(f => f.id === `${view.playerFactionId}_${role}`));
+    if (missing.length > 0) {
+      const candidates = legal.filter(c => c.kind === 'RECRUIT' && c.recruitmentMode === 'recreate');
+      recreateHtml = `<div class="sh-recreate">${missing.map(role => {
+        const id = `${view.playerFactionId}_${role}`;
+        const available = candidates.some(c => c.forceId === id);
+        return `<button class="sh-mini-pill ${game.recruitingForceId === id ? 'selected' : ''}" data-act="recruit" data-id="${id}" ${available ? '' : 'disabled'}>🛡 ${role === 'vanguard' ? '선봉군' : '수비군'} 재창설 (명령 2)</button>`;
+      }).join('')}</div>`;
+    }
+  }
+
+  return `<aside class="sh-forces">${items || '<div class="sh-empty">남은 부대 없음</div>'}${recreateHtml}</aside>`;
 };
 
-/** Western campaign only: recreate a lost vanguard or guard. */
-const recruitment = (game: Game, view: HumanPlayView, legal: HumanLegalCommand[]): string => {
-  if (game.scenarioId !== 'western_campaign' || view.winnerFactionId || view.defeatReason) return '';
-  const missing = (['vanguard', 'guard'] as const).filter(role => !view.ownForces.some(f => f.id === `${view.playerFactionId}_${role}`));
-  if (missing.length === 0) return '';
-  const candidates = legal.filter(c => c.kind === 'RECRUIT' && c.recruitmentMode === 'recreate');
-  const buttons = missing.map(role => {
-    const id = `${view.playerFactionId}_${role}`;
-    const available = candidates.some(c => c.forceId === id);
-    return `<button data-act="recruit" data-id="${id}" ${available ? '' : 'disabled'} class="${game.recruitingForceId === id ? 'selected' : ''}">${role === 'vanguard' ? '선봉군' : '수비군'} 재창설</button>`;
-  }).join('');
-  const hint = candidates.length > 0
-    ? '역할을 고르면 오른쪽에 재창설할 영지가 나옵니다. 명령력 2.'
-    : view.commandBudget < 2 ? '명령력 2가 필요합니다.' : '안전한 자기 영지가 필요합니다.';
-  return `<div class="recruit-box"><h3 class="slot-title">군세 재창설</h3><div class="row">${buttons}</div><p class="muted">${hint}</p></div>`;
+/** Compact inline domestic actions for an owned territory. */
+const inlineDomestic = (game: Game, territoryId: TerritoryId): string => {
+  const world = game.session?.world;
+  const eco = world?.economy;
+  if (!world || !eco) return '';
+  const me = game.view.playerFactionId;
+  if (world.territories[territoryId]?.ownerFactionId !== me) return '';
+  const h = eco.territories[territoryId];
+  const f = eco.factions[me];
+  if (!h || !f) return '';
+  const y = territoryYield(world, territoryId);
+  const cost = h.developed < MAX_DEVELOPED ? DEVELOP_COST[h.developed] : 0;
+  const canDev = cost > 0 && f.gold >= cost && h.unrest < 60 && !eco.developedThisRound.includes(territoryId);
+  const canFeast = f.gold >= FEAST_COST && h.unrest >= 15 && !eco.feastedThisRound?.includes(territoryId);
+  const canRelief = f.food >= RELIEF_FOOD_COST && h.unrest >= 15 && !eco.relievedThisRound?.includes(territoryId);
+  return `<div class="sh-domestic">
+    <span>금 +${y.gold} · 식량 +${y.food} · <em class="${h.unrest >= 50 ? 'hot' : ''}">${unrestWord(h.unrest)}</em> · ${'◆'.repeat(h.developed)}${'◇'.repeat(MAX_DEVELOPED - h.developed)}</span>
+    <span class="sh-domestic-btns">
+      ${cost ? `<button class="sh-mini-pill" data-act="develop" data-id="${territoryId}" ${canDev ? '' : 'disabled'}>투자 ${cost}</button>` : '<small class="muted">개발 완성</small>'}
+      ${h.unrest >= 15 ? `<button class="sh-mini-pill" data-act="relief" data-id="${territoryId}" ${canRelief ? '' : 'disabled'} title="식량으로 민심 안정">구호 ${RELIEF_FOOD_COST}</button><button class="sh-mini-pill" data-act="feast" data-id="${territoryId}" ${canFeast ? '' : 'disabled'}>잔치 ${FEAST_COST}</button>` : ''}
+    </span>
+  </div>`;
 };
 
-const territoryDetail = (view: HumanPlayView, territoryId: TerritoryId, stances: Record<string, Stance>): string => {
-  const t = view.territories.find(x => x.id === territoryId)!;
-  const content = territoryContent(territoryId);
-  const reports = view.enemyReports.filter(r => r.believedTerritoryId === territoryId);
-  const empty = view.emptyTerritoryObservations.find(o => o.territoryId === territoryId);
-  const own = view.ownForces.filter(f => f.territoryId === territoryId);
+/** Compact floating context card: either selected territory OR selected force's commander/delegation. */
+const floatingContext = (game: Game, view: HumanPlayView, stances: Record<string, Stance>): string => {
+  const force = view.ownForces.find(f => f.id === game.selectedForceId);
+  const selected = game.selectedTerritoryId;
+  const tab = force && game.centerTab === 'officer' ? 'officer' : 'territory';
+
+  const tabToggle = force
+    ? `<div class="sh-ctx-tabs">
+        <button class="sh-tab ${tab === 'territory' ? 'on' : ''}" data-act="center-tab" data-id="territory">영지</button>
+        <button class="sh-tab ${tab === 'officer' ? 'on' : ''}" data-act="center-tab" data-id="officer">👤 ${esc(commanderName(view.playerFactionId, force.commanderId))}</button>
+      </div>`
+    : '';
+
+  if (tab === 'officer' && force) {
+    const world = game.session?.world;
+    const commander = commanderOf(view.playerFactionId, force.commanderId);
+    const name = commanderName(view.playerFactionId, force.commanderId);
+    const post = world?.appointments?.[force.id];
+    const items = world ? officerDossier(world, view.playerFactionId, force.commanderId) : [];
+    const appointHtml = world?.lives
+      ? post
+        ? `<div class="sh-appoint"><span><b>전선 사령관</b> · ${post.autonomy === 'full' ? '전권 위임' : '제한적 재량'} (R${post.sinceRound}~)</span>
+            <button class="sh-mini-pill" data-act="appoint" data-force="${force.id}" data-id="">임명 거두기</button></div>`
+        : `<div class="sh-appoint"><span>전선 사령관 위임</span>
+            <span class="sh-domestic-btns">
+              <button class="sh-mini-pill" data-act="appoint" data-force="${force.id}" data-id="limited">제한적 재량</button>
+              <button class="sh-mini-pill" data-act="appoint" data-force="${force.id}" data-id="full">전권 위임</button>
+            </span></div>`
+      : '';
+    const dossier = items.length > 0
+      ? `<details class="sh-dossier"><summary>인물 기록 (${items.length})</summary><ul>${[...items].reverse().slice(0, 4).map(i => `<li>${esc(i.text)}</li>`).join('')}</ul></details>`
+      : '';
+    return `<div class="sh-context">
+      <div class="sh-ctx-head">
+        <div class="sh-ctx-title">${portrait(view.playerFactionId, force.commanderId, name, 'sm')}
+          <div><b>${esc(name)}</b> <small>${forceRole(force.id)} · ${num(force.strength)}명</small>
+          ${commander?.oneLine ? `<div class="sh-flavor">${esc(commander.oneLine)}</div>` : ''}</div>
+        </div>
+        <div class="sh-ctx-right">${tabToggle}<button class="sh-ctx-close" data-act="clear-selection" aria-label="닫기" title="지도로 돌아가기 (ESC)">✕</button></div>
+      </div>
+      ${appointHtml}
+      ${dossier}
+    </div>`;
+  }
+
+  if (!selected) return '';
+  const t = view.territories.find(x => x.id === selected);
+  if (!t) return '';
+  const content = territoryContent(selected);
+  const reports = view.enemyReports.filter(r => r.believedTerritoryId === selected);
+  const empty = view.emptyTerritoryObservations.find(o => o.territoryId === selected);
   const depth = t.activeFront?.depth ?? 0;
-  const points = t.controlPoints.map((p, i) => {
-    const state = t.activeFront ? (i < depth ? 'breached' : i === depth ? 'next' : '') : '';
-    return `<li class="${state}" title="${esc(p.name)}">${p.kind === 'castle' ? '城' : '◆'}<span>${esc(p.name)}</span></li>`;
+  const defense = Math.round(t.defense * 100);
+  const cpDots = t.controlPoints.map((p, i) => {
+    const cls = t.activeFront ? (i < depth ? 'breached' : i === depth ? 'next' : '') : '';
+    return `<span class="sh-cp ${cls}" title="${esc(p.name)}">${p.kind === 'castle' ? '城' : '◆'}</span>`;
   }).join('');
   const intel = reports.length > 0
     ? reports.map(r => {
       const owner = factionOfForce(view, r.forceId);
-      return `<li>${owner ? esc(factionName(owner)) : '적'} ${forceRole(r.forceId)} 약 <b>${num(r.estimatedStrength)}</b> · ${r.believedStatus === 'routed' ? '패주' : '정상'} <small>R${r.observedAtRound} · ${freshnessName(r.freshness)}</small></li>`;
-    }).join('')
+      return `${owner ? esc(factionName(owner)) : '적'} 약 <b>${num(r.estimatedStrength)}</b> (${freshnessName(r.freshness)})`;
+    }).join(' · ')
     : empty
-      ? `<li>적 부대 미발견 <small>R${empty.observedAtRound} · ${freshnessName(empty.freshness)}</small></li>`
-      : t.ownerFactionId === view.playerFactionId ? '' : '<li class="muted">적 정보 없음 · 정찰 필요</li>';
-  const defense = Math.round(t.defense * 100);
-  return `
-    <div class="detail-head">
-      ${emblem(t.ownerFactionId)}
-      <div><h2>${esc(t.name.split(' · ').at(-1)!)} <span class="stance-chip" style="--c:${STANCE_COLOR[stances[t.ownerFactionId] ?? 'neutral']}">${STANCE_NAME[stances[t.ownerFactionId] ?? 'neutral']}</span></h2><small>${esc(factionName(t.ownerFactionId))}${knownTerritories(view).has(t.id) ? '' : ' · 시야 밖 (적 병력 모름)'}${content?.shortRole ? ` · ${esc(content.shortRole)}` : ''}</small></div>
+      ? `적 부대 미발견 (${freshnessName(empty.freshness)})`
+      : t.ownerFactionId === view.playerFactionId
+        ? ''
+        : '적 정보 없음 · 정찰 시 전투 유리';
+
+  return `<div class="sh-context">
+    <div class="sh-ctx-head">
+      <div class="sh-ctx-title">
+        ${emblem(t.ownerFactionId)}
+        <div>
+          <b>${esc(t.name.split(' · ').at(-1)!)}</b>
+          <span class="stance-chip" style="--c:${STANCE_COLOR[stances[t.ownerFactionId] ?? 'neutral']}">${STANCE_NAME[stances[t.ownerFactionId] ?? 'neutral']}</span>
+          <small>${esc(factionName(t.ownerFactionId))}${defense > 0 ? ` · 방어 +${defense}%` : ''}${content?.shortRole ? ` · ${esc(content.shortRole)}` : ''}</small>
+        </div>
+      </div>
+      <div class="sh-ctx-right">
+        <span class="sh-cps" title="거점 점령 진행 ${depth}/${t.controlPoints.length}">${cpDots}</span>
+        ${tabToggle}
+        <button class="sh-ctx-close" data-act="clear-selection" aria-label="닫기" title="지도로 돌아가기 (ESC)">✕</button>
+      </div>
     </div>
-    <div class="facts">
-      <span><small>방어</small><b>${defense > 0 ? `+${defense}%` : '보통'}</b></span>
-      <span><small>점령 진행</small><b>${depth}/${t.controlPoints.length}</b></span>
-      ${t.activeFront ? `<span class="warn"><small>공세</small><b>${esc(factionName(t.activeFront.attackerFactionId))}</b></span>` : ''}
-      ${own.length ? `<span><small>아군 주둔</small><b>${own.map(f => esc(commanderName(view.playerFactionId, f.commanderId))).join(', ')}</b></span>` : ''}
-    </div>
-    <ol class="control-points">${points}</ol>
-    ${intel ? `<ul class="intel">${intel}</ul>` : ''}
-    ${content?.geography ? `<p class="flavor">${esc(content.geography)}</p>` : ''}`;
+    ${inlineDomestic(game, selected)}
+    ${intel ? `<div class="sh-intel">${intel}</div>` : ''}
+  </div>`;
 };
 
-const factionBrief = (game: Game, view: HumanPlayView): string => {
-  const scenario = HUMAN_SCENARIOS[game.scenarioId];
-  return `
-    <div class="detail-head">${emblem(view.playerFactionId)}<div><h2>${esc(factionName(view.playerFactionId))}</h2><small>${esc(factionSubtitle(view.playerFactionId))}</small></div></div>
-    <p>${esc(scenario.factionBriefs[view.playerFactionId] ?? '')}</p>
-    <p class="muted">부대를 고르고 지도에서 목표 영지를 누르세요.</p>`;
+/** Single tactile floating action button (matching the Grand Battle card palette). */
+const floatingOrderBtn = (game: Game, view: HumanPlayView, legal: HumanLegalCommand[], c: HumanLegalCommand): string => {
+  const shortPlace = territoryName(view, c.targetTerritoryId).split(' · ').at(-1)!;
+  const foe = view.enemyReports.filter(r => r.believedTerritoryId === c.targetTerritoryId).reduce((a, r) => a + r.estimatedStrength, 0);
+  let sub = `명령 ${commandCost(c)}`;
+  if (c.kind === 'ATTACK') sub = foe ? `적 ~${num(foe)} · 명령 ${commandCost(c)}` : `미정찰 · 명령 ${commandCost(c)}`;
+  else if (c.kind === 'REST') sub = `병력 +10% · 명령 ${commandCost(c)}`;
+  else if (c.kind === 'RECRUIT' && game.session && game.scenarioId === 'western_campaign') {
+    const cand = listWesternRecruitmentCandidates(buildWesternRecruitmentView(game.session.world, view.playerFactionId))
+      .find(x => x.forceId === c.forceId && x.targetTerritoryId === c.targetTerritoryId && x.mode === c.recruitmentMode);
+    if (cand) sub = `${num(cand.strengthBefore)}→${num(cand.strengthAfter)} · 명령 ${commandCost(c)}`;
+  }
+  const glyph = KIND_GLYPH[c.kind] ?? '•';
+  return `<button class="sh-act kind-${c.kind.toLowerCase()}" data-act="order" data-index="${legal.indexOf(c)}" data-hover-territory="${c.targetTerritoryId}">
+    <span class="sha-top"><i class="sha-glyph">${glyph}</i><b>${commandName(c)}</b></span>
+    <span class="sha-place">${esc(shortPlace)}</span>
+    <small>${sub}</small>
+  </button>`;
 };
 
-const KIND_GROUP: Record<string, { title: string; order: number }> = {
-  ATTACK: { title: '공격', order: 0 },
-  SCOUT: { title: '정찰', order: 1 },
-  REDEPLOY: { title: '이동', order: 2 },
-  WITHDRAW: { title: '이동', order: 2 },
-  REST: { title: '정비', order: 3 },
-  RECRUIT: { title: '정비', order: 3 },
-};
+/** Floating bottom-center dock: appears ONLY when a territory/force/recruitment is active! */
+const floatingBottom = (game: Game, view: HumanPlayView, legal: HumanLegalCommand[], stances: Record<string, Stance>): string => {
+  if (view.defeatReason) {
+    return `<div class="sh-bottom"><div class="sh-whisper bad">캠페인 종료 · ${view.defeatReason === 'no_forces' ? '지휘할 부대를 잃었습니다.' : '영지와 전선을 모두 잃었습니다.'}</div></div>`;
+  }
+  if (!game.selectedTerritoryId && !game.selectedForceId && !game.recruitingForceId) {
+    return '';
+  }
 
-const endTurnButton = (game: Game, view: HumanPlayView, legal: HumanLegalCommand[]): string => {
-  const idle = view.ownForces.filter(f => legal.some(c => c.forceId === f.id)).length;
-  const done = legal.length === 0;
-  return `<button class="end-turn ${done ? 'primary' : ''}" data-act="end-turn" ${view.winnerFactionId || view.defeatReason || game.battleLocked ? 'disabled' : ''}>
-      턴 종료 <small>${done ? '할 수 있는 명령을 모두 썼습니다' : `명령력 ${view.commandBudget} 남음 · 아직 움직일 부대 ${idle}`}</small></button>`;
-};
-
-const orders = (game: Game, view: HumanPlayView, legal: HumanLegalCommand[], stances: Record<string, Stance>): string => {
-  const endTurn = endTurnButton(game, view, legal);
-  const budget = `<span class="budget">${pips(view.commandBudget, view.maxCommandBudget)} 명령력 ${view.commandBudget}</span>`;
-
+  // Recreate mode
   if (game.recruitingForceId) {
     const options = legal.filter(c => c.kind === 'RECRUIT' && c.recruitmentMode === 'recreate' && c.forceId === game.recruitingForceId);
-    return `<h3 class="slot-title">${forceRole(game.recruitingForceId)} 재창설 영지 ${budget}</h3>
-      <div class="orders">${options.map(c => orderButton(game, view, legal, c, stances)).join('')}
-      <button class="ghost" data-act="recruit" data-id="">취소</button></div>`;
+    return `<div class="sh-bottom">
+      <div class="sh-actions">
+        ${options.map(c => floatingOrderBtn(game, view, legal, c)).join('')}
+        <button class="sh-act kind-neutral" data-act="recruit" data-id=""><span class="sha-top"><b>취소</b></span><small>돌아가기</small></button>
+      </div>
+    </div>`;
   }
 
+  const contextHtml = floatingContext(game, view, stances);
   const force = view.ownForces.find(f => f.id === game.selectedForceId);
+
   if (!force) {
-    return `${endTurn}<h3 class="slot-title">명령 ${budget}</h3><p class="muted">왼쪽에서 부대를 고르거나 지도에서 아군 깃발(⚑)을 누르세요.</p>`;
+    return `<div class="sh-bottom">${contextHtml}</div>`;
   }
-  const mine = legal.filter(c => c.forceId === force.id);
-  const name = commanderName(view.playerFactionId, force.commanderId);
-  const gold = game.session?.world.economy?.factions[view.playerFactionId]?.gold ?? 0;
-  const offer = game.session?.world.economy ? reinforcement(game.session.world, force.id) : null;
-  const merc = game.session?.world.economy ? mercenaries(game.session.world, force.id) : null;
-  const upkeep = [
-    offer ? `<button class="order order-rest" data-act="reinforce" data-id="${force.id}" ${gold < offer.cost ? 'disabled' : ''}><b>보충</b><span>+${num(offer.men)}명</span><small>금 ${offer.cost} · 명령력 없음</small></button>` : '',
-    merc ? `<button class="order order-rest" data-act="hire" data-id="${force.id}" ${gold < merc.cost ? 'disabled' : ''}><b>용병</b><span>+${num(merc.men)}명</span><small>금 ${merc.cost} · 라운드당 1회</small></button>` : '',
-  ].join('');
-  if (mine.length === 0) {
-    return `${endTurn}<h3 class="slot-title">${esc(name)} ${budget}</h3>
-      <p class="muted">${force.status === 'routed' ? '패주 중이라 명령할 수 없습니다.' : '이번 라운드 행동을 마쳤습니다.'}</p>
-      ${upkeep ? `<div class="order-group"><h4>정비</h4><div class="orders">${upkeep}</div></div>` : ''}`;
-  }
+
+  const mine = legal.filter(c => c.forceId === force.id).sort((a, b) => (KIND_ORDER[a.kind] ?? 9) - (KIND_ORDER[b.kind] ?? 9));
+  const eco = game.session?.world.economy;
+  const gold = eco?.factions[view.playerFactionId]?.gold ?? 0;
+  const food = eco?.factions[view.playerFactionId]?.food ?? 0;
+  const rationed = Boolean(eco?.rationedForces?.includes(force.id));
+  const offer = eco ? reinforcement(game.session!.world, force.id) : null;
+  const merc = eco ? mercenaries(game.session!.world, force.id) : null;
+
+  const upkeepBtns = [
+    offer ? `<button class="sh-act kind-upkeep" data-act="reinforce" data-id="${force.id}" ${gold < offer.cost ? 'disabled' : ''}><span class="sha-top"><i class="sha-glyph">➕</i><b>보충</b></span><span class="sha-place">+${num(offer.men)}명</span><small>금 ${offer.cost}</small></button>` : '',
+    eco && force.status === 'ready'
+      ? rationed
+        ? `<button class="sh-act kind-upkeep" disabled><span class="sha-top"><i class="sha-glyph">🍖</i><b>특식 완료</b></span><span class="sha-place">전투력 +10%</span><small>적용 중</small></button>`
+        : `<button class="sh-act kind-upkeep" data-act="ration" data-id="${force.id}" ${food < RATION_FOOD_COST ? 'disabled' : ''}><span class="sha-top"><i class="sha-glyph">🍖</i><b>특식</b></span><span class="sha-place">전투력 +10%</span><small>식량 ${RATION_FOOD_COST}</small></button>`
+      : '',
+    merc ? `<button class="sh-act kind-upkeep" data-act="hire" data-id="${force.id}" ${gold < merc.cost ? 'disabled' : ''}><span class="sha-top"><i class="sha-glyph">💰</i><b>용병</b></span><span class="sha-place">+${num(merc.men)}명</span><small>금 ${merc.cost}</small></button>` : '',
+  ].filter(Boolean);
+
   const target = game.selectedTerritoryId;
-  const atTarget = target && target !== force.territoryId ? mine.filter(c => c.targetTerritoryId === target) : [];
-  const head = atTarget.length > 0
-    ? `<div class="order-group focus"><h4>${esc(territoryName(view, target!).split(' · ').at(-1)!)}에</h4><div class="orders">${atTarget.map(c => orderButton(game, view, legal, c, stances)).join('')}</div></div>`
-    : target && target !== force.territoryId
-      ? '<p class="muted small">지도에서 고른 영지로는 이 부대가 명령을 내릴 수 없습니다.</p>'
-      : '';
-  const groups = new Map<string, HumanLegalCommand[]>();
-  for (const c of mine) {
-    if (atTarget.includes(c)) continue;
-    const g = KIND_GROUP[c.kind]?.title ?? '기타';
-    groups.set(g, [...(groups.get(g) ?? []), c]);
+  const viewingTerritory = game.centerTab !== 'officer' && Boolean(target);
+  const standingHere = Boolean(target && force.territoryId === target);
+  const atTarget = target ? mine.filter(c => c.targetTerritoryId === target) : [];
+  const marchAndRetreat = mine.filter(c => c.kind === 'ATTACK' || c.kind === 'REDEPLOY' || c.kind === 'WITHDRAW');
+  const scoutAndRest = mine.filter(c => c.kind === 'SCOUT' || c.kind === 'REST' || c.kind === 'RECRUIT');
+
+  // Build ordered list of buttons (march/retreat first, then scout/rest/upkeep).
+  // Show everything upfront unless there are more than MAX_VISIBLE buttons!
+  const MAX_VISIBLE = 6;
+  let allBtns: string[] = [];
+
+  if (viewingTerritory && !standingHere) {
+    if (atTarget.length > 0) {
+      allBtns = atTarget.map(c => floatingOrderBtn(game, view, legal, c));
+    }
+  } else {
+    allBtns = [
+      ...marchAndRetreat.map(c => floatingOrderBtn(game, view, legal, c)),
+      ...scoutAndRest.map(c => floatingOrderBtn(game, view, legal, c)),
+      ...upkeepBtns,
+    ];
   }
-  const ordered = [...groups].sort((a, b) => (KIND_GROUP[a[1][0].kind]?.order ?? 9) - (KIND_GROUP[b[1][0].kind]?.order ?? 9));
-  const body = ordered.map(([title, list]) => `<div class="order-group"><h4>${title} <small>${list.length}</small></h4><div class="orders">${list.map(c => orderButton(game, view, legal, c, stances)).join('')}${title === '정비' ? upkeep : ''}</div></div>`).join('');
-  const upkeepAlone = !groups.has('정비') && upkeep ? `<div class="order-group"><h4>정비</h4><div class="orders">${upkeep}</div></div>` : '';
-  return `${endTurn}<h3 class="slot-title">${esc(name)}의 명령 ${budget}</h3>${head}${body}${upkeepAlone}`;
+
+  const visibleBtns = allBtns.slice(0, MAX_VISIBLE);
+  const overflowBtns = allBtns.slice(MAX_VISIBLE);
+
+  const post = game.session?.world.appointments?.[force.id];
+  const delegatedPill = post
+    ? `<div class="sh-delegated-pill">🤖 전선 사령관 위임 중 (${post.autonomy === 'full' ? '전권' : '재량'}) · 턴 종료 시 자동 행동</div>`
+    : '';
+
+  const overflowHtml = overflowBtns.length > 0
+    ? `<details class="sh-more"><summary>더 보기 (+${overflowBtns.length})</summary><div class="sh-actions sh-actions-sub">${overflowBtns.join('')}</div></details>`
+    : '';
+
+  const actionRow = visibleBtns.length > 0
+    ? `<div class="sh-actions">${visibleBtns.join('')}</div>`
+    : '';
+
+  return `<div class="sh-bottom">
+    ${delegatedPill}
+    ${contextHtml}
+    ${actionRow}
+    ${overflowHtml}
+  </div>`;
 };
 
-const orderButton = (game: Game, view: HumanPlayView, legal: HumanLegalCommand[], c: HumanLegalCommand, stances: Record<string, Stance>): string => {
-  let extra = '';
-  if (c.kind === 'RECRUIT' && game.session && game.scenarioId === 'western_campaign') {
-    const candidate = listWesternRecruitmentCandidates(buildWesternRecruitmentView(game.session.world, view.playerFactionId))
-      .find(x => x.forceId === c.forceId && x.targetTerritoryId === c.targetTerritoryId && x.mode === c.recruitmentMode);
-    if (candidate) extra = ` · ${num(candidate.strengthBefore)} → ${num(candidate.strengthAfter)}`;
-  }
-  if (c.kind === 'REST') extra = ' · 병력 10% 회복';
-  const t = view.territories.find(x => x.id === c.targetTerritoryId);
-  const stance = t ? stances[t.ownerFactionId] ?? 'neutral' : 'neutral';
-  const foe = view.enemyReports.filter(r => r.believedTerritoryId === c.targetTerritoryId).reduce((a, r) => a + r.estimatedStrength, 0);
-  const owner = t && t.ownerFactionId !== view.playerFactionId ? `<em class="owner" style="--c:${STANCE_COLOR[stance]}">${esc(factionName(t.ownerFactionId))}</em>` : '';
-  const intel = c.kind === 'ATTACK' ? (foe ? ` · 적 ~${num(foe)}` : ' · 적 병력 모름') : '';
-  return `<button class="order order-${c.kind.toLowerCase()}" data-act="order" data-index="${legal.indexOf(c)}" data-hover-territory="${c.targetTerritoryId}">
-    <b>${commandName(c)}</b><span>${esc(territoryName(view, c.targetTerritoryId).split(' · ').at(-1)!)} ${owner}</span><small>명령력 ${commandCost(c)}${extra}${intel}</small></button>`;
-};
-
-/** Appoint the selected force's commander as front commander, or call them back. */
-const appointBox = (game: Game, forceId: string): string => {
-  const world = game.session?.world;
-  if (!world?.lives) return '';
-  const post = world.appointments?.[forceId];
-  return post
-    ? `<div class="appoint"><b>전선 사령관</b> · ${post.autonomy === 'full' ? '전권 위임' : '제한적 재량'} · R${post.sinceRound}부터
-        <p class="muted">턴을 마칠 때 남은 명령력으로 스스로 공격·정찰·휴식을 정합니다. 전투도 직접 치르고, 보고는 전령으로 옵니다.</p>
-        <button class="ghost" data-act="appoint" data-force="${forceId}" data-id="">임명 거두기</button></div>`
-    : `<div class="appoint"><b>전선 사령관으로 임명</b>
-        <p class="muted">이 부대를 장군의 판단에 맡깁니다. 무엇을 할지는 그 사람의 성향이 정합니다.</p>
-        <div class="row"><button data-act="appoint" data-force="${forceId}" data-id="limited">제한적 재량</button><button data-act="appoint" data-force="${forceId}" data-id="full">전권 위임</button></div></div>`;
-};
-
-const KIND_NAME = { record: '기록', reputation: '평판', rumor: '소문', observed: '직접 확인' } as const;
-
-/** What the player knows of the selected force's commander: records, reputation, rumors, and what they saw. */
-const dossierHtml = (game: Game, commanderId: string): string => {
-  const view = game.view;
-  const items = officerDossier(game.session!.world, view.playerFactionId, commanderId);
-  if (items.length === 0) return '';
-  return `<details class="dossier" open><summary>${esc(commanderName(view.playerFactionId, commanderId))} · 인물 기록 ${items.length}</summary>
-    <ul class="intel">${[...items].reverse().map(i => `<li><small>${KIND_NAME[i.kind]}${i.learnedAt ? ` · R${i.learnedAt}` : ''}</small> ${esc(i.text)}</li>`).join('')}</ul>
-    <p class="muted">소문은 틀릴 수 있습니다. 전투를 맡겨 보면 "직접 확인"이 쌓입니다.</p></details>`;
-};
-
-/** The commander of the selected force: who they are, what is known of them, and their post. */
-const officerTab = (game: Game, view: HumanPlayView, force: HumanPlayView['ownForces'][number]): string => {
-  const commander = commanderOf(view.playerFactionId, force.commanderId);
-  const name = commanderName(view.playerFactionId, force.commanderId);
-  return `
-    <div class="officer-head">${portrait(view.playerFactionId, force.commanderId, name, 'md')}
-      <div><h2>${esc(name)}</h2><small>${forceRole(force.id)} · 병력 ${num(force.strength)}${force.maxStrength ? ` / ${num(force.maxStrength)}` : ''}</small>
-      ${commander?.oneLine ? `<p class="flavor">${esc(commander.oneLine)}</p>` : ''}</div></div>
-    ${game.session ? appointBox(game, force.id) + dossierHtml(game, force.commanderId) : ''}`;
+/** Floating bottom-right primary End Turn button. */
+const floatingEndTurn = (game: Game, view: HumanPlayView, legal: HumanLegalCommand[]): string => {
+  const idle = view.ownForces.filter(f => legal.some(c => c.forceId === f.id)).length;
+  const done = legal.length === 0;
+  return `<div class="sh-end-turn-wrap">
+    <button class="sh-end-turn ${done ? 'ready-end' : ''}" data-act="end-turn" ${view.winnerFactionId || view.defeatReason || game.battleLocked ? 'disabled' : ''}>
+      <b>턴 종료</b>
+      <small>${done ? '모든 명령 완료' : `명령 ${view.commandBudget} · 대기 ${idle}`}</small>
+      <span class="sh-end-pips">${pips(view.commandBudget, view.maxCommandBudget)}</span>
+    </button>
+  </div>`;
 };
 
 export const strategyFrame = (game: Game): Frame => {
   const view = game.view;
   const legal = game.legal;
   const stances = stancesOf(game, view);
-  const selected = game.selectedTerritoryId;
-  const force = view.ownForces.find(f => f.id === game.selectedForceId);
-  const tab = force && game.centerTab === 'officer' ? 'officer' : 'territory';
-  const tabs = force
-    ? `<div class="tabs"><button class="${tab === 'territory' ? 'on' : ''}" data-act="center-tab" data-id="territory">영지</button><button class="${tab === 'officer' ? 'on' : ''}" data-act="center-tab" data-id="officer">지휘관 · ${esc(commanderName(view.playerFactionId, force.commanderId))}</button></div>`
-    : '';
-  const body = tab === 'officer' && force
-    ? officerTab(game, view, force)
-    : selected ? territoryDetail(view, selected, stances) : factionBrief(game, view);
-  const center = `
-    <p class="message" role="status">${esc(game.message)}</p>
-    ${view.defeatReason ? `<p class="message bad">캠페인 종료 · ${view.defeatReason === 'no_forces' ? '지휘할 부대를 잃었습니다.' : '영지와 전선을 모두 잃었습니다.'}</p>` : ''}
-    ${tabs}${body}`;
+  const hud = `<div class="sh-overlay">
+    <header class="sh-top">${topBar(game)}</header>
+    ${floatingForces(game, view, legal, stances)}
+    ${floatingBottom(game, view, legal, stances)}
+    ${floatingEndTurn(game, view, legal)}
+  </div>`;
+  const modal = modalOverlay(game) ?? '';
   return {
     screen: 'strategy',
-    top: topBar(game),
+    top: null,
     stage: mapStage(game),
-    panel: { left: roster(game, view, legal, stances), center, right: orders(game, view, legal, stances) },
-    overlay: modalOverlay(game),
+    panel: { center: '' },
+    overlay: `${hud}${modal}`,
   };
 };

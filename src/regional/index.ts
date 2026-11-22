@@ -24,6 +24,7 @@ export * from './western-recruitment.ts';
 export * from './field-battle.ts';
 export * from './economy.ts';
 export * from './economy-text.ts';
+export * from './faction-officers.ts';
 export * from './officer-lives.ts';
 export * from './victory.ts';
 export * from './maze-city.ts';

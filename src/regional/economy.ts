@@ -30,6 +30,12 @@ export interface EconomyState {
   hiredThisRound?: FactionId[];
   /** Territory ids that held a feast this round. */
   feastedThisRound?: TerritoryId[];
+  /** Territory ids that received food relief this round. */
+  relievedThisRound?: TerritoryId[];
+  /** Force ids fed extra rations this round (+10% battle staying power). */
+  rationedForces?: string[];
+  /** Factions that sold surplus food for gold this round. */
+  soldFoodThisRound?: FactionId[];
   /** Goodwill bought with gifts, keyed "giver>receiver" (0..3). Spent when a truce is made. */
   goodwill?: Record<string, number>;
   /** Standing alliances: no war between them, and they see what the other holds. */
@@ -63,6 +69,12 @@ export const GIFT_COST = 150;
 export const MAX_GOODWILL = 3;
 export const FEAST_COST = 120;
 export const FEAST_UNREST = 25;
+export const RELIEF_FOOD_COST = 120;
+export const RELIEF_UNREST = 20;
+export const RATION_FOOD_COST = 150;
+export const RATION_BATTLE_BONUS = 0.1;
+export const SELL_FOOD_AMOUNT = 200;
+export const SELL_FOOD_GOLD = 90;
 export const ALLIANCE_GOODWILL = 2;
 export const PROSPERITY_DEVELOPMENT = 27;
 export const PROSPERITY_GOLD = 12000;
@@ -296,6 +308,9 @@ export const settleEconomyRound = (world: RegionalWorldState): EconomyEvent[] =>
   eco.reinforcedThisRound = [];
   eco.hiredThisRound = [];
   eco.feastedThisRound = [];
+  eco.relievedThisRound = [];
+  eco.rationedForces = [];
+  eco.soldFoodThisRound = [];
   eco.truces = eco.truces.filter(t => t.untilRound >= world.round);
   eco.demandedThisRound = [];
   // Tribute rides once a round; a payer with an empty treasury pays what it has.

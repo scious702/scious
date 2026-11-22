@@ -1,10 +1,9 @@
-// Campaign battle screens around a field battle: the pre-battle check (map on
-// the stage) and the result report. The fight itself is the field battle
-// screen (screens/arena.ts).
+// Campaign battle screens around a field battle: the pre-battle check and the
+// result report, both rendered as unified floating cards over the full-screen map.
 import type { HumanLegalCommand } from '../../regional/index.ts';
-import { emblem, factionColor, portrait, unknownPortrait } from '../art.ts';
+import { portrait, unknownPortrait } from '../art.ts';
 import type { BattleReport, Game } from '../game.ts';
-import type { Frame, Stage } from '../layout.ts';
+import type { Frame } from '../layout.ts';
 import { mapStage } from '../map.ts';
 import {
   commanderName,
@@ -14,19 +13,9 @@ import {
   forceRole,
   freshnessName,
   num,
-  territoryContent,
   territoryName,
 } from '../text.ts';
 import { modalOverlay, topBar } from './common.ts';
-
-const staticStage = (key: string, html: string): Stage => ({ key, html });
-
-/** Two sides facing each other, with whatever goes between them. */
-const faceOff = (left: string, middle: string, right: string, extraClass = ''): string =>
-  `<div class="faceoff ${extraClass}"><div class="side side-left">${left}</div><div class="faceoff-mid">${middle}</div><div class="side side-right">${right}</div></div>`;
-
-const sideCard = (portraitHtml: string, title: string, sub: string, value: string): string =>
-  `${portraitHtml}<div class="side-copy"><small>${sub}</small><b>${title}</b><strong>${value}</strong></div>`;
 
 // ---- pre-battle (map stays on stage) ----
 
@@ -34,7 +23,6 @@ export const preBattleFrame = (game: Game, command: HumanLegalCommand): Frame =>
   const view = game.view;
   const force = view.ownForces.find(f => f.id === command.forceId)!;
   const target = view.territories.find(t => t.id === command.targetTerritoryId)!;
-  const content = territoryContent(target.id);
   const opponent = target.ownerFactionId !== view.playerFactionId
     ? target.ownerFactionId
     : target.activeFront?.attackerFactionId ?? target.ownerFactionId;
@@ -44,89 +32,149 @@ export const preBattleFrame = (game: Game, command: HumanLegalCommand): Frame =>
   const defense = Math.round(target.defense * 100);
   const ownName = commanderName(view.playerFactionId, force.commanderId);
   const enemyName = report ? forceCommanderName(opponent, report.forceId) : null;
+  const scouted = Boolean(report && report.freshness === 'CURRENT');
+  const modal = modalOverlay(game) ?? '';
+  const hud = `<div class="sh-overlay">
+    <header class="sh-top">${topBar(game)}</header>
+    <div class="sh-prebattle-wrap">
+      <section class="sh-prebattle">
+        <div class="sh-pb-head">
+          <div class="sh-pb-side">
+            ${portrait(view.playerFactionId, force.commanderId, ownName, 'md')}
+            <div>
+              <small>${esc(factionName(view.playerFactionId))} · ${forceRole(force.id)}</small>
+              <b>${esc(ownName)}</b>
+              <strong>${num(force.strength)}명</strong>
+            </div>
+          </div>
+          <div class="sh-pb-vs">⚔</div>
+          <div class="sh-pb-side right">
+            <div>
+              <small>${esc(factionName(opponent))} · ${report ? freshnessName(report.freshness) : '미확인'}</small>
+              <b>${esc(enemyName ?? '적 수비군')}</b>
+              <strong>${report ? `약 ${num(report.estimatedStrength)}명` : '병력 모름'}</strong>
+            </div>
+            ${report ? portrait(opponent, report.forceId, enemyName ?? '', 'md') : unknownPortrait(opponent, 'md')}
+          </div>
+        </div>
+        <div class="sh-pb-meta">
+          <span><small>공격 목표</small><b>${esc(target.name.split(' · ').at(-1)!)}</b></span>
+          <span><small>다음 거점</small><b>${next ? `${next.kind === 'castle' ? '城 ' : ''}${esc(next.name)}` : '-'} (${depth}/${target.controlPoints.length})</b></span>
+          <span><small>방어 보정</small><b>${defense > 0 ? `+${defense}%` : '보통'}</b></span>
+          <span><small>사전 정찰</small><b class="${scouted ? 'good-text' : 'warn-text'}">${scouted ? '🔍 정찰 완료' : '🌫 미정찰'}</b></span>
+        </div>
+        <p class="sh-pb-note">${scouted
+          ? '사전 정찰이 완료되어 전투에서 적 장군 성향과 참모 정확도가 올라갑니다.'
+          : '정찰하지 않은 영지입니다. 전략 맵에서 먼저 정찰하면 적 성향을 알고 싸울 수 있습니다.'}</p>
+        <div class="sh-pb-btns">
+          <button class="ghost" data-act="attack-cancel">취소</button>
+          <button class="primary big" data-act="attack-confirm">⚔ 공격 개시!</button>
+        </div>
+      </section>
+    </div>
+  </div>`;
   return {
     screen: 'prebattle',
-    top: topBar(game),
+    top: null,
     stage: mapStage(game),
-    panel: {
-      left: `<div class="vs-mini">
-          ${portrait(view.playerFactionId, force.commanderId, ownName, 'md')}<span>→</span>
-          ${report ? portrait(opponent, report.forceId, enemyName ?? '', 'md') : unknownPortrait(opponent, 'md')}
-        </div>
-        <p><b>${esc(ownName)}</b> ${forceRole(force.id)} ${num(force.strength)}</p>
-        <p>${emblem(opponent)}${report ? `${esc(enemyName ?? '')} 약 ${num(report.estimatedStrength)} · ${freshnessName(report.freshness)}` : '적 병력 정보 없음'}</p>`,
-      center: `<h2>${esc(target.name)} 공격 준비</h2>
-        <div class="facts">
-          <span><small>다음 목표</small><b>${next ? `${next.kind === 'castle' ? '城 ' : ''}${esc(next.name)}` : '-'}</b></span>
-          <span><small>점령 진행</small><b>${depth}/${target.controlPoints.length}</b></span>
-          <span><small>지역 방어</small><b>${defense > 0 ? `+${defense}%` : '추가 없음'}</b></span>
-          ${content?.shortRole ? `<span><small>가치</small><b>${esc(content.shortRole)}</b></span>` : ''}
-        </div>
-        ${content?.stakes ? `<p class="flavor">${esc(content.stakes)}</p>` : ''}
-        <p class="message warn">공격을 확정하면 적과 접촉하고, 군대를 다섯으로 나누어 실시간 전투를 치릅니다. 전투가 끝날 때까지 턴 종료·저장을 할 수 없습니다.</p>`,
-      right: `<div class="orders">
-          <button class="primary big" data-act="attack-confirm">공격 개시</button>
-          <button data-act="attack-cancel">취소</button>
-        </div>`,
-    },
-    overlay: modalOverlay(game),
+    panel: { center: '' },
+    overlay: `${hud}${modal}`,
   };
 };
 
 // ---- battle result report ----
-
-const aftermath = (report: BattleReport): string => {
-  const a = report.aftermath;
-  if (!a) return '';
-  return `<div class="aftermath">
-    <p class="muted">야전 ${Math.floor(a.seconds / 60)}분 ${a.seconds % 60}초${a.draw ? ' · 결판이 나지 않아 수비측이 땅을 지켰다' : ''}</p>
-    ${a.leaderWounded ? `<p class="bad-text">${esc(a.leaderWounded)}이(가) 부상을 입은 채 부대를 이끕니다.</p>` : ''}
-    ${a.wounded.length ? `<p class="bad-text">부상: ${a.wounded.map(esc).join(', ')} — 3라운드 동안 출전하지 못합니다.</p>` : ''}
-    ${a.merit.length ? `<p>공적: ${a.merit.map(m => `${esc(m.name)} +${m.points}`).join(' · ')}</p>` : ''}
-  </div>`;
-};
 
 export const battleReportFrame = (game: Game, report: BattleReport): Frame => {
   const view = game.view;
   const attacking = report.perspective === 'attack';
   const won = report.result !== 'loss';
   const loss = Math.max(0, report.ownStrengthBefore - report.ownStrengthAfter);
+  const lossPct = report.ownStrengthBefore ? Math.round((loss / report.ownStrengthBefore) * 100) : 0;
   const ownName = report.ownCommanderId ? commanderName(report.ownFactionId, report.ownCommanderId) : forceCommanderName(report.ownFactionId, report.ownForceId);
   const est = report.opponentEstimate;
   const after = report.opponentEstimateAfter;
   const enemyName = est ? (est.commanderId ? commanderName(report.opponentFactionId, est.commanderId) : forceCommanderName(report.opponentFactionId, est.forceId)) : null;
-  const ownSide = sideCard(
-    portrait(report.ownFactionId, report.ownCommanderId ?? report.ownForceId, ownName, 'lg'),
-    esc(ownName), `${esc(factionName(report.ownFactionId))} · ${attacking ? '공격' : '방어'}`,
-    `${num(report.ownStrengthBefore)} → ${num(report.ownStrengthAfter)}`);
-  const enemySide = report.result === 'unopposed'
-    ? sideCard(unknownPortrait(report.opponentFactionId, 'lg'), '수비 부대 없음', '무수비 지역', '-')
-    : sideCard(
-      est ? portrait(report.opponentFactionId, est.commanderId ?? est.forceId, enemyName ?? '', 'lg') : unknownPortrait(report.opponentFactionId, 'lg'),
-      esc(enemyName ?? '적 부대'), `${esc(factionName(report.opponentFactionId))} · ${attacking ? '방어' : '공격'}`,
-      `${est ? `~${num(est.strength)}` : '?'} → ${after ? (after.status === 'destroyed' ? '전멸' : `~${num(after.strength)}`) : '?'}`);
   const target = territoryName(view, report.territoryId);
+  const shortTarget = target.split(' · ').at(-1)!;
+  const modal = modalOverlay(game) ?? '';
+
+  const ownCard = `<div class="sh-pb-side">
+    ${portrait(report.ownFactionId, report.ownCommanderId ?? report.ownForceId, ownName, 'md')}
+    <div>
+      <small>${esc(factionName(report.ownFactionId))} · ${attacking ? '공격' : '방어'}</small>
+      <b>${esc(ownName)}</b>
+      <strong>${num(report.ownStrengthBefore)} → ${num(report.ownStrengthAfter)} <small class="bad-text">(-${lossPct}%)</small></strong>
+    </div>
+  </div>`;
+
+  const enemyCard = report.result === 'unopposed'
+    ? `<div class="sh-pb-side right">
+        <div>
+          <small>무수비 지역</small>
+          <b>수비 부대 없음</b>
+          <strong>-</strong>
+        </div>
+        ${unknownPortrait(report.opponentFactionId, 'md')}
+      </div>`
+    : `<div class="sh-pb-side right">
+        <div>
+          <small>${esc(factionName(report.opponentFactionId))} · ${attacking ? '방어' : '공격'}</small>
+          <b>${esc(enemyName ?? '적 부대')}</b>
+          <strong>${est ? `~${num(est.strength)}` : '?'} → ${after ? (after.status === 'destroyed' ? '전멸' : `~${num(after.strength)}`) : '?'}</strong>
+        </div>
+        ${est ? portrait(report.opponentFactionId, est.commanderId ?? est.forceId, enemyName ?? '', 'md') : unknownPortrait(report.opponentFactionId, 'md')}
+      </div>`;
+
+  const a = report.aftermath;
+  const aftermathHtml = a
+    ? `<div class="sh-rep-aftermath">
+        ${a.merit.length ? `<span>🏅 공적: ${a.merit.map(m => `<b>${esc(m.name)}</b> +${m.points}`).join(' · ')}</span>` : ''}
+        ${a.leaderWounded ? `<span class="bad-text">⚠ ${esc(a.leaderWounded)} 부상</span>` : ''}
+        ${a.wounded.length ? `<span class="bad-text">⚠ 부상(3R 휴식): ${a.wounded.map(esc).join(', ')}</span>` : ''}
+      </div>`
+    : '';
+
+  const statusText = report.territoryOwnerAfter && report.activeFrontDepthAfter === null
+    ? `${factionName(report.territoryOwnerAfter)} 지배`
+    : report.activeFrontDepthAfter != null
+      ? `전선 깊이 ${report.activeFrontDepthAfter}`
+      : '-';
+
+  const hud = `<div class="sh-overlay">
+    <header class="sh-top">${topBar(game)}</header>
+    <div class="sh-report-backdrop">
+      <section class="sh-report ${won ? 'won' : 'lost'}">
+        <div class="sh-rep-banner">
+          <span class="sh-rep-verdict ${won ? 'good' : 'bad'}">${won ? '승리' : '패배'}</span>
+          <div class="sh-rep-title">
+            <small>${attacking ? '공격전' : '방어전'} · ${esc(shortTarget)} · R${report.round}</small>
+            <h2>${esc(report.headline)}</h2>
+          </div>
+        </div>
+        <div class="sh-pb-head">
+          ${attacking ? ownCard : enemyCard}
+          <div class="sh-pb-vs">⚔</div>
+          ${attacking ? enemyCard : ownCard}
+        </div>
+        <div class="sh-pb-meta">
+          <span><small>전투 지역</small><b>${esc(shortTarget)}</b></span>
+          <span><small>아군 손실</small><b>${num(loss)}명 (${lossPct}%)</b></span>
+          <span><small>전황 결과</small><b>${esc(statusText)}</b></span>
+          <span><small>${a ? '야전 시간' : '남은 명령력'}</small><b>${a ? `${Math.floor(a.seconds / 60)}분 ${a.seconds % 60}초` : (report.commandBudgetAfter ?? '-')}</b></span>
+        </div>
+        ${aftermathHtml}
+        <div class="sh-pb-btns">
+          <button class="primary big" data-act="report-ok">${game.battleReports.length > 1 ? '다음 전투 결과' : '전략 지도로 돌아가기'}</button>
+        </div>
+      </section>
+    </div>
+  </div>`;
+
   return {
     screen: 'battle-report',
-    top: topBar(game),
-    stage: staticStage(`report:${report.territoryId}:${report.round}:${report.ownForceId}`, `<div class="battle-backdrop ${won ? 'won' : 'lost'}" style="--left:${factionColor(attacking ? report.ownFactionId : report.opponentFactionId)};--right:${factionColor(attacking ? report.opponentFactionId : report.ownFactionId)}">
-      <div class="battle-title"><small>${attacking ? '공격전' : '방어전'} · ${esc(target)}</small><h2>${esc(report.headline)}</h2></div>
-      ${attacking ? faceOff(ownSide, `<div class="verdict ${won ? 'good' : 'bad'}">${won ? '승리' : '패배'}</div>`, enemySide)
-        : faceOff(enemySide, `<div class="verdict ${won ? 'good' : 'bad'}">${won ? '승리' : '패배'}</div>`, ownSide)}
-    </div>`),
-    panel: {
-      center: `<h2>${esc(report.headline)}</h2>
-        <p>${won ? '아군이 이번 교전에서 목적을 이뤘습니다.' : '아군이 이번 교전에서 밀렸습니다.'} 아군 손실 ${num(loss)}${report.ownStrengthBefore ? ` (${Math.round(loss / report.ownStrengthBefore * 100)}%)` : ''}.</p>
-        <div class="facts">
-          <span><small>전투 지역</small><b>${esc(target)}</b></span>
-          ${report.commandBudgetAfter !== undefined ? `<span><small>남은 명령력</small><b>${report.commandBudgetAfter}</b></span>` : `<span><small>라운드</small><b>${report.round}</b></span>`}
-          ${report.activeFrontDepthAfter != null ? `<span><small>전선 깊이</small><b>${report.activeFrontDepthAfter}</b></span>` : ''}
-          ${report.territoryOwnerAfter && report.activeFrontDepthAfter === null ? `<span><small>지배</small><b>${esc(factionName(report.territoryOwnerAfter))}</b></span>` : ''}
-        </div>
-        ${aftermath(report)}
-        <p class="muted">적 병력은 관측 추정치입니다.</p>`,
-      right: `<div class="orders"><button class="primary big" data-act="report-ok">${game.battleReports.length > 1 ? '다음 전투' : '지도로'}</button></div>`,
-    },
-    overlay: modalOverlay(game),
+    top: null,
+    stage: mapStage(game),
+    panel: { center: '' },
+    overlay: `${hud}${modal}`,
   };
 };

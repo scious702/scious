@@ -117,12 +117,32 @@ export const UNIT_KINDS: UnitKind[] = ['infantry', 'spear', 'cavalry', 'archer']
 export type Stance = 'attack' | 'hold';
 export const STANCE_NAME: Record<Stance, string> = { attack: '공세', hold: '수비' };
 
+/** Pre-battle Unicorn-Overlord style standing order executed autonomously by the army. */
+export type GambitId = 'push' | 'hold' | 'flank' | 'support' | 'hunt_archers';
+export const GAMBIT_IDS: GambitId[] = ['push', 'hold', 'flank', 'support', 'hunt_archers'];
+export const GAMBITS: Record<GambitId, { name: string; icon: string; summary: string }> = {
+  push: { name: '정면 돌파', icon: '➡', summary: '앞선 적을 향해 전진해 정면 교전' },
+  hold: { name: '철벽 수비', icon: '🛡', summary: '자리를 지키며 다가오는 적만 상대' },
+  flank: { name: '측면 우회', icon: '⤴', summary: '가장자리로 크게 돌아 적 중앙 측면을 기습' },
+  support: { name: '위기 지원', icon: '✚', summary: '중앙 뒤를 따르다 흔들리는 아군 전선에 자동 출동' },
+  hunt_archers: { name: '궁병 사냥', icon: '◎', summary: '보이는 적 궁병을 최우선으로 추적해 격파' },
+};
+
+export const defaultGambitFor = (slot: Slot, kind: UnitKind): GambitId => {
+  if (slot === 'free1') return 'support';
+  if (slot === 'free2') return kind === 'cavalry' ? 'flank' : 'support';
+  if (kind === 'archer') return 'hold';
+  return 'push';
+};
+
 export interface ArmyPlan {
   slot: Slot;
   kind: UnitKind;
   men: number;
   veteran: boolean;
   stance: Stance;
+  /** Optional Unicorn-Overlord style pre-battle gambit. */
+  gambit?: GambitId;
   /** center: [chief, deputy, staff]; wings: [commander]; free armies: []. Commander ids. */
   commanders: string[];
 }

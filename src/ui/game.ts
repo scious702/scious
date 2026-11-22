@@ -45,7 +45,7 @@ import { describeResult, factionName } from './text.ts';
 import type { MissionReport } from '../delegation/campaign.ts';
 import type { ArmyPlan } from '../arena/roster.ts';
 import {
-  TAX_NAME, TRUCE_ROUNDS, answerTributeDemand, pendingTributeDemands, appointFrontCommander, enableFullCampaign, OPENING_GRACE_ROUNDS, breakHumanAlliance, defaultFieldPlan, demandHumanTribute, payHumanTribute, proposeHumanAlliance, TRIBUTE_AMOUNT, TRIBUTE_ROUNDS, dismissFrontCommander, couriersOnTheRoad, markCourierRead, unreadCourierReports, delegateFieldBattle, officerLife, developHumanTerritory, reinforceHumanForce, hireHumanMercenaries, sendHumanGift, holdHumanFeast, proposeHumanTruce, setHumanTax, type TaxLevel,
+  TAX_NAME, TRUCE_ROUNDS, answerTributeDemand, pendingTributeDemands, appointFrontCommander, enableFullCampaign, OPENING_GRACE_ROUNDS, breakHumanAlliance, defaultFieldPlan, demandHumanTribute, payHumanTribute, proposeHumanAlliance, TRIBUTE_AMOUNT, TRIBUTE_ROUNDS, dismissFrontCommander, couriersOnTheRoad, markCourierRead, unreadCourierReports, delegateFieldBattle, officerLife, developHumanTerritory, reinforceHumanForce, hireHumanMercenaries, sendHumanGift, holdHumanFeast, reliefHumanTerritory, rationHumanForce, sellHumanFood, proposeHumanTruce, setHumanTax, type TaxLevel,
 } from '../regional/index.ts';
 import type { FrontAction } from '../regional/index.ts';
 import { CAMPAIGN_FACTION_CONTENT } from '../regional/campaign-content.ts';
@@ -62,6 +62,10 @@ const commanderLabel = (session: HumanPlaySession, forceId: string): string => {
 const statecraftError = (e: unknown): string => {
   const m = e instanceof Error ? e.message : String(e);
   if (/not enough gold/.test(m)) return '금이 모자랍니다.';
+  if (/not enough food/.test(m)) return '식량이 모자랍니다.';
+  if (/already relieved/.test(m)) return '이 영지는 이번 라운드에 이미 구호했습니다.';
+  if (/already rationed/.test(m)) return '이 부대는 이미 특식을 지급받았습니다.';
+  if (/already sold food/.test(m)) return '이번 라운드에는 이미 잉여 식량을 판매했습니다.';
   if (/too restless/.test(m)) return '민심이 들끓는 영지에는 투자할 수 없습니다.';
   if (/already developed/.test(m)) return '이 영지는 이번 라운드에 이미 투자했습니다.';
   if (/fully developed/.test(m)) return '더 개발할 수 없습니다.';
@@ -161,6 +165,10 @@ export class Game {
   focusTerritoryId: TerritoryId | null = null;
   /** What the middle of the command panel shows when a force is selected. */
   centerTab: 'territory' | 'officer' = 'territory';
+  /** Active tab inside the statecraft modal. */
+  statecraftTab: 'domestic' | 'diplomacy' = 'domestic';
+  /** Whether the floating left force dock is open on the strategy map. */
+  showForcesDock = false;
   busy = false;
 
   private queuedFlash: MapFlash | null = null;
@@ -200,7 +208,7 @@ export class Game {
       ? `전쟁이 시작되었습니다. 첫 차례 전에 다른 세력 ${opening.aiPhasesResolved}곳이 움직였습니다.`
       : '전쟁이 시작되었습니다. 지도를 보고 첫 명령을 정하세요.';
     this.message += ` 처음 ${OPENING_GRACE_ROUNDS}라운드 동안은 이웃 나라들이 먼저 치지 않습니다. 우리가 먼저 치면 그 나라는 바로 반격해 옵니다.`;
-    this.selectFirstReadyForce();
+    // Open cleanly with just the map; clicking a territory or "부대" opens contextual menus.
     // The first war ever opens with the help page.
     try {
       if (!localStorage.getItem('gp2-help-seen')) { this.modal = 'help'; localStorage.setItem('gp2-help-seen', '1'); }
@@ -227,6 +235,7 @@ export class Game {
     this.selectedForceId = forceId;
     this.selectedTerritoryId = force.territoryId;
     this.recruitingForceId = null;
+    this.showForcesDock = true;
     this.centerTab = 'officer';
     this.onChange();
   }
@@ -235,10 +244,27 @@ export class Game {
     if (!this.session) return;
     this.selectedTerritoryId = territoryId;
     this.centerTab = 'territory';
-    if (!this.selectedForceId) {
-      const here = this.view.ownForces.filter(f => f.territoryId === territoryId);
-      const ready = here.filter(f => this.legal.some(c => c.forceId === f.id));
-      this.selectedForceId = (ready.length === 1 ? ready[0] : here.length === 1 ? here[0] : null)?.id ?? null;
+    // Only pair a force that can actually act on this territory or is standing on it.
+    // Unreachable territories show info only (no stray attack/scout buttons!).
+    const currentCanAct = this.selectedForceId
+      && this.legal.some(c => c.forceId === this.selectedForceId && c.targetTerritoryId === territoryId);
+    if (!currentCanAct) {
+      const actor = this.legal.find(c => c.targetTerritoryId === territoryId);
+      if (actor) {
+        this.selectedForceId = actor.forceId;
+      } else {
+        const here = this.view.ownForces.filter(f => f.territoryId === territoryId);
+        const ready = here.filter(f => this.legal.some(c => c.forceId === f.id));
+        this.selectedForceId = (ready[0] ?? here[0])?.id ?? null;
+      }
+    }
+    this.onChange();
+  }
+
+  toggleForcesDock(): void {
+    this.showForcesDock = !this.showForcesDock;
+    if (!this.showForcesDock && this.selectedForceId && !this.selectedTerritoryId) {
+      this.selectedForceId = null;
     }
     this.onChange();
   }
@@ -247,11 +273,18 @@ export class Game {
     this.selectedForceId = null;
     this.selectedTerritoryId = null;
     this.recruitingForceId = null;
+    this.showForcesDock = false;
     this.onChange();
   }
 
-  setModal(modal: Modal): void {
+  setModal(modal: Modal, tab?: 'domestic' | 'diplomacy'): void {
     this.modal = modal;
+    if (tab) this.statecraftTab = tab;
+    this.onChange();
+  }
+
+  setStatecraftTab(tab: 'domestic' | 'diplomacy'): void {
+    this.statecraftTab = tab;
     this.onChange();
   }
 
@@ -352,6 +385,27 @@ export class Game {
     this.statecraft(() => {
       holdHumanFeast(this.session!, territoryId);
       return `${this.session!.world.territories[territoryId].name.split(' · ').at(-1)}에서 잔치를 열었습니다. 민심이 가라앉습니다.`;
+    });
+  }
+
+  relief(territoryId: TerritoryId): void {
+    this.statecraft(() => {
+      reliefHumanTerritory(this.session!, territoryId);
+      return `${this.session!.world.territories[territoryId].name.split(' · ').at(-1)}에 구호 식량을 풀었습니다. 민심이 안정됩니다.`;
+    });
+  }
+
+  ration(forceId: string): void {
+    this.statecraft(() => {
+      rationHumanForce(this.session!, forceId);
+      return `${commanderLabel(this.session!, forceId)} 부대에 특식을 지급했습니다. 이번 라운드 전투력이 10% 오릅니다.`;
+    });
+  }
+
+  sellFood(): void {
+    this.statecraft(() => {
+      const { food, gold } = sellHumanFood(this.session!);
+      return `잉여 식량 ${food}을(를) 팔아 금 ${gold}을(를) 확보했습니다.`;
     });
   }
 
@@ -474,12 +528,12 @@ export class Game {
       this.field = null;
       this.selectedForceId = null;
       this.selectedTerritoryId = null;
+      this.showForcesDock = false;
       this.absorbDevelopments(advanced.publicDevelopments, before);
       if (this.awaitDefense(advanced, before)) { this.onChange(); return; }
       this.message = advanced.winnerFactionId
         ? `${factionName(advanced.winnerFactionId)}이(가) 캠페인 승리 조건을 달성했습니다.`
         : `${frontSummary(this.session, front)}다른 세력 ${advanced.aiPhasesResolved}곳의 차례가 끝났습니다. 다시 당신의 차례입니다.`;
-      this.selectFirstReadyForce();
       if (!this.openNextCourier() && this.tributeDemands.length > 0) this.modal = 'tribute';
     } catch (error) {
       this.message = `턴 진행 실패: ${errorText(error)}`;
@@ -753,6 +807,7 @@ export class Game {
     this.pendingAttack = null;
     this.field = null;
     this.recruitingForceId = null;
+    this.showForcesDock = false;
     this.winnerDismissed = false;
     this.modal = null;
     this.focusTerritoryId = null;

@@ -6,6 +6,18 @@
 // enemy general and the player's crises read only that perception. Combat
 // itself uses true positions (it is the physical world).
 import {
+  ALL_CARD_IDS,
+  COUNTER_AXIS,
+  MAX_CARD_PLAYS,
+  TACTIC_CARDS,
+  TELEGRAPH_TICKS,
+  beatsAxis,
+  enemyHabitOf,
+  predictEnemyTelegraph,
+  type CardId,
+  type TacticAxis,
+} from './cards.ts';
+import {
   ABILITIES,
   COMBOS,
   ENEMY_PRESETS,
@@ -19,6 +31,7 @@ import {
   type EnemyPreset,
   type ComboId,
   type CrisisKind,
+  type GambitId,
   type Slot,
   type Stance,
   type Tag,
@@ -65,6 +78,8 @@ export interface Army {
   kind: UnitKind;
   veteran: boolean;
   stance: Stance;
+  /** Optional Unicorn-Overlord style pre-battle standing order. */
+  gambit?: GambitId;
   /** Player: commander ids (center: chief, deputy, staff). Enemy: none. */
   commanders: string[];
   /** Behaviour tags: player = chief/wing commander tags; enemy = preset tags. */
@@ -126,6 +141,56 @@ export interface Input { tick: number; crisisId: number; optionId: string }
 
 export interface BattleResult { winner: Side | 'draw'; tick: number; reason: string }
 
+export interface ActiveCardBuff {
+  cardId: CardId;
+  axis: TacticAxis | 'rally';
+  side: Side;
+  until: number;
+}
+
+export interface EnemyTelegraph {
+  id: number;
+  enemyArmyId: string;
+  trueCardId: CardId;
+  startsAt: number;
+  firesAt: number;
+  predictedAxis: TacticAxis | null;
+  advisorName: string;
+  advisorRole: string;
+  warningText: string;
+}
+
+export interface TacticVisualEvent {
+  seq: number;
+  kind: 'card' | 'break';
+  tick: number;
+  side: Side;
+  armyId: string;
+  enemyId?: string;
+  cardId: CardId;
+  axis: TacticAxis | 'rally';
+  commanderName: string;
+  line: string;
+}
+
+export interface TacticsState {
+  enabled: boolean;
+  scouted: boolean;
+  playerHand: CardId[];
+  playerUsed: CardId[];
+  playerPlaysLeft: number;
+  enemyHand: CardId[];
+  enemyUsed: CardId[];
+  enemyPlaysLeft: number;
+  activeCards: Record<string, ActiveCardBuff>;
+  telegraph: EnemyTelegraph | null;
+  telegraphSeq: number;
+  nextEnemyCardTick: number;
+  revealedEnemyAxes: TacticAxis[];
+  eventSeq: number;
+  lastEvent: TacticVisualEvent | null;
+}
+
 export interface Battle {
   seed: number;
   rng: number;
@@ -161,6 +226,7 @@ export interface Battle {
   autoPlayer: boolean;
   /** The player's reserves are run by a general (full delegation), but crises still come up for the commander. */
   reserveGeneral: boolean;
+  tactics: TacticsState;
   result: BattleResult | null;
 }
 
@@ -372,6 +438,10 @@ export interface BattleOptions {
   reserveGeneral?: boolean;
   /** How well pairs of commanders know each other from fighting together ("a|b" sorted → battles). */
   bonds?: Record<string, number>;
+  /** Enables the finite tactical card mind-game + enemy telegraphs. */
+  tacticalCards?: boolean;
+  /** Whether the player scouted the enemy commander's tactical habits before battle. */
+  scouted?: boolean;
 }
 
 export const createBattle = (seed: number, plan: ArmyPlan[], enemy: EnemyPreset | string, options: BattleOptions = {}): Battle => {
@@ -381,7 +451,11 @@ export const createBattle = (seed: number, plan: ArmyPlan[], enemy: EnemyPreset 
   const armies = [
     ...plan.map(p => {
       const lead = roster[p.commanders[0] ?? ''];
-      const a = makeArmy('player', p.slot, p.kind, p.men, p.veteran, p.stance, p.commanders, lead?.tags ?? []);
+      const stance = p.gambit === 'hold' || p.gambit === 'support' ? 'hold' : p.gambit ? 'attack' : p.stance;
+      const a = makeArmy('player', p.slot, p.kind, p.men, p.veteran, stance, p.commanders, lead?.tags ?? []);
+      a.gambit = p.gambit;
+      if (p.gambit && p.gambit !== 'support') a.follow = false;
+      if (p.gambit === 'support') a.follow = true;
       a.leadName = lead?.name ?? null;
       return a;
     }),
@@ -392,7 +466,25 @@ export const createBattle = (seed: number, plan: ArmyPlan[], enemy: EnemyPreset 
     terrain, roster, wounded: [], merit: {}, damageBy: {},
     armies, perception: { player: {}, enemy: {} }, combos: centerCombos(centerTeam(plan, roster)),
     envoys: START_ENVOYS, usedAbilities: [], crisis: null, crisisSeq: 0, raised: {}, inputs: [],
-    log: [], enemyLog: [], enemyCommitted: [], autoPlayer: Boolean(options.autoPlayer), reserveGeneral: Boolean(options.reserveGeneral), result: null,
+    log: [], enemyLog: [], enemyCommitted: [], autoPlayer: Boolean(options.autoPlayer), reserveGeneral: Boolean(options.reserveGeneral),
+    tactics: {
+      enabled: Boolean(options.tacticalCards),
+      scouted: options.scouted ?? true,
+      playerHand: [...ALL_CARD_IDS],
+      playerUsed: [],
+      playerPlaysLeft: MAX_CARD_PLAYS,
+      enemyHand: [...enemyHabitOf(preset.id).hand],
+      enemyUsed: [],
+      enemyPlaysLeft: MAX_CARD_PLAYS,
+      activeCards: {},
+      telegraph: null,
+      telegraphSeq: 0,
+      nextEnemyCardTick: 120,
+      revealedEnemyAxes: [],
+      eventSeq: 0,
+      lastEvent: null,
+    },
+    result: null,
   };
   // Commanders who have fought side by side in the center before: their own combo.
   const centerIds = (plan.find(p => p.slot === 'center')?.commanders ?? []).filter(Boolean);
@@ -412,13 +504,15 @@ export const createBattle = (seed: number, plan: ArmyPlan[], enemy: EnemyPreset 
   }
   log(b, `전투 개시 · 전장: ${terrain.name}.`);
   for (const id of b.combos) log(b, `중앙군 조합 「${COMBOS[id].name}」 — ${COMBOS[id].effect}`, 'good');
-  // Opening plans: mobile cavalry wings swing around the enemy center.
+  // Opening plans: mobile cavalry wings (or any army with 'flank' gambit) swing around the enemy center.
   for (const a of b.armies) {
-    if (a.kind === 'cavalry' && a.stance === 'attack' && (a.slot === 'left' || a.slot === 'right') && a.tags.includes('mobile')) {
+    const flankByGambit = a.gambit === 'flank';
+    const flankByTag = !a.gambit && a.kind === 'cavalry' && a.stance === 'attack' && (a.slot === 'left' || a.slot === 'right') && a.tags.includes('mobile');
+    if (flankByGambit || flankByTag) {
       const edgeY = a.y < FIELD.height / 2 ? 12 : FIELD.height - 12;
       const enemyCenter = b.armies.find(e => e.side !== a.side && e.slot === 'center')!;
       a.order = { kind: 'attack', targetId: enemyCenter.id, via: [{ x: 80, y: edgeY }, { x: enemyCenter.homeX + (a.side === 'player' ? 8 : -8), y: edgeY }] };
-      if (a.side === 'player') log(b, `${armyName(a)}: 측면을 돌아 적 중앙을 노린다.`);
+      if (a.side === 'player') log(b, `${armyName(a)}: 측면 우회 작전으로 적 중앙을 노린다.`);
       else enemyLog(b, `${armyName(a)}이(가) 처음부터 측면 우회에 나섰다.`);
     }
   }
@@ -587,8 +681,14 @@ const centerSpeedFactor = (b: Battle, a: Army): number => {
   return f;
 };
 
+const activeCardOf = (b: Battle, a: Army): ActiveCardBuff | undefined => {
+  const c = b.tactics.activeCards[a.id];
+  return c && c.until > b.tick ? c : undefined;
+};
+
 const speedOf = (b: Battle, a: Army): number => {
   let s = UNIT[a.kind].speed * (1 - a.fatigue / 300) * effect(a, 'speed', b.tick) * centerSpeedFactor(b, a);
+  if (activeCardOf(b, a)?.cardId === 'wedge_charge') s *= 1.35;
   if (a.tags.includes('aggressive')) s *= 1.08;
   if (a.tags.includes('cautious')) s *= 0.92;
   if (inForest(b, a)) s *= 0.6;
@@ -788,20 +888,28 @@ const combat = (b: Battle): void => {
     const victim = contacts.find(c => c.id === a.targetId) ?? contacts.reduce((p, q) => dist(a, p) <= dist(a, q) ? p : q);
     let mult = UNIT[a.kind].melee * (0.5 + a.morale / 200) * (0.55 + a.cohesion / 220) * (1 - a.fatigue / 250) * powerMods(b, a, victim);
     const { mult: sideMult, where } = sideMultiplier(b, victim, a);
-    const braced = bracedAgainst(a, victim, where);
-    const charging = a.kind === 'cavalry' && b.tick <= a.chargeUntil && !braced;
+    const myCard = activeCardOf(b, a);
+    const foeCard = activeCardOf(b, victim);
+    // Feint/volley breaks spear bracing; iron phalanx blocks cavalry charges.
+    const braced = bracedAgainst(a, victim, where) && myCard?.cardId !== 'feint_volley';
+    const phalanxHold = foeCard?.cardId === 'iron_phalanx';
+    const charging = a.kind === 'cavalry' && b.tick <= a.chargeUntil && !braced && !phalanxHold;
     if (charging) mult *= UNIT.cavalry.charge;
-    // A spear line caught from the side loses its edge against horses.
+    // A spear line caught from the side or disrupted by feint_volley loses its edge against horses.
     mult *= a.kind === 'cavalry' && victim.kind === 'spear' && !braced ? 1 : MATCHUP[a.kind][victim.kind];
+    if (myCard?.cardId === 'wedge_charge') mult *= phalanxHold ? 0.85 : 1.35;
+    if (myCard?.cardId === 'iron_phalanx') mult *= 1.35;
+    if (myCard?.cardId === 'feint_volley') mult *= (where !== 'front' || victim.kind === 'spear' ? 1.35 : 1.15);
+    if (phalanxHold) mult *= 0.65;
     if (victim.status === 'routing') mult *= 1.6;
     if (onHill(b, a) && !onHill(b, victim)) mult *= 1.2;
     if (inRiver(b, victim)) mult *= 1.3;
     if (inRiver(b, a)) mult *= 0.8;
     const noise = 0.85 + rand(b) * 0.3;
     const men = a.men * K * mult * sideMult * noise;
-    const shock = charging ? 0.25 : 0;
+    const shock = (charging ? 0.25 : 0) + (myCard?.cardId === 'wedge_charge' && !phalanxHold ? 0.12 : 0);
     const morale = (where === 'front' ? 0.02 : where === 'flank' ? 0.08 : 0.14) + shock;
-    const cohesion = (where === 'front' ? 0.08 : where === 'flank' ? 0.25 : 0.4) + shock;
+    const cohesion = (where === 'front' ? 0.08 : where === 'flank' ? 0.25 : 0.4) + shock + (myCard?.cardId === 'feint_volley' ? 0.35 : 0);
     add(victim, men, morale, cohesion);
     credit(b, a, victim, men);
     a.fatigue = Math.min(100, a.fatigue + UNIT[a.kind].meleeFatigue);
@@ -822,6 +930,8 @@ const combat = (b: Battle): void => {
     const t = targets.find(e => e.army.id === a.targetId) ?? targets.sort((p, q) => dist(a, p.army) - dist(a, q.army))[0];
     const victim = t.army;
     let mult = UNIT.archer.volley * (0.5 + a.morale / 200) * (0.55 + a.cohesion / 220) * powerMods(b, a, victim);
+    if (activeCardOf(b, a)?.cardId === 'feint_volley') mult *= 1.4;
+    if (activeCardOf(b, victim)?.cardId === 'iron_phalanx') mult *= 0.7;
     if (victim.kind === 'cavalry') mult *= 1.15;
     if (victim.status === 'routing') mult *= 1.2;
     if (inForest(b, victim)) mult *= 0.5;
@@ -1298,6 +1408,218 @@ export const orderFree = (b: Battle, armyId: string, lane: Lane): boolean => {
   return true;
 };
 
+// ---- tactical cards, RPS counter-breaks, enemy telegraphs ----
+
+const activateCard = (b: Battle, side: Side, cardId: CardId, army: Army): void => {
+  const def = TACTIC_CARDS[cardId];
+  if (cardId === 'rally_cry') {
+    army.morale = Math.min(100, army.morale + 22);
+    army.cohesion = Math.min(100, army.cohesion + 20);
+    if (army.status === 'routing') army.status = 'ready';
+    army.effects.push({ kind: 'flankGuard', value: 1, until: b.tick + def.durationTicks });
+  }
+  b.tactics.activeCards[army.id] = { cardId, axis: def.axis, side, until: b.tick + def.durationTicks };
+
+  // Record enemy habit axis when seen firing.
+  if (side === 'enemy' && def.axis !== 'rally' && !b.tactics.revealedEnemyAxes.includes(def.axis)) {
+    b.tactics.revealedEnemyAxes.push(def.axis);
+  }
+
+  // Check for RPS Counter-Break against opposing engaged/nearby enemy with an active card!
+  const opposing = b.armies
+    .filter(e => e.side !== side && e.status !== 'gone' && (army.targetId === e.id || e.targetId === army.id || dist(army, e) < 28))
+    .sort((p, q) => dist(army, p) - dist(army, q));
+
+  let brokenTarget: Army | undefined;
+  let selfBrokenBy: Army | undefined;
+  for (const foe of opposing) {
+    const fBuff = activeCardOf(b, foe);
+    if (!fBuff) continue;
+    if (beatsAxis(def.axis, fBuff.axis)) {
+      brokenTarget = foe;
+      break;
+    }
+    if (beatsAxis(fBuff.axis, def.axis)) {
+      selfBrokenBy = foe;
+      break;
+    }
+  }
+
+  const commanderName = side === 'player'
+    ? (army.leadName ?? SLOT_NAME[army.slot])
+    : `${b.enemyName} 지휘관`;
+
+  if (brokenTarget) {
+    delete b.tactics.activeCards[brokenTarget.id];
+    brokenTarget.morale = Math.max(5, brokenTarget.morale - 14);
+    brokenTarget.cohesion = Math.max(5, brokenTarget.cohesion - 22);
+    b.tactics.eventSeq += 1;
+    b.tactics.lastEvent = {
+      seq: b.tactics.eventSeq,
+      kind: 'break',
+      tick: b.tick,
+      side,
+      armyId: army.id,
+      enemyId: brokenTarget.id,
+      cardId,
+      axis: def.axis,
+      commanderName,
+      line: def.cutinLine,
+    };
+    if (side === 'player') {
+      log(b, `상성 역전! ${armyName(army)}의 「${def.name}」이(가) ${seenName(b, brokenTarget.id)}의 전술을 깨뜨렸다!`, 'good');
+    } else {
+      log(b, `역카운터! ${seenName(b, army.id)}의 「${def.name}」에 ${armyName(brokenTarget)}의 전술이 깨졌다!`, 'bad');
+    }
+    return;
+  }
+
+  if (selfBrokenBy) {
+    // Fired into an already-waiting counter-card!
+    delete b.tactics.activeCards[army.id];
+    army.morale = Math.max(5, army.morale - 14);
+    army.cohesion = Math.max(5, army.cohesion - 22);
+    const winnerBuff = activeCardOf(b, selfBrokenBy)!;
+    const winnerDef = TACTIC_CARDS[winnerBuff.cardId];
+    const winnerName = selfBrokenBy.side === 'player'
+      ? (selfBrokenBy.leadName ?? SLOT_NAME[selfBrokenBy.slot])
+      : `${b.enemyName} 지휘관`;
+    b.tactics.eventSeq += 1;
+    b.tactics.lastEvent = {
+      seq: b.tactics.eventSeq,
+      kind: 'break',
+      tick: b.tick,
+      side: selfBrokenBy.side,
+      armyId: selfBrokenBy.id,
+      enemyId: army.id,
+      cardId: winnerBuff.cardId,
+      axis: winnerBuff.axis,
+      commanderName: winnerName,
+      line: winnerDef.cutinLine,
+    };
+    if (selfBrokenBy.side === 'player') {
+      log(b, `상성 역전! 기다리고 있던 ${armyName(selfBrokenBy)}의 「${winnerDef.name}」이(가) 적의 「${def.name}」을(를) 산산조각냈다!`, 'good');
+    } else {
+      log(b, `역카운터! 적의 「${winnerDef.name}」에 ${armyName(army)}의 「${def.name}」이(가) 막혔다!`, 'bad');
+    }
+    return;
+  }
+
+  b.tactics.eventSeq += 1;
+  b.tactics.lastEvent = {
+    seq: b.tactics.eventSeq,
+    kind: 'card',
+    tick: b.tick,
+    side,
+    armyId: army.id,
+    cardId,
+    axis: def.axis,
+    commanderName,
+    line: def.cutinLine,
+  };
+  if (side === 'player') {
+    log(b, `${armyName(army)}: 전술 카드 「${def.name}」 발동!`, 'good');
+  } else if (b.perception.player[army.id]?.visible) {
+    log(b, `${seenName(b, army.id)}이(가) 「${def.name}」 전술을 펼쳤다!`, 'warn');
+  }
+};
+
+/** Player plays one of their finite tactical cards on an allied army (works even while paused). */
+export const playTacticCard = (b: Battle, cardId: CardId, armyId: string): boolean => {
+  if (!b.tactics.enabled || b.result || b.crisis) return false;
+  if (b.tactics.playerPlaysLeft <= 0) return false;
+  if (!b.tactics.playerHand.includes(cardId) || b.tactics.playerUsed.includes(cardId)) return false;
+  const army = armyById(b, armyId);
+  if (!army || army.side !== 'player' || army.status === 'gone') return false;
+  if (cardId !== 'rally_cry' && army.status !== 'ready') return false;
+  b.inputs.push({ tick: b.tick, crisisId: 0, optionId: `card:${cardId}:${armyId}` });
+  b.tactics.playerUsed.push(cardId);
+  b.tactics.playerPlaysLeft -= 1;
+  activateCard(b, 'player', cardId, army);
+  return true;
+};
+
+const pickEnemyCard = (b: Battle, enemyArmy: Army): CardId | null => {
+  const avail = b.tactics.enemyHand.filter(c => !b.tactics.enemyUsed.includes(c));
+  if (avail.length === 0) return null;
+
+  // 1. If fighting a player army with an active card, 70% chance enemy tries to counter-play!
+  const nearbyPlayer = b.armies.find(p => p.side === 'player' && p.status === 'ready' && dist(enemyArmy, p) < 28 && activeCardOf(b, p));
+  if (nearbyPlayer) {
+    const pBuff = activeCardOf(b, nearbyPlayer)!;
+    if (pBuff.axis !== 'rally' && rand(b) < 0.72) {
+      const counterAxis = COUNTER_AXIS[pBuff.axis];
+      const counterCard = avail.find(c => TACTIC_CARDS[c].axis === counterAxis);
+      if (counterCard) return counterCard;
+    }
+  }
+
+  // 2. Otherwise follow enemy general's habit (first available preferred card, with a 25% feint/surprise chance).
+  const habit = enemyHabitOf(b.presetId);
+  if (rand(b) < 0.75) {
+    for (const axis of habit.preferred) {
+      const c = avail.find(id => TACTIC_CARDS[id].axis === axis);
+      if (c) return c;
+    }
+  }
+  return avail[Math.floor(rand(b) * avail.length) % avail.length];
+};
+
+const stepTactics = (b: Battle): void => {
+  // Clean up expired active card buffs.
+  for (const [id, buff] of Object.entries(b.tactics.activeCards)) {
+    if (buff.until <= b.tick) delete b.tactics.activeCards[id];
+  }
+  if (!b.tactics.enabled || b.autoPlayer) return;
+
+  // Resolve active enemy telegraph when its wind-up completes.
+  const tg = b.tactics.telegraph;
+  if (tg) {
+    const enemyArmy = armyById(b, tg.enemyArmyId);
+    if (!enemyArmy || enemyArmy.status !== 'ready') {
+      b.tactics.telegraph = null;
+      return;
+    }
+    if (b.tick >= tg.firesAt) {
+      b.tactics.telegraph = null;
+      b.tactics.enemyUsed.push(tg.trueCardId);
+      b.tactics.enemyPlaysLeft -= 1;
+      b.tactics.nextEnemyCardTick = b.tick + 180 + Math.floor(rand(b) * 90);
+      activateCard(b, 'enemy', tg.trueCardId, enemyArmy);
+    }
+    return;
+  }
+
+  // Consider opening a new enemy telegraph if enemy has cards left and is visibly engaged/close.
+  if (b.tactics.enemyPlaysLeft <= 0 || b.tick < b.tactics.nextEnemyCardTick) return;
+  if (b.tick % 15 !== 0) return;
+
+  const candidates = b.armies.filter(e =>
+    e.side === 'enemy' && e.status === 'ready' && !activeCardOf(b, e) &&
+    b.perception.player[e.id]?.visible &&
+    b.armies.some(p => p.side === 'player' && p.status === 'ready' && dist(e, p) < 24),
+  );
+  if (candidates.length === 0) return;
+
+  const chosen = candidates.find(e => inContact(b, e).length > 0) ?? candidates[0];
+  const cardId = pickEnemyCard(b, chosen);
+  if (!cardId) return;
+
+  const pred = predictEnemyTelegraph(b, chosen, cardId, b.tactics.scouted);
+  b.tactics.telegraphSeq += 1;
+  b.tactics.telegraph = {
+    id: b.tactics.telegraphSeq,
+    enemyArmyId: chosen.id,
+    trueCardId: cardId,
+    startsAt: b.tick,
+    firesAt: b.tick + TELEGRAPH_TICKS,
+    predictedAxis: pred.predictedAxis,
+    advisorName: pred.advisorName,
+    advisorRole: pred.advisorRole,
+    warningText: pred.warningText,
+  };
+};
+
 // ---- end ----
 
 /** Share of the side's starting troops whose armies have broken (routing or gone). */
@@ -1328,6 +1650,42 @@ const checkEnd = (b: Battle): void => {
 
 // ---- main step ----
 
+const stepGambits = (b: Battle): void => {
+  if (b.tick % 15 !== 0) return;
+  for (const a of b.armies) {
+    if (a.side !== 'player' || a.status !== 'ready' || !a.gambit) continue;
+
+    // 'support': follow behind center, then auto-rush to reinforce a threatened allied front!
+    if (a.gambit === 'support' && a.follow && !a.order) {
+      const allies = b.armies
+        .filter(f => f.side === 'player' && f.id !== a.id && f.status === 'ready')
+        .map(f => ({ f, foes: inContact(b, f) }))
+        .filter(x => x.foes.length > 0);
+      const needy = allies
+        .filter(x => x.f.morale < 75 || x.foes.length >= 2 || b.tick >= 200)
+        .sort((p, q) => p.f.morale - q.f.morale)[0];
+      if (needy) {
+        const threat = needy.foes[0];
+        commit(a, attackOrder(b, a, threat));
+        a.stance = 'attack';
+        log(b, `${armyName(a)}이(가) 위기 지원 작전으로 ${armyName(needy.f)} 전선에 자동 출동!`, 'good');
+      }
+      continue;
+    }
+
+    // 'hunt_archers': prioritize visible enemy archers when not locked in melee.
+    if (a.gambit === 'hunt_archers' && inContact(b, a).length === 0) {
+      const archer = known(b, 'player')
+        .filter(e => e.seen.visible && e.seen.status === 'ready' && e.army.kind === 'archer')
+        .sort((p, q) => dist(a, p.seen) - dist(a, q.seen))[0]?.army;
+      if (archer && a.targetId !== archer.id) {
+        a.targetId = archer.id;
+        a.order = attackOrder(b, a, archer);
+      }
+    }
+  }
+};
+
 /** Advances one tick. Does nothing while a crisis waits for the player or after the end. */
 export const step = (b: Battle): void => {
   if (b.result || b.crisis) return;
@@ -1338,8 +1696,10 @@ export const step = (b: Battle): void => {
     general(b, 'enemy');
     if (b.autoPlayer || b.reserveGeneral) general(b, 'player');
   }
+  stepGambits(b);
   for (const a of b.armies) move(b, a);
   separate(b);
+  stepTactics(b);
   combat(b);
   updateStatus(b);
   pursuitCheck(b);
@@ -1365,8 +1725,14 @@ export const replay = (
   let i = 0;
   while (b.tick < untilTick && !b.result) {
     while (inputs[i]?.crisisId === 0 && inputs[i].tick === b.tick && !b.crisis) {
-      const [, armyId, lane] = inputs[i++].optionId.split(':');
-      orderFree(b, armyId, lane as Lane);
+      const opt = inputs[i++].optionId;
+      if (opt.startsWith('card:')) {
+        const [, cardId, armyId] = opt.split(':');
+        playTacticCard(b, cardId as CardId, armyId);
+      } else {
+        const [, armyId, lane] = opt.split(':');
+        orderFree(b, armyId, lane as Lane);
+      }
     }
     if (b.crisis) {
       const input = inputs[i++];

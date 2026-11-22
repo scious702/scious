@@ -1,6 +1,6 @@
 // Pieces every in-game screen shares: the top bar and the menu dialogs.
 import {
-  DEVELOP_COST, HUMAN_SCENARIOS, ALLIANCE_GOODWILL, alliesOf, CONQUEST_TERRITORIES, LAST_ROUND, OVERLORD_FOLLOWERS, PROSPERITY_DEVELOPMENT, PROSPERITY_GOLD, PROSPERITY_ROUNDS, PROSPERITY_TERRITORIES, victoryProgress, FEAST_COST, GIFT_COST, TRIBUTE_AMOUNT, TRIBUTE_FORCE_RATIO, TRIBUTE_ROUNDS, allianceBetween, tributesOf, MAX_DEVELOPED, MAX_GOODWILL, TAX_NAME, TRUCE_COST, TRUCE_ROUNDS, buildHumanPublicDevelopments, couriersOnTheRoad, eventLine, ledger,
+  DEVELOP_COST, HUMAN_SCENARIOS, ALLIANCE_GOODWILL, alliesOf, CONQUEST_TERRITORIES, LAST_ROUND, OVERLORD_FOLLOWERS, PROSPERITY_DEVELOPMENT, PROSPERITY_GOLD, PROSPERITY_ROUNDS, PROSPERITY_TERRITORIES, victoryProgress, FEAST_COST, GIFT_COST, RELIEF_FOOD_COST, SELL_FOOD_AMOUNT, SELL_FOOD_GOLD, TRIBUTE_AMOUNT, TRIBUTE_FORCE_RATIO, TRIBUTE_ROUNDS, allianceBetween, tributesOf, MAX_DEVELOPED, MAX_GOODWILL, TAX_NAME, TRUCE_COST, TRUCE_ROUNDS, buildHumanPublicDevelopments, couriersOnTheRoad, eventLine, ledger,
   territoryYield, truceBetween, type TaxLevel,
 } from '../../regional/index.ts';
 import { AUTONOMY_NAME } from '../../delegation/campaign.ts';
@@ -99,25 +99,53 @@ const HELP = `
 
 const unrestWord = (u: number): string => u >= 70 ? '봉기 직전' : u >= 50 ? '들끓음' : u >= 30 ? '불만' : '평온';
 
-/** Tax, investment, truces, and what happened in the realm lately. */
+/** Tax, investment, truces, and diplomacy split into two clean tabs. */
 const statecraft = (game: Game): string => {
   const world = game.session!.world;
   const eco = world.economy!;
   const me = game.view.playerFactionId;
   const t = eco.factions[me];
   const l = ledger(world, me);
-  const taxes = (['low', 'normal', 'high'] as TaxLevel[]).map(level =>
-    `<button data-act="tax" data-id="${level}" class="${t.tax === level ? 'selected' : ''}">${TAX_NAME[level]}</button>`).join('');
-  const rows = Object.values(world.territories).filter(x => x.ownerFactionId === me).map(x => {
-    const h = eco.territories[x.id];
-    const y = territoryYield(world, x.id);
-    const cost = h.developed < MAX_DEVELOPED ? DEVELOP_COST[h.developed] : 0;
-    const can = cost > 0 && t.gold >= cost && h.unrest < 60 && !eco.developedThisRound.includes(x.id);
-    return `<tr><td>${esc(x.name.split(' · ').at(-1)!)}</td><td class="num">${y.gold}</td><td class="num">${y.food}</td>
-      <td class="${h.unrest >= 50 ? 'hot' : ''}">${unrestWord(h.unrest)}</td><td>${'◆'.repeat(h.developed)}${'◇'.repeat(MAX_DEVELOPED - h.developed)}</td>
-      <td>${cost ? `<button data-act="develop" data-id="${x.id}" ${can ? '' : 'disabled'}>투자 ${cost}</button>` : '완성'}</td>
-      <td><button data-act="feast" data-id="${x.id}" ${t.gold < FEAST_COST || h.unrest < 15 || eco.feastedThisRound?.includes(x.id) ? 'disabled' : ''}>잔치 ${FEAST_COST}</button></td></tr>`;
-  }).join('');
+  const tab = game.statecraftTab;
+  const demandBadge = game.tributeDemands.length ? ` <span class="badge">${game.tributeDemands.length}</span>` : '';
+  const tabs = `<div class="tab-row">
+    <button class="${tab === 'domestic' ? 'selected' : 'ghost'}" data-act="statecraft-tab" data-id="domestic">내정 · 세금·영지</button>
+    <button class="${tab === 'diplomacy' ? 'selected' : 'ghost'}" data-act="statecraft-tab" data-id="diplomacy">외교 · 휴전·동맹${demandBadge}</button>
+  </div>`;
+
+  if (tab === 'domestic') {
+    const taxes = (['low', 'normal', 'high'] as TaxLevel[]).map(level =>
+      `<button data-act="tax" data-id="${level}" class="${t.tax === level ? 'selected' : ''}">${TAX_NAME[level]}</button>`).join('');
+    const rows = Object.values(world.territories).filter(x => x.ownerFactionId === me).map(x => {
+      const h = eco.territories[x.id];
+      const y = territoryYield(world, x.id);
+      const cost = h.developed < MAX_DEVELOPED ? DEVELOP_COST[h.developed] : 0;
+      const can = cost > 0 && t.gold >= cost && h.unrest < 60 && !eco.developedThisRound.includes(x.id);
+      const canRelief = t.food >= RELIEF_FOOD_COST && h.unrest >= 15 && !eco.relievedThisRound?.includes(x.id);
+      return `<tr><td>${esc(x.name.split(' · ').at(-1)!)}</td><td class="num">${y.gold}</td><td class="num">${y.food}</td>
+        <td class="${h.unrest >= 50 ? 'hot' : ''}">${unrestWord(h.unrest)}</td><td>${'◆'.repeat(h.developed)}${'◇'.repeat(MAX_DEVELOPED - h.developed)}</td>
+        <td>${cost ? `<button data-act="develop" data-id="${x.id}" ${can ? '' : 'disabled'}>투자 ${cost}</button>` : '완성'}</td>
+        <td><button data-act="feast" data-id="${x.id}" ${t.gold < FEAST_COST || h.unrest < 15 || eco.feastedThisRound?.includes(x.id) ? 'disabled' : ''}>잔치 ${FEAST_COST}</button></td>
+        <td><button data-act="relief" data-id="${x.id}" ${canRelief ? '' : 'disabled'} title="식량으로 민심 안정">구호 ${RELIEF_FOOD_COST}</button></td></tr>`;
+    }).join('');
+    const canSellFood = t.food >= SELL_FOOD_AMOUNT && !eco.soldFoodThisRound?.includes(me);
+    const log = world.history.filter(h => h.kind === 'economy_event' && h.data?.factionId === me).slice(-6).reverse().map(h => {
+      const id = h.data!.territoryId as string | undefined;
+      const name = id ? world.territories[id].name.split(' · ').at(-1)! : '';
+      const d = h.data as { partner?: string; against?: string };
+      return `<li><small>R${h.round}</small> ${esc(eventLine(String(h.data!.kind), name, h.round + (id?.length ?? 0), { partner: d.partner ? factionName(d.partner) : '', against: d.against ? factionName(d.against) : '' }))}</li>`;
+    }).join('');
+    return `${tabs}
+      <p class="muted">예상 수지: 금 +${l.gold} − 급료 ${l.pay}, 식량 +${l.food} − 군량 ${l.upkeep}.${l.net < 0 ? ' <b class="hot">식량 부족 시 병력이 흩어집니다.</b>' : ''}</p>
+      <div class="tax-row"><small class="muted">세율</small>${taxes}
+        <button class="ghost" data-act="sell-food" ${canSellFood ? '' : 'disabled'} title="라운드당 1회 잉여 식량을 금으로 환전">잉여 식량 판매 (${SELL_FOOD_AMOUNT} → 금 +${SELL_FOOD_GOLD})</button>
+      </div>
+      <h3 class="slot-title">영지 관리 <small>금 · 식량 · 민심 · 개발</small></h3>
+      <table class="state-table"><tbody>${rows}</tbody></table>
+      ${log ? `<details class="other-orders"><summary>최근 나라 소식 (${world.history.filter(h => h.kind === 'economy_event' && h.data?.factionId === me).slice(-6).length})</summary><ol class="state-log">${log}</ol></details>` : ''}
+      <p class="message" role="status">${esc(game.message)}</p>`;
+  }
+
   const known = new Set(game.view.territories.filter(x => knownTerritories(game.view).has(x.id)).map(x => x.ownerFactionId));
   const partners = game.view.factionOrder.filter(f => f !== me && known.has(f)).map(f => {
     const truce = truceBetween(world, me, f);
@@ -140,29 +168,17 @@ const statecraft = (game: Game): string => {
         ${btn('pay', `조공 바치기 ${TRIBUTE_AMOUNT}/R`, peace || t.gold < TRIBUTE_AMOUNT)}
       </div></div>`;
   }).join('');
-  const log = world.history.filter(h => h.kind === 'economy_event' && h.data?.factionId === me).slice(-6).reverse().map(h => {
-    const id = h.data!.territoryId as string | undefined;
-    const name = id ? world.territories[id].name.split(' · ').at(-1)! : '';
-    const d = h.data as { partner?: string; against?: string };
-    return `<li><small>R${h.round}</small> ${esc(eventLine(String(h.data!.kind), name, h.round + (id?.length ?? 0), { partner: d.partner ? factionName(d.partner) : '', against: d.against ? factionName(d.against) : '' }))}</li>`;
-  }).join('');
-  return `
-    <p class="muted">라운드마다 영지에서 금과 식량이 들어오고, 군대가 식량을 먹습니다. 이번 라운드 예상: 금 +${l.gold} − 군대 급료 ${l.pay}, 식량 +${l.food} − 군량 ${l.upkeep}.${l.net < 0 ? ' <b class="hot">식량이 모자라면 병사들이 흩어집니다.</b>' : ''}</p>
-    <h3 class="slot-title">세율</h3>
-    <div class="tax-row">${taxes}</div>
-    <p class="muted">높으면 금이 40% 더 들어오지만 민심이 나빠지고, 낮으면 민심이 가라앉습니다. 주둔군이 있는 영지는 민심이 덜 흔들립니다.</p>
-    <h3 class="slot-title">영지 <small>금 · 식량 · 민심 · 개발</small></h3>
-    <table class="state-table"><tbody>${rows}</tbody></table>
-    <h3 class="slot-title">외교</h3>
-    ${game.tributeDemands.length ? `<p class="message warn">${game.tributeDemands.map(f => esc(factionName(f))).join(', ')}이(가) 조공을 요구하고 있습니다. <button data-act="modal" data-modal="tribute">답하기</button></p>` : ''}
-    <p class="muted">받아들이면 ${TRUCE_ROUNDS}라운드 동안 서로 공격하지 않습니다. 상대는 자기 사정을 보고 정합니다. 거절당하면 금은 들지 않습니다. 선물로 호의를 쌓으면 휴전을 받아들이기 쉬워지고, 호의가 가득하면 반드시 받아들입니다. 동맹은 호의 ${ALLIANCE_GOODWILL} 이상이 필요하고, 상대가 다른 전쟁에 시달리거나 땅이 적을 때 잘 맺어집니다. 동맹을 깨면 모든 나라의 호의가 줄어듭니다. 조공 요구는 우리 군세가 상대 눈에 ${TRIBUTE_FORCE_RATIO}배 이상일 때 통하고, 거절당하면 그 나라의 호의를 잃습니다.</p>
+  return `${tabs}
+    ${game.tributeDemands.length ? `<p class="message warn">${game.tributeDemands.map(f => esc(factionName(f))).join(', ')}이(가) 조공을 요구했습니다. <button data-act="modal" data-modal="tribute">답하기</button></p>` : ''}
+    <p class="muted">선물로 호의를 쌓으면 휴전(${TRUCE_ROUNDS}R)·동맹(호의 ${ALLIANCE_GOODWILL}+)이 쉬워집니다. 조공 요구는 군세 ${TRIBUTE_FORCE_RATIO}배 우위 시 통합니다.</p>
     <div class="dialog-list">${partners || '<p class="muted">소식이 닿는 세력이 없습니다.</p>'}</div>
-    ${log ? `<h3 class="slot-title">최근 나라 소식</h3><ol class="state-log">${log}</ol>` : ''}
     <p class="message" role="status">${esc(game.message)}</p>`;
 };
 
 export const topBar = (game: Game): string => {
   const view = game.view;
+  const demandDot = game.tributeDemands.length ? ` (${game.tributeDemands.length})` : '';
+  const readyForces = view.ownForces.filter(f => game.legal.some(c => c.forceId === f.id)).length;
   return `
     <div class="top-faction">${emblem(view.playerFactionId)}<b>${esc(factionName(view.playerFactionId))}</b></div>
     <div class="top-stat"><small>라운드</small><b>${view.round}</b></div>
@@ -173,10 +189,11 @@ export const topBar = (game: Game): string => {
       ? `<button class="top-stat ghost" data-act="modal" data-modal="victory"><small>승리 조건</small><b>${esc(bestGoal(game))}</b></button>`
       : `<div class="top-stat"><small>목표 · ${esc(goalLabel(game.scenarioId))}</small><b>${esc(goalProgress(view, game.scenarioId))}</b></div>`}
     <div class="top-spacer"></div>
-    ${game.session?.world.economy ? '<button class="ghost" data-act="modal" data-modal="statecraft">국정</button>' : ''}
-    <button class="ghost" data-act="modal" data-modal="factions">세력 현황</button>
-    <button class="ghost" data-act="modal" data-modal="chronicle">전황 기록</button>
-    <button class="ghost" data-act="modal" data-modal="help" title="처음 하는 사람을 위한 안내">도움말</button>
+    <button class="ghost ${game.showForcesDock ? 'selected' : ''}" data-act="toggle-forces" title="아군 부대 목록 열기/닫기">부대${readyForces ? ` (${readyForces})` : ''}</button>
+    ${game.session?.world.economy ? `<button class="ghost" data-act="modal" data-modal="statecraft" data-tab="domestic">내정</button><button class="ghost" data-act="modal" data-modal="statecraft" data-tab="diplomacy">외교${demandDot}</button>` : ''}
+    <button class="ghost" data-act="modal" data-modal="factions">세력</button>
+    <button class="ghost" data-act="modal" data-modal="chronicle">기록</button>
+    <button class="ghost" data-act="modal" data-modal="help" title="도움말">?</button>
     <button class="ghost" data-act="modal" data-modal="menu">메뉴</button>`;
 };
 

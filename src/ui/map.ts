@@ -65,8 +65,16 @@ const clampCamera = (): void => {
   const h = space.height * camera.scale;
   const sw = stageEl.clientWidth;
   const sh = stageEl.clientHeight;
-  camera.x = w <= sw ? (sw - w) / 2 : Math.min(0, Math.max(sw - w, camera.x));
-  camera.y = h <= sh ? (sh - h) / 2 : Math.min(0, Math.max(sh - h, camera.y));
+  // Allow overscroll up to ~45% of the viewport so corner realms (like Kardora)
+  // can be centered cleanly in the middle of the screen away from HUD edges.
+  const padX = Math.round(sw * 0.45);
+  const padY = Math.round(sh * 0.45);
+  const minX = Math.min((sw - w) / 2, sw - w - padX);
+  const maxX = Math.max((sw - w) / 2, padX);
+  const minY = Math.min((sh - h) / 2, sh - h - padY);
+  const maxY = Math.max((sh - h) / 2, padY);
+  camera.x = Math.min(maxX, Math.max(minX, camera.x));
+  camera.y = Math.min(maxY, Math.max(minY, camera.y));
 };
 
 const applyCamera = (): void => {
@@ -78,7 +86,10 @@ const applyCamera = (): void => {
 };
 
 const fit = (): void => {
+  if (!stageEl) return;
   camera.scale = fitScale();
+  camera.x = (stageEl.clientWidth - space.width * camera.scale) / 2;
+  camera.y = (stageEl.clientHeight - space.height * camera.scale) / 2;
   camera.fitted = true;
   applyCamera();
 };
@@ -97,7 +108,7 @@ const zoomAt = (factor: number, cx: number, cy: number): void => {
 const focusOn = (territoryId: TerritoryId): void => {
   const pos = space.positions[territoryId];
   if (!pos || !stageEl) return;
-  camera.scale = Math.max(camera.scale, fitScale() * 2.2);
+  camera.scale = Math.max(camera.scale, fitScale() * 1.9);
   camera.x = stageEl.clientWidth / 2 - (pos.x / 100) * space.width * camera.scale;
   camera.y = stageEl.clientHeight / 2 - (pos.y / 100) * space.height * camera.scale;
   camera.touched = true;
@@ -143,9 +154,9 @@ const wirePanZoom = (el: HTMLElement): void => {
 
 // ---- drawing ----
 
-/** How the map colours territories. Friend-or-foe answers "who is my enemy" at a glance. */
+/** How the map colours territories. Realm view shows each nation clearly; stance highlights diplomacy. */
 export type MapMode = 'stance' | 'realm' | 'front';
-let mapMode: MapMode = 'stance';
+let mapMode: MapMode = 'realm';
 export const setMapMode = (mode: MapMode): void => { mapMode = mode; };
 
 export type Stance = 'self' | 'ally' | 'war' | 'peace' | 'neutral';
@@ -200,11 +211,10 @@ export const stancesOf = (game: Game, view: HumanPlayView): Record<string, Stanc
   return out;
 };
 
-/** Friend-or-foe paints us, allies, enemies and truce partners; neutral realms keep a faint colour of their own. */
+/** Friend-or-foe paints diplomatic stances cleanly; realm mode paints each nation's own colour. */
 const fillFor = (stances: Record<string, Stance>, owner: string): string => {
   if (mapMode !== 'stance') return factionColor(owner);
-  const stance = stances[owner] ?? 'neutral';
-  return stance === 'neutral' ? factionColor(owner) : STANCE_COLOR[stance];
+  return STANCE_COLOR[stances[owner] ?? 'neutral'];
 };
 
 /** The maze city's marker sits beside the pit, not at its territory's old label point. */

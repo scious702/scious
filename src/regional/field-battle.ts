@@ -2,7 +2,6 @@
 // (src/arena). The world never trusts a result handed to it; it rebuilds the
 // battle from the same seed, plan and recorded inputs and reads the outcome.
 import {
-  COMMANDERS,
   DEFAULT_PLAYER_PLAN,
   ENEMY_PRESETS,
   SLOTS,
@@ -17,11 +16,22 @@ import {
 } from '../arena/roster.ts';
 import { bondKey, createBattle, replay, runHeadless, terrainById, type Battle, type Input } from '../arena/sim.ts';
 import { counterattackControlPointKind, invasionControlPointKind, ownerBonusForBattle, type BattlePowerModifiers } from './battle.ts';
+import { RATION_BATTLE_BONUS } from './economy.ts';
+import { factionOfficers } from './faction-officers.ts';
 import { tacticalBattleSeed } from './battle-tactics.ts';
 import { CAMPAIGN_FACTION_CONTENT } from './campaign-content.ts';
 import { estimateObservedStrength } from './knowledge.ts';
 import { RegionalCommandError } from './transitions.ts';
 import type { CommanderDoctrine, FactionId, RegionalWorldState, TerritoryId } from './types.ts';
+
+/** Outcome of a player-fought 3-unit deployment Grand Battle. */
+export interface GrandFieldResult {
+  winner: 'player' | 'enemy' | 'draw';
+  playerLossRate: number;
+  enemyLossRate: number;
+  seconds: number;
+  staffId?: string;
+}
 
 /** What the player sends with the ATTACK that resolves a field battle. */
 export interface FieldBattleOrders {
@@ -29,6 +39,8 @@ export interface FieldBattleOrders {
   inputs: Input[];
   /** Handed to the force commander instead of fought in person (full authority also runs the reserves). */
   autonomy?: 'strict' | 'limited' | 'full';
+  /** Present when the player fought the battle in the 3-unit deployment Grand Battle screen. */
+  grand?: GrandFieldResult;
 }
 
 /** Persistent record of an officer: wounds keep them out; merit accumulates. */
@@ -162,10 +174,11 @@ const buildSetup = (world: RegionalWorldState, playerFactionId: FactionId, input
     : invasionControlPointKind(world, territory.id);
   const bonus = ownerBonusForBattle(territory.defense, controlPoint);
   const playerOwnsGround = territory.ownerFactionId === playerFactionId;
+  const rationBonus = world.economy?.rationedForces?.includes(own.id) ? RATION_BATTLE_BONUS : 0;
   const life = world.lives?.[`${playerFactionId}:${own.commanderId}`];
   // The battle is the real world: the officer's true skill counts, though no screen shows it.
   const force = { ...campaignCommander(world, playerFactionId, own.commanderId), ...(life ? { prowess: life.hidden.prowess } : {}) };
-  const roster = [force, ...COMMANDERS];
+  const roster = [force, ...factionOfficers(playerFactionId)];
   const report = world.knowledge[playerFactionId]?.enemyForceReports[foe.id];
   return {
     role: input.role,
@@ -177,7 +190,7 @@ const buildSetup = (world: RegionalWorldState, playerFactionId: FactionId, input
     unavailable: roster.filter(c => c.id !== force.id && isWounded(world, playerFactionId, c.id)).map(c => c.id),
     forceCommanderId: force.id,
     men: split(own.strength),
-    playerBonus: playerOwnsGround ? bonus : 0,
+    playerBonus: (playerOwnsGround ? bonus : 0) + rationBonus,
     enemyBonus: playerOwnsGround ? 0 : bonus,
     scouted: Boolean(report && world.round - report.observedAtRound <= 1),
     veteran: isVeteranForce(world, own.id),
@@ -336,6 +349,38 @@ export const fieldOutcome = (battle: Battle, role: 'attacker' | 'defender' = 'at
   return role === 'attacker'
     ? { winner: playerWon ? 'attacker' : 'defender', attackerLossRate: own, defenderLossRate: foe }
     : { winner: battle.result?.winner === 'enemy' ? 'attacker' : 'defender', attackerLossRate: foe, defenderLossRate: own };
+};
+
+/** Converts a Grand Battle result into a regional FieldOutcome. */
+export const grandFieldOutcome = (grand: GrandFieldResult, role: 'attacker' | 'defender' = 'attacker'): FieldOutcome => {
+  const clampRate = (r: number) => Math.round(Math.min(0.6, Math.max(0.03, r)) * 1000) / 1000;
+  const own = clampRate(grand.playerLossRate);
+  const foe = clampRate(grand.enemyLossRate);
+  const playerWon = grand.winner === 'player';
+  return role === 'attacker'
+    ? { winner: playerWon ? 'attacker' : 'defender', attackerLossRate: own, defenderLossRate: foe }
+    : { winner: grand.winner === 'enemy' ? 'attacker' : 'defender', attackerLossRate: foe, defenderLossRate: own };
+};
+
+/** Records merit for a Grand Battle (force commander + optional staff advisor). */
+export const recordGrandOfficers = (
+  world: RegionalWorldState,
+  factionId: FactionId,
+  forceCommanderId: string,
+  grand: GrandFieldResult,
+): Record<string, number> => {
+  world.officers ??= {};
+  const merit: Record<string, number> = {};
+  const leadPoints = grand.winner === 'player' ? 3 : 1;
+  merit[forceCommanderId] = leadPoints;
+  if (grand.staffId && grand.staffId !== forceCommanderId) {
+    merit[grand.staffId] = grand.winner === 'player' ? 2 : 1;
+  }
+  for (const [id, points] of Object.entries(merit)) {
+    const key = officerKey(factionId, id);
+    world.officers[key] = { ...officerState(world, factionId, id), merit: officerState(world, factionId, id).merit + points };
+  }
+  return merit;
 };
 
 export const fieldModifiers = (outcome: FieldOutcome): BattlePowerModifiers => ({

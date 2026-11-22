@@ -2,8 +2,9 @@
 // clock. Used two ways: the free-standing battle arena (pick any enemy and
 // field), and campaign field battles (setup fixed by the world, result sent
 // back to the campaign). Like Game, it never touches the DOM.
-import { COMMANDERS, DEFAULT_PLAYER_PLAN, ENEMY_PRESETS, SLOTS, type ArmyPlan, type Commander, type EnemyPreset, type Slot, type Stance, type UnitKind } from '../arena/roster.ts';
-import { TERRAINS, TICKS_PER_SECOND, choose, createBattle, orderFree, step, type Battle, type BattleOptions, type Lane } from '../arena/sim.ts';
+import { COMMANDERS, DEFAULT_PLAYER_PLAN, ENEMY_PRESETS, SLOTS, defaultGambitFor, type ArmyPlan, type Commander, type EnemyPreset, type GambitId, type Slot, type Stance, type UnitKind } from '../arena/roster.ts';
+import type { CardId } from '../arena/cards.ts';
+import { TERRAINS, TICKS_PER_SECOND, choose, createBattle, orderFree, playTacticCard, step, type Battle, type BattleOptions, type Lane } from '../arena/sim.ts';
 import { defaultFieldPlan, normalizeFieldPlan, type FieldBattleOrders, type FieldBattleSetup } from '../regional/index.ts';
 
 export type ArenaPhase = 'setup' | 'battle' | 'result';
@@ -13,7 +14,8 @@ export type Speed = (typeof SPEEDS)[number];
 /** How many commanders each slot takes. */
 export const SLOT_SEATS: Record<Slot, number> = { center: 3, left: 1, right: 1, free1: 0, free2: 0 };
 
-const clonePlan = (plan: ArmyPlan[]): ArmyPlan[] => plan.map(p => ({ ...p, commanders: [...p.commanders] }));
+const clonePlan = (plan: ArmyPlan[]): ArmyPlan[] =>
+  plan.map(p => ({ ...p, gambit: p.gambit ?? defaultGambitFor(p.slot, p.kind), commanders: [...p.commanders] }));
 
 /** A campaign field battle: the world fixed the setup; the result goes back to it. */
 export interface CampaignBattle {
@@ -37,6 +39,8 @@ export class Arena {
   battle: Battle | null = null;
   speed: Speed = 1;
   campaign: CampaignBattle | null = null;
+  selectedCard: CardId | null = null;
+  selectedTarget = 'player-center';
 
   private timer: ReturnType<typeof setInterval> | null = null;
   private last = 0;
@@ -70,7 +74,7 @@ export class Arena {
   ): void {
     this.stopClock();
     this.campaign = { setup, finish, doneLabel, ...(delegate ? { delegate } : {}) };
-    this.plan = campaignPlan(setup);
+    this.plan = clonePlan(campaignPlan(setup));
     this.seed = setup.seed;
     this.terrainId = setup.terrainId;
     this.battle = null;
@@ -111,6 +115,12 @@ export class Arena {
 
   setKind(slot: Slot, kind: UnitKind): void { this.army(slot).kind = kind; this.onChange(); }
   setStance(slot: Slot, stance: Stance): void { this.army(slot).stance = stance; this.onChange(); }
+  setGambit(slot: Slot, gambit: GambitId): void {
+    const a = this.army(slot);
+    a.gambit = gambit;
+    a.stance = gambit === 'hold' || gambit === 'support' ? 'hold' : 'attack';
+    this.onChange();
+  }
   setPreset(id: string): void { if (!this.campaign && ENEMY_PRESETS.some(p => p.id === id)) this.presetId = id; this.onChange(); }
   setTerrain(id: string): void { if (!this.campaign && TERRAINS.some(t => t.id === id)) this.terrainId = id; this.onChange(); }
   setSeed(seed: number): void { if (!this.campaign && Number.isFinite(seed)) this.seed = Math.trunc(seed); }
@@ -153,13 +163,15 @@ export class Arena {
   private options(): BattleOptions {
     const setup = this.campaign?.setup;
     return setup
-      ? { terrain: setup.terrainId, roster: setup.roster, defenderBonus: setup.enemyBonus, attackerBonus: setup.playerBonus, bonds: setup.bonds }
-      : { terrain: this.terrainId };
+      ? { terrain: setup.terrainId, roster: setup.roster, defenderBonus: setup.enemyBonus, attackerBonus: setup.playerBonus, bonds: setup.bonds, tacticalCards: true, scouted: setup.scouted }
+      : { terrain: this.terrainId, tacticalCards: true, scouted: true };
   }
 
   start(): void {
     const plan = this.campaign ? normalizeFieldPlan(this.campaign.setup, this.plan) : clonePlan(this.plan);
     this.battle = createBattle(this.seed, plan, this.enemy, this.options());
+    this.selectedCard = null;
+    this.selectedTarget = 'player-center';
     this.phase = 'battle';
     this.speed = 1;
     this.startClock();
@@ -197,6 +209,43 @@ export class Arena {
     this.onChange();
   }
 
+  selectCard(cardId: CardId | null): void {
+    this.selectedCard = this.selectedCard === cardId ? null : cardId;
+    if (this.battle && this.selectedCard) {
+      const alive = this.battle.armies.find(a => a.id === this.selectedTarget && a.side === 'player' && a.status !== 'gone');
+      if (!alive) {
+        this.selectedTarget = this.battle.armies.find(a => a.side === 'player' && a.status !== 'gone')?.id ?? 'player-center';
+      }
+    }
+    this.onChange();
+  }
+
+  selectTarget(armyId: string): void {
+    this.selectedTarget = armyId;
+    this.onFrame();
+    this.onChange();
+  }
+
+  /** Clicking an allied regiment on the pixel battlefield selects it as the card target. */
+  pickArmyAt(fieldX: number, fieldY: number): void {
+    if (!this.battle || this.phase !== 'battle' || this.battle.crisis) return;
+    const hit = this.battle.armies
+      .filter(a => a.side === 'player' && a.status !== 'gone')
+      .map(a => ({ a, d: Math.hypot(a.x - fieldX, a.y - fieldY) }))
+      .filter(x => x.d <= 14)
+      .sort((p, q) => p.d - q.d)[0];
+    if (hit) this.selectTarget(hit.a.id);
+  }
+
+  playCard(): void {
+    if (!this.battle || !this.selectedCard) return;
+    if (playTacticCard(this.battle, this.selectedCard, this.selectedTarget)) {
+      this.selectedCard = null;
+      this.onFrame();
+      this.onChange();
+    }
+  }
+
   private startClock(): void {
     this.stopClock();
     this.last = performance.now();
@@ -219,6 +268,7 @@ export class Arena {
     const dt = Math.min(1, (now - this.last) / 1000);
     this.last = now;
     const hadCrisis = Boolean(b.crisis);
+    const hadTelegraph = b.tactics.telegraph?.id ?? 0;
     const logLength = b.log.length;
     if (!b.crisis && !b.result && this.speed > 0) {
       this.carry += dt * TICKS_PER_SECOND * this.speed;
@@ -234,7 +284,10 @@ export class Arena {
     }
     this.onFrame();
     // The panel (text, bars) refreshes a few times a second, and at once on news.
-    const news = Boolean(b.crisis) !== hadCrisis || b.log.length !== logLength || this.phase === 'result';
+    const news = Boolean(b.crisis) !== hadCrisis
+      || (b.tactics.telegraph?.id ?? 0) !== hadTelegraph
+      || b.log.length !== logLength
+      || this.phase === 'result';
     if (news || now - this.lastPanel > 400) {
       this.lastPanel = now;
       this.onChange();

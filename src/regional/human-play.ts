@@ -5,7 +5,7 @@ import { createEconomy } from './economy.ts';
 import { defaultFieldPlan } from './field-battle.ts';
 import type { MissionReport } from '../delegation/campaign.ts';
 import {
-  DEVELOP_COST, FEAST_COST, FEAST_UNREST, GIFT_COST, MAX_DEVELOPED, MAX_GOODWILL, mercenaries, reinforcement, TRUCE_COST, TRUCE_ROUNDS, TRIBUTE_AMOUNT, TRIBUTE_ROUNDS, OPENING_GRACE_ROUNDS, allianceBetween, alliesOf, atPeace, openingGrace, truceBetween, wouldAcceptAlliance, wouldAcceptTruce, wouldPayTribute, type TaxLevel,
+  DEVELOP_COST, FEAST_COST, FEAST_UNREST, GIFT_COST, MAX_DEVELOPED, MAX_GOODWILL, mercenaries, reinforcement, RATION_FOOD_COST, RELIEF_FOOD_COST, RELIEF_UNREST, SELL_FOOD_AMOUNT, SELL_FOOD_GOLD, TRUCE_COST, TRUCE_ROUNDS, TRIBUTE_AMOUNT, TRIBUTE_ROUNDS, OPENING_GRACE_ROUNDS, allianceBetween, alliesOf, atPeace, openingGrace, truceBetween, wouldAcceptAlliance, wouldAcceptTruce, wouldPayTribute, type TaxLevel,
 } from './economy.ts';
 import type {
   FactionId,
@@ -22,8 +22,10 @@ import {
   fieldModifiers,
   aiFieldOutcome,
   fieldOutcome,
+  grandFieldOutcome,
   recordBonds,
   recordExperience,
+  recordGrandOfficers,
   recordOfficers,
   runFieldBattle,
   type FieldBattleOrders,
@@ -1267,10 +1269,15 @@ export function executeHumanCommand(
     let tacticalModifiers = tacticalModifiersForHumanAttack(session, command);
     let field: ReturnType<typeof runFieldBattle> | undefined;
     let fieldSetup: FieldBattleSetup | undefined;
+    const grandResult = command.fieldBattle?.grand;
     if (command.fieldBattle) {
       fieldSetup = humanFieldBattleSetup(session);
-      field = runFieldBattle(fieldSetup, command.fieldBattle);
-      tacticalModifiers = fieldModifiers(fieldOutcome(field));
+      if (grandResult) {
+        tacticalModifiers = fieldModifiers(grandFieldOutcome(grandResult, 'attacker'));
+      } else {
+        field = runFieldBattle(fieldSetup, command.fieldBattle);
+        tacticalModifiers = fieldModifiers(fieldOutcome(field));
+      }
     }
     // Striking a realm during the opening grace ends it for that realm.
     const struck = defenderFor(world, { ...command, factionId: playerFactionId } as never)?.factionId ?? world.territories[command.targetTerritoryId]?.ownerFactionId;
@@ -1283,7 +1290,18 @@ export function executeHumanCommand(
       command.targetTerritoryId,
       tacticalModifiers,
     );
-    if (field && fieldSetup) {
+    if (grandResult && fieldSetup) {
+      const merit = recordGrandOfficers(world, playerFactionId, fieldSetup.forceCommanderId, grandResult);
+      recordExperience(world, [command.forceId, session.pendingBattleContact?.defenderForceId ?? '']);
+      fieldReport = {
+        winner: grandFieldOutcome(grandResult, 'attacker').winner,
+        draw: grandResult.winner === 'draw',
+        wounded: [],
+        leaderWounded: false,
+        merit,
+        lengthTicks: Math.max(15, Math.round(grandResult.seconds * 15)),
+      };
+    } else if (field && fieldSetup) {
       recordOfficers(world, playerFactionId, field, fieldSetup.forceCommanderId);
       hearGeneral(session, fieldSetup, command.fieldBattle!, field);
       recordBonds(world, playerFactionId, field);
@@ -1564,22 +1582,29 @@ export function resolveHumanDefense(session: HumanPlaySession, orders: FieldBatt
   const { world, playerFactionId } = session;
   const historyStartIndex = world.history.length;
   const setup = humanDefenseSetup(session);
-  const battle = runFieldBattle(setup, orders);
-  const outcome = fieldOutcome(battle, 'defender');
+  const grandResult = orders.grand;
+  const battle = grandResult ? undefined : runFieldBattle(setup, orders);
+  const outcome = grandResult ? grandFieldOutcome(grandResult, 'defender') : fieldOutcome(battle!, 'defender');
   const own = world.forces[defense.defenderForceId];
   const foe = world.forces[defense.attackerForceId];
   const ownStrengthBefore = own?.strength ?? 0;
   const attackerEstimateBefore = estimateObservedStrength(foe?.strength ?? 0);
   executeProposedCommand(world, defense.proposal, fieldModifiers(outcome));
   observeTerritoryForFaction(world, playerFactionId, defense.targetTerritoryId);
-  recordOfficers(world, playerFactionId, battle, setup.forceCommanderId);
-  hearGeneral(session, setup, orders, battle);
-  recordBonds(world, playerFactionId, battle);
+  let merit: Record<string, number> = {};
+  if (grandResult) {
+    merit = recordGrandOfficers(world, playerFactionId, setup.forceCommanderId, grandResult);
+  } else if (battle) {
+    recordOfficers(world, playerFactionId, battle, setup.forceCommanderId);
+    hearGeneral(session, setup, orders, battle);
+    recordBonds(world, playerFactionId, battle);
+    merit = { ...battle.merit };
+  }
   recordExperience(world, [defense.defenderForceId, defense.attackerForceId]);
   session.pendingDefense = undefined;
   const report: Omit<HumanDefenseResult, 'advance'> = {
     held: outcome.winner === 'defender',
-    draw: battle.result?.winner === 'draw',
+    draw: grandResult ? grandResult.winner === 'draw' : battle!.result?.winner === 'draw',
     territoryId: defense.targetTerritoryId,
     ownForceId: defense.defenderForceId,
     ownStrengthBefore,
@@ -1588,10 +1613,10 @@ export function resolveHumanDefense(session: HumanPlaySession, orders: FieldBatt
     attackerForceId: defense.attackerForceId,
     attackerEstimateBefore,
     attackerEstimateAfter: estimateObservedStrength(world.forces[defense.attackerForceId]?.strength ?? 0),
-    wounded: battle.wounded.filter(id => id !== setup.forceCommanderId),
-    leaderWounded: battle.wounded.includes(setup.forceCommanderId),
-    merit: { ...battle.merit },
-    lengthTicks: battle.tick,
+    wounded: grandResult ? [] : battle!.wounded.filter(id => id !== setup.forceCommanderId),
+    leaderWounded: grandResult ? false : battle!.wounded.includes(setup.forceCommanderId),
+    merit,
+    lengthTicks: grandResult ? Math.max(15, Math.round(grandResult.seconds * 15)) : battle!.tick,
   };
   const withEarlier = (rest: HumanAdvanceResult): HumanAdvanceResult => ({
     ...rest,
@@ -1731,6 +1756,45 @@ export function holdHumanFeast(session: HumanPlaySession, territoryId: Territory
   eco.territories[territoryId].unrest = Math.max(0, eco.territories[territoryId].unrest - FEAST_UNREST);
   (eco.feastedThisRound ??= []).push(territoryId);
   appendRegionalHistory(session.world, 'feast_held', { factionId: session.playerFactionId, territoryId });
+}
+
+/** Spend surplus food to calm unrest in an own territory. Once per territory per round. */
+export function reliefHumanTerritory(session: HumanPlaySession, territoryId: TerritoryId): void {
+  const t = playerTreasury(session);
+  const eco = session.world.economy!;
+  if (session.world.territories[territoryId]?.ownerFactionId !== session.playerFactionId) throw new RegionalCommandError('relief only in your own territory');
+  if (eco.relievedThisRound?.includes(territoryId)) throw new RegionalCommandError('already relieved this round');
+  if (t.food < RELIEF_FOOD_COST) throw new RegionalCommandError('not enough food');
+  t.food -= RELIEF_FOOD_COST;
+  eco.territories[territoryId].unrest = Math.max(0, eco.territories[territoryId].unrest - RELIEF_UNREST);
+  (eco.relievedThisRound ??= []).push(territoryId);
+  appendRegionalHistory(session.world, 'food_relief', { factionId: session.playerFactionId, territoryId });
+}
+
+/** Feed extra rations to an own force for +10% battle staying power this round. */
+export function rationHumanForce(session: HumanPlaySession, forceId: string): void {
+  const t = playerTreasury(session);
+  const eco = session.world.economy!;
+  const force = session.world.forces[forceId];
+  if (!force || force.factionId !== session.playerFactionId || force.status !== 'ready') throw new RegionalCommandError('ration only your own ready force');
+  if (eco.rationedForces?.includes(forceId)) throw new RegionalCommandError('already rationed this round');
+  if (t.food < RATION_FOOD_COST) throw new RegionalCommandError('not enough food');
+  t.food -= RATION_FOOD_COST;
+  (eco.rationedForces ??= []).push(forceId);
+  appendRegionalHistory(session.world, 'force_rationed', { factionId: session.playerFactionId, forceId });
+}
+
+/** Sell surplus grain for gold once per round. */
+export function sellHumanFood(session: HumanPlaySession): { food: number; gold: number } {
+  const t = playerTreasury(session);
+  const eco = session.world.economy!;
+  if (eco.soldFoodThisRound?.includes(session.playerFactionId)) throw new RegionalCommandError('already sold food this round');
+  if (t.food < SELL_FOOD_AMOUNT) throw new RegionalCommandError('not enough food');
+  t.food -= SELL_FOOD_AMOUNT;
+  t.gold += SELL_FOOD_GOLD;
+  (eco.soldFoodThisRound ??= []).push(session.playerFactionId);
+  appendRegionalHistory(session.world, 'food_sold', { factionId: session.playerFactionId, food: SELL_FOOD_AMOUNT, gold: SELL_FOOD_GOLD });
+  return { food: SELL_FOOD_AMOUNT, gold: SELL_FOOD_GOLD };
 }
 
 /** A battle handed to the officer: their report reaches the player, and what it showed goes into their record. */
