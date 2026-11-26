@@ -15,9 +15,13 @@ import {
   type Tag,
 } from '../arena/roster.ts';
 import { bondKey, createBattle, replay, runHeadless, terrainById, type Battle, type Input } from '../arena/sim.ts';
+import { computeBattleDifficultyTier, type BattleDifficultyTier } from '../arena/grand-battle.ts';
 import { counterattackControlPointKind, invasionControlPointKind, ownerBonusForBattle, type BattlePowerModifiers } from './battle.ts';
-import { RATION_BATTLE_BONUS } from './economy.ts';
+import { ALLY_FLANK_BONUS, PINCER_ATTACK_BONUS, RATION_BATTLE_BONUS, allyFlankSupport, effectiveTerritoryDefense, fortificationOf, isSabotaged, ownedTerritories, pincerSupport } from './economy.ts';
+import { factionTraitOf, type FactionUnitMods } from './faction-traits.ts';
+import { commanderPerkOf } from './commander-perks.ts';
 import { factionOfficers } from './faction-officers.ts';
+import { factionStatecraftMods } from './statecraft.ts';
 import { tacticalBattleSeed } from './battle-tactics.ts';
 import { CAMPAIGN_FACTION_CONTENT } from './campaign-content.ts';
 import { estimateObservedStrength } from './knowledge.ts';
@@ -52,8 +56,13 @@ export const WOUND_ROUNDS = 3;
 /** Field battles a force must come through before its men fight as veterans. */
 export const VETERAN_BATTLES = 2;
 
-export const isVeteranForce = (world: RegionalWorldState, forceId: string): boolean =>
-  (world.forceExperience?.[forceId] ?? 0) >= VETERAN_BATTLES;
+export const isVeteranForce = (world: RegionalWorldState, forceId: string): boolean => {
+  const force = world.forces[forceId];
+  const req = force
+    ? (commanderPerkOf(force.commanderId, world.commanders[force.commanderId]?.doctrine).veteranBattles ?? VETERAN_BATTLES)
+    : VETERAN_BATTLES;
+  return (world.forceExperience?.[forceId] ?? 0) >= req;
+};
 
 /** Share of the attacking force in each army. */
 export const ARMY_SHARE: Record<Slot, number> = { center: 0.3, left: 0.2, right: 0.2, free1: 0.15, free2: 0.15 };
@@ -95,14 +104,14 @@ export const campaignCommander = (world: RegionalWorldState, factionId: FactionI
   };
 };
 
-const terrainForTerritory = (name: string, territoryId: TerritoryId): string => {
+export const terrainForTerritory = (name: string, territoryId: TerritoryId): 'plain' | 'hills' | 'river' | 'woods' => {
   if (/산록|협곡|구릉|고원|광산|산악/.test(name)) return 'hills';
   if (/하곡|하류|연안|강|만|반도/.test(name)) return 'river';
   if (/숲|산림|삼림/.test(name)) return 'woods';
   if (/분지|평야|도시/.test(name)) return 'plain';
   let h = 0;
   for (const ch of territoryId) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
-  return ['plain', 'hills', 'river', 'woods'][h % 4];
+  return (['plain', 'hills', 'river', 'woods'] as const)[h % 4];
 };
 
 export interface FieldBattleSetup {
@@ -130,6 +139,25 @@ export interface FieldBattleSetup {
   bonds: Record<string, number>;
   enemyVeteran: boolean;
   enemyEstimate: number;
+  playerFactionId?: FactionId;
+  enemyFactionId?: FactionId;
+  enemyCommanderId?: string;
+  enemyCommanderName?: string;
+  playerAllySupport?: boolean;
+  enemyAllySupport?: boolean;
+  playerPincerSupport?: boolean;
+  enemyPincerSupport?: boolean;
+  territorySabotaged?: boolean;
+  territoryFortified?: number;
+  territoryDeveloped?: number;
+  enemyTier?: BattleDifficultyTier;
+  enemyTierReasons?: string[];
+  playerUnitMods?: FactionUnitMods;
+  enemyUnitMods?: FactionUnitMods;
+  playerTraitBonusLabel?: string;
+  enemyTraitBonusLabel?: string;
+  playerCommanderPerkLabel?: string;
+  enemyCommanderPerkLabel?: string;
 }
 
 const split = (strength: number): Record<Slot, number> => {
@@ -172,13 +200,55 @@ const buildSetup = (world: RegionalWorldState, playerFactionId: FactionId, input
   const controlPoint = counterattack
     ? counterattackControlPointKind(world, territory.id)
     : invasionControlPointKind(world, territory.id);
-  const bonus = ownerBonusForBattle(territory.defense, controlPoint);
+  const effDefense = effectiveTerritoryDefense(world, territory.id);
+  const bonus = ownerBonusForBattle(effDefense, controlPoint);
   const playerOwnsGround = territory.ownerFactionId === playerFactionId;
   const rationBonus = world.economy?.rationedForces?.includes(own.id) ? RATION_BATTLE_BONUS : 0;
+  const playerAllySupport = allyFlankSupport(world, playerFactionId, territory.id);
+  const enemyAllySupport = allyFlankSupport(world, foe.factionId, territory.id);
+  const playerPincerSupport = input.role === 'attacker' && pincerSupport(world, own.id, territory.id);
+  const enemyPincerSupport = input.role === 'defender' && pincerSupport(world, foe.id, territory.id);
+  const territorySabotaged = isSabotaged(world, territory.id);
+  const territoryFortified = fortificationOf(world, territory.id);
+  const territoryDeveloped = world.economy?.territories[territory.id]?.developed ?? 0;
+  const devHomeBonus = territoryDeveloped * 0.03;
+  const foeVeteran = isVeteranForce(world, foe.id);
+  const foeLand = ownedTerritories(world, foe.factionId).length;
+  const tierInfo = computeBattleDifficultyTier({
+    round: world.round,
+    territoryDeveloped,
+    territoryFortified,
+    enemyVeteran: foeVeteran,
+    enemyEmpireLand: foeLand,
+  });
+  const pTrait = factionTraitOf(playerFactionId);
+  const eTrait = factionTraitOf(foe.factionId);
+  const pTraitBonus = (input.role === 'attacker' ? (pTrait?.attackBonus ?? 0) : (pTrait?.defenseBonus ?? 0))
+    + (playerAllySupport ? (pTrait?.allyFlankExtra ?? 0) : 0)
+    + (playerPincerSupport ? (pTrait?.pincerExtra ?? 0) : 0);
+  const eTraitBonus = (input.role === 'defender' ? (eTrait?.attackBonus ?? 0) : (eTrait?.defenseBonus ?? 0))
+    + (enemyAllySupport ? (eTrait?.allyFlankExtra ?? 0) : 0)
+    + (enemyPincerSupport ? (eTrait?.pincerExtra ?? 0) : 0);
+  const pPerk = commanderPerkOf(own.commanderId, world.commanders[own.commanderId]?.doctrine);
+  const ePerk = commanderPerkOf(foe.commanderId, world.commanders[foe.commanderId]?.doctrine);
+  const pPerkBonus = input.role === 'attacker'
+    ? (pPerk.attackBonus ?? 0) + (effDefense > 0 ? (pPerk.siegeAttackBonus ?? 0) : 0) + (playerPincerSupport ? (pPerk.pincerBonus ?? 0) : 0)
+    : (pPerk.defenseBonus ?? 0);
+  const ePerkBonus = input.role === 'defender'
+    ? (ePerk.attackBonus ?? 0) + (effDefense > 0 ? (ePerk.siegeAttackBonus ?? 0) : 0) + (enemyPincerSupport ? (ePerk.pincerBonus ?? 0) : 0)
+    : (ePerk.defenseBonus ?? 0);
   const life = world.lives?.[`${playerFactionId}:${own.commanderId}`];
   // The battle is the real world: the officer's true skill counts, though no screen shows it.
   const force = { ...campaignCommander(world, playerFactionId, own.commanderId), ...(life ? { prowess: life.hidden.prowess } : {}) };
-  const roster = [force, ...factionOfficers(playerFactionId)];
+  const recruited = world.economy?.recruitedOfficers?.[playerFactionId] ?? [];
+  const seenRoster = new Set<string>([force.id]);
+  const roster: Commander[] = [force];
+  for (const c of [...factionOfficers(playerFactionId), ...recruited]) {
+    if (!seenRoster.has(c.id)) {
+      seenRoster.add(c.id);
+      roster.push(c);
+    }
+  }
   const report = world.knowledge[playerFactionId]?.enemyForceReports[foe.id];
   return {
     role: input.role,
@@ -190,13 +260,32 @@ const buildSetup = (world: RegionalWorldState, playerFactionId: FactionId, input
     unavailable: roster.filter(c => c.id !== force.id && isWounded(world, playerFactionId, c.id)).map(c => c.id),
     forceCommanderId: force.id,
     men: split(own.strength),
-    playerBonus: (playerOwnsGround ? bonus : 0) + rationBonus,
-    enemyBonus: playerOwnsGround ? 0 : bonus,
+    playerBonus: (playerOwnsGround ? bonus + devHomeBonus : 0) + rationBonus + (playerAllySupport ? ALLY_FLANK_BONUS : 0) + (playerPincerSupport ? PINCER_ATTACK_BONUS : 0) + pTraitBonus + pPerkBonus + factionStatecraftMods(world, playerFactionId).battleBonus,
+    enemyBonus: (playerOwnsGround ? 0 : bonus + devHomeBonus) + (enemyAllySupport ? ALLY_FLANK_BONUS : 0) + (enemyPincerSupport ? PINCER_ATTACK_BONUS : 0) + eTraitBonus + ePerkBonus,
     scouted: Boolean(report && world.round - report.observedAtRound <= 1),
     veteran: isVeteranForce(world, own.id),
     bonds: bondsOf(world, playerFactionId),
-    enemyVeteran: isVeteranForce(world, foe.id),
+    enemyVeteran: foeVeteran,
     enemyEstimate: input.enemyEstimate,
+    playerFactionId,
+    enemyFactionId: foe.factionId,
+    enemyCommanderId: foe.commanderId,
+    enemyCommanderName: CAMPAIGN_FACTION_CONTENT[foe.factionId]?.commanders[foe.commanderId]?.name ?? enemy.name,
+    ...(playerAllySupport ? { playerAllySupport: true } : {}),
+    ...(enemyAllySupport ? { enemyAllySupport: true } : {}),
+    ...(playerPincerSupport ? { playerPincerSupport: true } : {}),
+    ...(enemyPincerSupport ? { enemyPincerSupport: true } : {}),
+    ...(territorySabotaged ? { territorySabotaged: true } : {}),
+    ...(territoryFortified > 0 ? { territoryFortified } : {}),
+    ...(territoryDeveloped > 0 ? { territoryDeveloped } : {}),
+    enemyTier: tierInfo.tier,
+    ...(tierInfo.reasons.length ? { enemyTierReasons: tierInfo.reasons } : {}),
+    ...(pTrait?.unitMods ? { playerUnitMods: pTrait.unitMods } : {}),
+    ...(eTrait?.unitMods ? { enemyUnitMods: eTrait.unitMods } : {}),
+    ...(pTrait && (pTraitBonus > 0 || pTrait.unitMods) ? { playerTraitBonusLabel: `${pTrait.glyph} ${pTrait.name}` } : {}),
+    ...(eTrait && (eTraitBonus > 0 || eTrait.unitMods) ? { enemyTraitBonusLabel: `${eTrait.glyph} ${eTrait.name}` } : {}),
+    playerCommanderPerkLabel: `${pPerk.glyph} ${pPerk.name}`,
+    enemyCommanderPerkLabel: `${ePerk.glyph} ${ePerk.name}`,
   };
 };
 
@@ -362,13 +451,19 @@ export const grandFieldOutcome = (grand: GrandFieldResult, role: 'attacker' | 'd
     : { winner: grand.winner === 'enemy' ? 'attacker' : 'defender', attackerLossRate: foe, defenderLossRate: own };
 };
 
-/** Records merit for a Grand Battle (force commander + optional staff advisor). */
+export interface GrandOfficerOutcome {
+  merit: Record<string, number>;
+  wounded: string[];
+  leaderWounded: boolean;
+}
+
+/** Records merit, bonds, and realistic heavy-battle wounds for a Grand Battle. */
 export const recordGrandOfficers = (
   world: RegionalWorldState,
   factionId: FactionId,
   forceCommanderId: string,
   grand: GrandFieldResult,
-): Record<string, number> => {
+): GrandOfficerOutcome => {
   world.officers ??= {};
   const merit: Record<string, number> = {};
   const leadPoints = grand.winner === 'player' ? 3 : 1;
@@ -380,7 +475,25 @@ export const recordGrandOfficers = (
     const key = officerKey(factionId, id);
     world.officers[key] = { ...officerState(world, factionId, id), merit: officerState(world, factionId, id).merit + points };
   }
-  return merit;
+
+  // Record camaraderie bond between force commander and participating staff advisor
+  if (grand.staffId && grand.staffId !== forceCommanderId) {
+    world.bonds ??= {};
+    const bKey = `${factionId}:${bondKey(forceCommanderId, grand.staffId)}`;
+    world.bonds[bKey] = (world.bonds[bKey] ?? 0) + 1;
+  }
+
+  // Deterministic wound check on severe casualties or heavy defeat
+  const wounded: string[] = [];
+  const staffHeavyHit = grand.playerLossRate >= 0.34 || (grand.winner === 'enemy' && grand.playerLossRate >= 0.25);
+  if (grand.staffId && grand.staffId !== forceCommanderId && staffHeavyHit) {
+    const key = officerKey(factionId, grand.staffId);
+    world.officers[key] = { ...officerState(world, factionId, grand.staffId), woundedUntilRound: world.round + WOUND_ROUNDS };
+    wounded.push(grand.staffId);
+  }
+  const leaderWounded = grand.winner === 'enemy' && grand.playerLossRate >= 0.38;
+
+  return { merit, wounded, leaderWounded };
 };
 
 export const fieldModifiers = (outcome: FieldOutcome): BattlePowerModifiers => ({

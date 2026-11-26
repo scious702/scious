@@ -150,6 +150,32 @@ export const learnFromReport = (world: RegionalWorldState, factionId: FactionId,
   for (const text of report.observed) life.known.push({ kind: 'observed', text, true: true, learnedAt: world.round });
 };
 
+/** Records a concise observed battle memory for a direct 3-unit Grand Battle. */
+export const recordGrandObservation = (
+  world: RegionalWorldState,
+  factionId: FactionId,
+  commanderId: string,
+  territoryId: TerritoryId,
+  won: boolean,
+  draw: boolean,
+  lossRate: number,
+  leaderWounded: boolean,
+): void => {
+  const life = officerLife(world, factionId, commanderId);
+  if (!life) return;
+  const place = world.territories[territoryId]?.name.split(' · ').at(-1) ?? territoryId;
+  const summary = draw
+    ? `R${world.round} ${place}: 승부를 가리지 못하고 전선을 정리했다.`
+    : won
+      ? lossRate <= 0.16
+        ? `R${world.round} ${place}: 적은 손실로 적 전선을 깔끔하게 돌파했다.`
+        : `R${world.round} ${place}: 격전 끝에 승리를 거두었다.`
+      : leaderWounded
+        ? `R${world.round} ${place}: 선두에서 버티다 부상을 입고 물러섰다.`
+        : `R${world.round} ${place}: 적의 반격에 밀려 후퇴했다.`;
+  life.known.push({ kind: 'observed', text: summary, true: true, learnedAt: world.round });
+};
+
 // ---- couriers: a report takes as long as a rider to reach the court ----
 
 export interface Courier {

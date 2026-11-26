@@ -1,8 +1,8 @@
 // Start screen: title on the stage, campaign choices in the panel.
 import { WESTERN_FACTION_IDS } from '../../regional/western-space.ts';
-import { HUMAN_SCENARIOS } from '../../regional/index.ts';
+import { HUMAN_SCENARIOS, factionPrologueOf, factionTraitOf, storyCommanderOf } from '../../regional/index.ts';
 import type { FactionId, HumanScenarioId } from '../../regional/index.ts';
-import { emblem, factionColor } from '../art.ts';
+import { emblem, factionColor, portrait } from '../art.ts';
 import { createHumanScenarioWorld } from '../../regional/index.ts';
 import { WESTERN_V2_POLYGONS as WESTERN_MAP_POLYGONS } from '../../graphics/western-layout-v2.ts';
 import { BASE_DEFS, baseMapSvg } from '../map-base.ts';
@@ -63,14 +63,32 @@ export const setupFrame = (game: Game): Frame => {
             `<option value="${id}" ${id === setupForm.factionId ? 'selected' : ''}>${esc(factionName(id))}</option>`).join('')}</select></label>`,
       center: `${showError ? `<p class="message bad" role="alert">${esc(game.message)}</p>` : ''}
         <div class="detail-head">${emblem(setupForm.factionId)}<div><h2>${esc(factionName(setupForm.factionId))}</h2><small>${esc(factionSubtitle(setupForm.factionId))}</small></div></div>
-        <p>${esc(brief)}</p>
-        <p class="muted">${esc(scenario.subtitle)} · 승리 조건: ${esc(scenario.victoryRule.description)}</p>`,
+        ${(() => { const tr = factionTraitOf(setupForm.factionId); return tr ? `<p class="message"><b>${tr.glyph} 고유 특성 · ${esc(tr.name)}</b> — ${esc(tr.summary)}</p>` : ''; })()}
+        ${(() => {
+          const fid = setupForm.factionId;
+          const vId = `${fid}_vanguard_commander`;
+          const gId = `${fid}_guard_commander`;
+          const v = storyCommanderOf(vId);
+          const g = storyCommanderOf(gId);
+          const pro = factionPrologueOf(fid);
+          if (!v || !g) return `<p>${esc(brief)}</p>`;
+          return `<div class="setup-duo">
+            ${pro ? `<div class="setup-duo-head"><b>${esc(pro.chapterTitle)}</b><small>${esc(pro.duoTag)}</small></div>` : ''}
+            <div class="setup-duo-grid">
+              <div class="setup-hero">${portrait(fid, vId, v.name, 'sm')}<div><b>${esc(v.name)}</b> <small class="hero-ep">${esc(v.epithet)} · 선봉장</small><p>${esc(v.oneLine)}</p></div></div>
+              <div class="setup-hero">${portrait(fid, gId, g.name, 'sm')}<div><b>${esc(g.name)}</b> <small class="hero-ep">${esc(g.epithet)} · 수비장</small><p>${esc(g.oneLine)}</p></div></div>
+            </div>
+          </div>`;
+        })()}
+        <p class="muted">${esc(scenario.subtitle)} · 승리 조건: ${esc(scenario.victoryRule.description)}</p>
+        <p class="muted">⚔ 전쟁을 시작하면 즉위 직후 일어난 <b>내부 반란 진압전(전투 튜토리얼)</b>으로 바로 돌입하며, 승리 후 전략 시뮬레이션 지도로 이동합니다.</p>`,
       right: `<label>전쟁 시드 <input data-change="setup-seed" type="number" step="1" value="${setupForm.seed}"></label>
         <div class="orders">
-          <button class="primary big" data-act="start">전쟁 시작</button>
+          <button class="primary big" data-act="start">⚔ 전쟁 시작</button>
           <button data-act="load" ${game.hasSave ? '' : 'disabled'}>저장된 전황 불러오기</button>
+          <button data-act="combat-tutorial-open">⚔ 내부 반란 진압 튜토리얼 (전투 연습)</button>
           <button data-act="del-open">첫 위임 — 장군에게 맡기고 보고를 기다린다</button>
-          <button data-act="arena-open">전투 시험장 (새 실시간 전투)</button>
+          <button data-act="arena-open">전투 시험장 (자유 모의전)</button>
         </div>`,
     },
     overlay: modalOverlay(game),

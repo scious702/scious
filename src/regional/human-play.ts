@@ -1,12 +1,18 @@
 import type { ProposedCommand } from './ai.ts';
-import { createCourts, createOfficerLives, delegateFieldBattle, delegatedReport, officerLife, sendCourier, type Courier } from './officer-lives.ts';
+import { createCourts, createOfficerLives, delegateFieldBattle, delegatedReport, officerLife, recordGrandObservation, sendCourier, type Courier } from './officer-lives.ts';
 import { applyLayoutV2, establishMazeCity } from './maze-city.ts';
 import { createEconomy } from './economy.ts';
 import { defaultFieldPlan } from './field-battle.ts';
 import type { MissionReport } from '../delegation/campaign.ts';
 import {
-  DEVELOP_COST, FEAST_COST, FEAST_UNREST, GIFT_COST, MAX_DEVELOPED, MAX_GOODWILL, mercenaries, reinforcement, RATION_FOOD_COST, RELIEF_FOOD_COST, RELIEF_UNREST, SELL_FOOD_AMOUNT, SELL_FOOD_GOLD, TRUCE_COST, TRUCE_ROUNDS, TRIBUTE_AMOUNT, TRIBUTE_ROUNDS, OPENING_GRACE_ROUNDS, allianceBetween, alliesOf, atPeace, openingGrace, truceBetween, wouldAcceptAlliance, wouldAcceptTruce, wouldPayTribute, type TaxLevel,
+  ALLY_AID_COOLDOWN, ALLY_AID_FOOD, ALLY_AID_GOLD, ALLY_SEND_AMOUNT, appeaseRebellion, BETRAYAL_INFAMY, CAPTIVE_RANSOM_MIN, CAPTIVE_RELEASE_INFAMY, captiveRecruitCostFor, checkTerritoryPacified, developCostFor, FEAST_COST, FEAST_UNREST, fortifyCostFor, giftCostFor, JOINT_WAR_COST, JOINT_WAR_ROUNDS, MAX_DEVELOPED, MAX_FORTIFIED, MAX_GOODWILL, MAX_INFAMY, maybeCaptureEnemyOfficer, mercenaries, ownedTerritories, pendingRebellionsFor, reinforcement, rationCostFor, RELIEF_FOOD_COST, RELIEF_UNREST, resolveRebellionOutcome, sabotageCostFor, SABOTAGE_ROUNDS, SABOTAGE_UNREST, SELL_FOOD_AMOUNT, SELL_FOOD_GOLD, syncConqueredTerritories, syncEmpireScale, TRUCE_COST, TRUCE_ROUNDS, TRIBUTE_AMOUNT, TRIBUTE_ROUNDS, OPENING_GRACE_ROUNDS, allianceBetween, alliesOf, atPeace, openingGrace, truceBetween, wouldAcceptAlliance, wouldAcceptTruce, wouldPayTribute, type CaptiveOfficer, type DiplomaticOffer, type PendingRebellion, type TaxLevel,
 } from './economy.ts';
+import {
+  COURT_OFFICE_IDS, EDICT_DURATION_ROUNDS, EDICT_IDS, TERRITORY_FOCUS_IDS, courtCandidatesFor, factionStatecraftMods, type CourtOfficeId, type NationalEdictId, type TerritoryFocusId,
+} from './statecraft.ts';
+import {
+  HERO_SCOUT_COST, toCommander, visitingWanderingHeroes, wanderingHeroById, type WanderingHero,
+} from './wandering-heroes.ts';
 import type {
   FactionId,
   ForceState,
@@ -153,6 +159,7 @@ export interface HumanTerritoryView {
     attackerFactionId: FactionId;
     depth: number;
     totalControlPoints: number;
+    entryTerritoryId?: TerritoryId;
   };
 }
 
@@ -264,6 +271,7 @@ export interface HumanCommandResult {
     }[];
     clearedForceIds: string[];
   };
+  capturedOfficer?: { id: string; name: string; originFactionId: FactionId };
 }
 
 const tacticalModifiersForHumanAttack = (
@@ -941,6 +949,7 @@ export function buildHumanPlayView(session: HumanPlaySession): HumanPlayView {
               attackerFactionId: territory.activeFront.attackerFactionId,
               depth: territory.activeFront.depth,
               totalControlPoints: territory.controlPoints.length,
+              entryTerritoryId: territory.activeFront.entryTerritoryId,
             }
           : null,
       }))
@@ -1262,6 +1271,7 @@ export function executeHumanCommand(
   let fieldReport: HumanCommandResult['fieldBattle'];
   let scoutObservation: HumanCommandResult['scoutObservation'];
   let opponentObservationAfter: HumanCommandResult['opponentObservationAfter'];
+  let capturedOfficer: HumanCommandResult['capturedOfficer'];
   if(command.kind==='RECRUIT'){
     if(!command.recruitmentMode)throw new RegionalCommandError('RECRUIT requires recruitment mode');
     recruitWesternForce(world,command.forceId,command.targetTerritoryId,command.recruitmentMode);outcome='recruited';
@@ -1291,14 +1301,24 @@ export function executeHumanCommand(
       tacticalModifiers,
     );
     if (grandResult && fieldSetup) {
-      const merit = recordGrandOfficers(world, playerFactionId, fieldSetup.forceCommanderId, grandResult);
+      const grandOfficers = recordGrandOfficers(world, playerFactionId, fieldSetup.forceCommanderId, grandResult);
+      recordGrandObservation(
+        world,
+        playerFactionId,
+        fieldSetup.forceCommanderId,
+        command.targetTerritoryId,
+        grandResult.winner === 'player',
+        grandResult.winner === 'draw',
+        grandResult.playerLossRate,
+        grandOfficers.leaderWounded,
+      );
       recordExperience(world, [command.forceId, session.pendingBattleContact?.defenderForceId ?? '']);
       fieldReport = {
         winner: grandFieldOutcome(grandResult, 'attacker').winner,
         draw: grandResult.winner === 'draw',
-        wounded: [],
-        leaderWounded: false,
-        merit,
+        wounded: grandOfficers.wounded,
+        leaderWounded: grandOfficers.leaderWounded,
+        merit: grandOfficers.merit,
         lengthTicks: Math.max(15, Math.round(grandResult.seconds * 15)),
       };
     } else if (field && fieldSetup) {
@@ -1326,6 +1346,28 @@ export function executeHumanCommand(
         estimatedStrength: opponentAfter ? estimateObservedStrength(opponentAfter.strength) : 0,
         status: opponentAfter?.status ?? 'destroyed',
       };
+      if (outcome === 'battle_win_or_advance' && world.economy) {
+        const decisive = !opponentAfter || opponentAfter.status !== 'ready' || Boolean(grandResult && grandResult.enemyLossRate >= 0.35);
+        const cap = maybeCaptureEnemyOfficer(
+          world,
+          playerFactionId,
+          force.commanderId,
+          result.battle.defenderFactionId,
+          command.targetTerritoryId,
+          `atk:${command.forceId}:${world.history.length}`,
+          decisive,
+        );
+        if (cap) {
+          capturedOfficer = { id: cap.id, name: cap.officer.name, originFactionId: cap.originFactionId };
+          appendRegionalHistory(world, 'economy_event', {
+            factionId: playerFactionId,
+            kind: 'officer_captured',
+            territoryId: command.targetTerritoryId,
+            partner: cap.originFactionId,
+            officer: cap.officer.name,
+          });
+        }
+      }
       observeTerritoryForFaction(world, playerFactionId, command.targetTerritoryId);
     } else {
       outcome = 'unopposed_advance';
@@ -1366,6 +1408,7 @@ export function executeHumanCommand(
     outcome = 'withdrawn';
   }
 
+  syncConqueredTerritories(world);
   const target = world.territories[command.targetTerritoryId];
   return {
     kind: command.kind,
@@ -1379,6 +1422,7 @@ export function executeHumanCommand(
     ...(opponentObservationAfter ? { opponentObservationAfter } : {}),
     ...(scoutObservation ? { scoutObservation } : {}),
     ...(fieldReport ? { fieldBattle: fieldReport } : {}),
+    ...(capturedOfficer ? { capturedOfficer } : {}),
   };
 }
 
@@ -1571,6 +1615,7 @@ export interface HumanDefenseResult {
   leaderWounded: boolean;
   merit: Record<string, number>;
   lengthTicks: number;
+  capturedOfficer?: { id: string; name: string; originFactionId: FactionId };
   /** The rest of the enemy turns after the battle. */
   advance: HumanAdvanceResult;
 }
@@ -1592,8 +1637,23 @@ export function resolveHumanDefense(session: HumanPlaySession, orders: FieldBatt
   executeProposedCommand(world, defense.proposal, fieldModifiers(outcome));
   observeTerritoryForFaction(world, playerFactionId, defense.targetTerritoryId);
   let merit: Record<string, number> = {};
+  let grandWounded: string[] = [];
+  let grandLeaderWounded = false;
   if (grandResult) {
-    merit = recordGrandOfficers(world, playerFactionId, setup.forceCommanderId, grandResult);
+    const grandOfficers = recordGrandOfficers(world, playerFactionId, setup.forceCommanderId, grandResult);
+    merit = grandOfficers.merit;
+    grandWounded = grandOfficers.wounded;
+    grandLeaderWounded = grandOfficers.leaderWounded;
+    recordGrandObservation(
+      world,
+      playerFactionId,
+      setup.forceCommanderId,
+      defense.targetTerritoryId,
+      grandResult.winner === 'player',
+      grandResult.winner === 'draw',
+      grandResult.playerLossRate,
+      grandOfficers.leaderWounded,
+    );
   } else if (battle) {
     recordOfficers(world, playerFactionId, battle, setup.forceCommanderId);
     hearGeneral(session, setup, orders, battle);
@@ -1601,6 +1661,30 @@ export function resolveHumanDefense(session: HumanPlaySession, orders: FieldBatt
     merit = { ...battle.merit };
   }
   recordExperience(world, [defense.defenderForceId, defense.attackerForceId]);
+  let capturedOfficer: HumanDefenseResult['capturedOfficer'];
+  if (outcome.winner === 'defender' && world.economy) {
+    const foeAfter = world.forces[defense.attackerForceId];
+    const decisive = !foeAfter || foeAfter.status !== 'ready' || outcome.attackerLossRate >= 0.35;
+    const cap = maybeCaptureEnemyOfficer(
+      world,
+      playerFactionId,
+      setup.forceCommanderId,
+      defense.attackerFactionId,
+      defense.targetTerritoryId,
+      `def:${defense.defenderForceId}:${world.history.length}`,
+      decisive,
+    );
+    if (cap) {
+      capturedOfficer = { id: cap.id, name: cap.officer.name, originFactionId: cap.originFactionId };
+      appendRegionalHistory(world, 'economy_event', {
+        factionId: playerFactionId,
+        kind: 'officer_captured',
+        territoryId: defense.targetTerritoryId,
+        partner: cap.originFactionId,
+        officer: cap.officer.name,
+      });
+    }
+  }
   session.pendingDefense = undefined;
   const report: Omit<HumanDefenseResult, 'advance'> = {
     held: outcome.winner === 'defender',
@@ -1613,10 +1697,11 @@ export function resolveHumanDefense(session: HumanPlaySession, orders: FieldBatt
     attackerForceId: defense.attackerForceId,
     attackerEstimateBefore,
     attackerEstimateAfter: estimateObservedStrength(world.forces[defense.attackerForceId]?.strength ?? 0),
-    wounded: grandResult ? [] : battle!.wounded.filter(id => id !== setup.forceCommanderId),
-    leaderWounded: grandResult ? false : battle!.wounded.includes(setup.forceCommanderId),
+    wounded: grandResult ? grandWounded : battle!.wounded.filter(id => id !== setup.forceCommanderId),
+    leaderWounded: grandResult ? grandLeaderWounded : battle!.wounded.includes(setup.forceCommanderId),
     merit,
     lengthTicks: grandResult ? Math.max(15, Math.round(grandResult.seconds * 15)) : battle!.tick,
+    ...(capturedOfficer ? { capturedOfficer } : {}),
   };
   const withEarlier = (rest: HumanAdvanceResult): HumanAdvanceResult => ({
     ...rest,
@@ -1674,7 +1759,7 @@ export function developHumanTerritory(session: HumanPlaySession, territoryId: Te
   if (holding.developed >= MAX_DEVELOPED) throw new RegionalCommandError('territory fully developed');
   if (holding.unrest >= 60) throw new RegionalCommandError('too restless to develop');
   if (eco.developedThisRound.includes(territoryId)) throw new RegionalCommandError('already developed this round');
-  const cost = DEVELOP_COST[holding.developed];
+  const cost = developCostFor(session.playerFactionId, holding.developed, session.world.round, session.world);
   if (t.gold < cost) throw new RegionalCommandError('not enough gold');
   t.gold -= cost;
   holding.developed += 1;
@@ -1738,15 +1823,16 @@ export function sendHumanGift(session: HumanPlaySession, factionId: FactionId): 
   const goodwill = (world.economy!.goodwill ??= {});
   const key = `${playerFactionId}>${factionId}`;
   if ((goodwill[key] ?? 0) >= MAX_GOODWILL) throw new RegionalCommandError('goodwill already full');
-  if (t.gold < GIFT_COST) throw new RegionalCommandError('not enough gold');
-  t.gold -= GIFT_COST;
+  const cost = giftCostFor(playerFactionId, world);
+  if (t.gold < cost) throw new RegionalCommandError('not enough gold');
+  t.gold -= cost;
   goodwill[key] = (goodwill[key] ?? 0) + 1;
   appendRegionalHistory(world, 'gift_sent', { factionId: playerFactionId, partnerFactionId: factionId });
   return goodwill[key];
 }
 
 /** Hold a feast in an own territory: unrest falls at once. Once per territory per round. */
-export function holdHumanFeast(session: HumanPlaySession, territoryId: TerritoryId): void {
+export function holdHumanFeast(session: HumanPlaySession, territoryId: TerritoryId): boolean {
   const t = playerTreasury(session);
   const eco = session.world.economy!;
   if (session.world.territories[territoryId]?.ownerFactionId !== session.playerFactionId) throw new RegionalCommandError('feast only in your own territory');
@@ -1754,12 +1840,15 @@ export function holdHumanFeast(session: HumanPlaySession, territoryId: Territory
   if (t.gold < FEAST_COST) throw new RegionalCommandError('not enough gold');
   t.gold -= FEAST_COST;
   eco.territories[territoryId].unrest = Math.max(0, eco.territories[territoryId].unrest - FEAST_UNREST);
+  const pacified = checkTerritoryPacified(eco.territories[territoryId]);
   (eco.feastedThisRound ??= []).push(territoryId);
   appendRegionalHistory(session.world, 'feast_held', { factionId: session.playerFactionId, territoryId });
+  if (pacified) appendRegionalHistory(session.world, 'economy_event', { factionId: session.playerFactionId, kind: 'pacified', territoryId });
+  return pacified;
 }
 
 /** Spend surplus food to calm unrest in an own territory. Once per territory per round. */
-export function reliefHumanTerritory(session: HumanPlaySession, territoryId: TerritoryId): void {
+export function reliefHumanTerritory(session: HumanPlaySession, territoryId: TerritoryId): boolean {
   const t = playerTreasury(session);
   const eco = session.world.economy!;
   if (session.world.territories[territoryId]?.ownerFactionId !== session.playerFactionId) throw new RegionalCommandError('relief only in your own territory');
@@ -1767,8 +1856,11 @@ export function reliefHumanTerritory(session: HumanPlaySession, territoryId: Ter
   if (t.food < RELIEF_FOOD_COST) throw new RegionalCommandError('not enough food');
   t.food -= RELIEF_FOOD_COST;
   eco.territories[territoryId].unrest = Math.max(0, eco.territories[territoryId].unrest - RELIEF_UNREST);
+  const pacified = checkTerritoryPacified(eco.territories[territoryId]);
   (eco.relievedThisRound ??= []).push(territoryId);
   appendRegionalHistory(session.world, 'food_relief', { factionId: session.playerFactionId, territoryId });
+  if (pacified) appendRegionalHistory(session.world, 'economy_event', { factionId: session.playerFactionId, kind: 'pacified', territoryId });
+  return pacified;
 }
 
 /** Feed extra rations to an own force for +10% battle staying power this round. */
@@ -1778,8 +1870,9 @@ export function rationHumanForce(session: HumanPlaySession, forceId: string): vo
   const force = session.world.forces[forceId];
   if (!force || force.factionId !== session.playerFactionId || force.status !== 'ready') throw new RegionalCommandError('ration only your own ready force');
   if (eco.rationedForces?.includes(forceId)) throw new RegionalCommandError('already rationed this round');
-  if (t.food < RATION_FOOD_COST) throw new RegionalCommandError('not enough food');
-  t.food -= RATION_FOOD_COST;
+  const foodCost = rationCostFor(session.playerFactionId, session.world);
+  if (t.food < foodCost) throw new RegionalCommandError('not enough food');
+  t.food -= foodCost;
   (eco.rationedForces ??= []).push(forceId);
   appendRegionalHistory(session.world, 'force_rationed', { factionId: session.playerFactionId, forceId });
 }
@@ -1925,15 +2018,70 @@ export function proposeHumanAlliance(session: HumanPlaySession, factionId: Facti
   return accepted;
 }
 
-/** Break an alliance. Every court hears of it: goodwill toward the player falls everywhere. */
+/** Break an alliance. Every court hears of it: goodwill falls everywhere and betrayal infamy lingers. */
 export function breakHumanAlliance(session: HumanPlaySession, factionId: FactionId): void {
   diplomacyTarget(session, factionId);
   const { world, playerFactionId } = session;
   const eco = world.economy!;
   if (!allianceBetween(world, playerFactionId, factionId)) throw new RegionalCommandError('not allied');
   eco.alliances = (eco.alliances ?? []).filter(x => !((x.a === playerFactionId && x.b === factionId) || (x.a === factionId && x.b === playerFactionId)));
+  eco.jointWars = (eco.jointWars ?? []).filter(j => !(j.requester === playerFactionId && j.ally === factionId));
   for (const key of Object.keys(eco.goodwill ?? {})) if (key.startsWith(`${playerFactionId}>`)) eco.goodwill![key] = Math.max(0, eco.goodwill![key] - 1);
+  eco.infamy ??= {};
+  eco.infamy[playerFactionId] = Math.min(MAX_INFAMY, (eco.infamy[playerFactionId] ?? 0) + BETRAYAL_INFAMY);
   appendRegionalHistory(world, 'alliance_broken', { factionId: playerFactionId, partnerFactionId: factionId });
+}
+
+/** Direct an ally to focus its armies against a chosen enemy for JOINT_WAR_ROUNDS rounds. */
+export function requestHumanJointWar(session: HumanPlaySession, allyId: FactionId, targetId: FactionId): void {
+  const t = diplomacyTarget(session, allyId);
+  const { world, playerFactionId } = session;
+  const eco = world.economy!;
+  if (!allianceBetween(world, playerFactionId, allyId)) throw new RegionalCommandError('not allied');
+  if (!world.factions[targetId] || targetId === playerFactionId || targetId === allyId || ownedTerritories(world, targetId).length === 0) {
+    throw new RegionalCommandError('invalid joint war target');
+  }
+  if (atPeace(world, allyId, targetId)) throw new RegionalCommandError('ally is at peace with target');
+  if (t.gold < JOINT_WAR_COST) throw new RegionalCommandError('not enough gold');
+  t.gold -= JOINT_WAR_COST;
+  eco.jointWars = (eco.jointWars ?? []).filter(j => !(j.requester === playerFactionId && j.ally === allyId));
+  eco.jointWars.push({ requester: playerFactionId, ally: allyId, target: targetId, untilRound: world.round + JOINT_WAR_ROUNDS });
+  appendRegionalHistory(world, 'economy_event', { factionId: playerFactionId, kind: 'joint_war_called', partner: allyId, against: targetId });
+}
+
+/** Ask an ally for emergency gold or food. Returns transferred amount (0 if ally lacks surplus). */
+export function requestHumanAllyAid(session: HumanPlaySession, allyId: FactionId, resource: 'gold' | 'food'): number {
+  const mine = diplomacyTarget(session, allyId);
+  const { world, playerFactionId } = session;
+  const eco = world.economy!;
+  if (!allianceBetween(world, playerFactionId, allyId)) throw new RegionalCommandError('not allied');
+  const key = `${playerFactionId}>${allyId}`;
+  if ((eco.aidCooldown?.[key] ?? 0) > world.round) throw new RegionalCommandError('aid on cooldown');
+  const theirs = eco.factions[allyId];
+  const amount = resource === 'gold' ? ALLY_AID_GOLD : ALLY_AID_FOOD;
+  const reserve = resource === 'gold' ? 200 : 150;
+  if (!theirs || theirs[resource] < amount + reserve) return 0;
+  theirs[resource] -= amount;
+  mine[resource] += amount;
+  (eco.aidCooldown ??= {})[key] = world.round + ALLY_AID_COOLDOWN;
+  appendRegionalHistory(world, 'ally_aid_received', { factionId: playerFactionId, partnerFactionId: allyId, resource, amount });
+  return amount;
+}
+
+/** Send gold or food to an ally to bolster their war effort and build goodwill. */
+export function sendHumanAllyAid(session: HumanPlaySession, allyId: FactionId, resource: 'gold' | 'food'): number {
+  const mine = diplomacyTarget(session, allyId);
+  const { world, playerFactionId } = session;
+  const eco = world.economy!;
+  if (!allianceBetween(world, playerFactionId, allyId)) throw new RegionalCommandError('not allied');
+  if (mine[resource] < ALLY_SEND_AMOUNT) throw new RegionalCommandError(resource === 'gold' ? 'not enough gold' : 'not enough food');
+  const theirs = eco.factions[allyId];
+  mine[resource] -= ALLY_SEND_AMOUNT;
+  if (theirs) theirs[resource] += ALLY_SEND_AMOUNT;
+  const key = `${playerFactionId}>${allyId}`;
+  (eco.goodwill ??= {})[key] = Math.min(MAX_GOODWILL, (eco.goodwill[key] ?? 0) + 1);
+  appendRegionalHistory(world, 'ally_aid_sent', { factionId: playerFactionId, partnerFactionId: allyId, resource, amount: ALLY_SEND_AMOUNT });
+  return ALLY_SEND_AMOUNT;
 }
 
 /** Demand tribute from a weaker realm. If it pays, it buys peace for the tribute's term; if not, its goodwill is gone. */
@@ -1991,6 +2139,311 @@ export function answerTributeDemand(session: HumanPlaySession, from: FactionId, 
     eco.truces.push({ a: playerFactionId, b: from, untilRound: world.round + TRIBUTE_ROUNDS });
   } else if (eco.goodwill) delete eco.goodwill[`${playerFactionId}>${from}`];
   appendRegionalHistory(world, 'tribute_demand_answered', { factionId: playerFactionId, partnerFactionId: from, paid: pay });
+}
+
+/** Proactive diplomatic offers from AI realms waiting for the player's answer this round. */
+export function pendingDiplomaticOffers(session: HumanPlaySession): DiplomaticOffer[] {
+  return (session.world.economy?.offers ?? []).filter(o => o.to === session.playerFactionId && o.round === session.world.round);
+}
+
+/** Accept or decline an AI envoy's peace, alliance, or joint-war offer. */
+export function answerDiplomaticOffer(session: HumanPlaySession, offerId: string, accept: boolean): DiplomaticOffer {
+  const mine = playerTreasury(session);
+  const { world, playerFactionId } = session;
+  const eco = world.economy!;
+  const offer = (eco.offers ?? []).find(o => o.id === offerId && o.to === playerFactionId);
+  if (!offer) throw new RegionalCommandError('no such offer');
+  eco.offers = eco.offers!.filter(o => o !== offer);
+  const theirs = eco.factions[offer.from];
+  if (accept) {
+    if (offer.kind === 'peace_offer') {
+      const paid = Math.min(theirs?.gold ?? 0, offer.gold ?? 0);
+      if (theirs) theirs.gold -= paid;
+      mine.gold += paid;
+      if (!atPeace(world, playerFactionId, offer.from)) {
+        eco.truces.push({ a: playerFactionId, b: offer.from, untilRound: world.round + TRUCE_ROUNDS });
+      }
+    } else if (offer.kind === 'alliance_offer') {
+      if (!allianceBetween(world, playerFactionId, offer.from)) {
+        (eco.alliances ??= []).push({ a: playerFactionId, b: offer.from, sinceRound: world.round });
+        eco.truces = eco.truces.filter(t => !((t.a === playerFactionId && t.b === offer.from) || (t.a === offer.from && t.b === playerFactionId)));
+        if (eco.goodwill) delete eco.goodwill[`${playerFactionId}>${offer.from}`];
+      }
+    } else if (offer.kind === 'joint_war_offer') {
+      const paid = Math.min(theirs?.gold ?? 0, offer.gold ?? 0);
+      if (theirs) theirs.gold -= paid;
+      mine.gold += paid;
+      const key = `${playerFactionId}>${offer.from}`;
+      (eco.goodwill ??= {})[key] = Math.min(MAX_GOODWILL, (eco.goodwill[key] ?? 0) + 1);
+      if (offer.target && allianceBetween(world, playerFactionId, offer.from)) {
+        eco.jointWars = (eco.jointWars ?? []).filter(j => !(j.requester === playerFactionId && j.ally === offer.from));
+        eco.jointWars.push({ requester: playerFactionId, ally: offer.from, target: offer.target, untilRound: world.round + JOINT_WAR_ROUNDS });
+      }
+    }
+  } else if (offer.kind === 'joint_war_offer' && eco.goodwill) {
+    const key = `${playerFactionId}>${offer.from}`;
+    if (eco.goodwill[key]) eco.goodwill[key] = Math.max(0, eco.goodwill[key] - 1);
+  }
+  appendRegionalHistory(world, 'diplomatic_offer_answered', { factionId: playerFactionId, partnerFactionId: offer.from, kind: offer.kind, accepted: accept });
+  return offer;
+}
+
+/** Reinforce a friendly territory's walls/fortifications (+8% defense per level, max 2). */
+export function fortifyHumanTerritory(session: HumanPlaySession, territoryId: TerritoryId): number {
+  const t = playerTreasury(session);
+  const { world, playerFactionId } = session;
+  const territory = world.territories[territoryId];
+  if (!territory || territory.ownerFactionId !== playerFactionId) throw new RegionalCommandError('fortify only your own territory');
+  if (territory.activeFront) throw new RegionalCommandError('cannot fortify active front');
+  const eco = world.economy!;
+  const h = eco.territories[territoryId];
+  const cur = h.fortified ?? 0;
+  if (cur >= MAX_FORTIFIED) throw new RegionalCommandError('fully fortified');
+  if (eco.fortifiedThisRound?.includes(territoryId)) throw new RegionalCommandError('already fortified this round');
+  const cost = fortifyCostFor(playerFactionId, cur);
+  if (t.gold < cost) throw new RegionalCommandError('not enough gold');
+  t.gold -= cost;
+  h.fortified = cur + 1;
+  (eco.fortifiedThisRound ??= []).push(territoryId);
+  appendRegionalHistory(world, 'economy_event', { factionId: playerFactionId, kind: 'fortify', territoryId });
+  return h.fortified;
+}
+
+/** Infiltrate a bordering hostile territory: spike unrest (+25), weaken defenses (-12% for 2 rounds), and refresh intel. */
+export function sabotageHumanTerritory(session: HumanPlaySession, territoryId: TerritoryId): { unrestAfter: number; observedForces: number } {
+  const t = playerTreasury(session);
+  const { world, playerFactionId } = session;
+  const territory = world.territories[territoryId];
+  if (!territory || territory.ownerFactionId === playerFactionId) throw new RegionalCommandError('sabotage only enemy territory');
+  if (atPeace(world, playerFactionId, territory.ownerFactionId)) throw new RegionalCommandError('cannot sabotage peace partner');
+  const borders = territory.adjacentTerritoryIds.some(adj => world.territories[adj]?.ownerFactionId === playerFactionId);
+  if (!borders) throw new RegionalCommandError('sabotage target must border your land');
+  const eco = world.economy!;
+  if (eco.sabotagedThisRound?.includes(playerFactionId)) throw new RegionalCommandError('already sabotaged this round');
+  const cost = sabotageCostFor(playerFactionId, world);
+  if (t.gold < cost) throw new RegionalCommandError('not enough gold');
+  t.gold -= cost;
+  (eco.sabotagedThisRound ??= []).push(playerFactionId);
+  const h = eco.territories[territoryId];
+  const bonusUnrest = factionStatecraftMods(world, playerFactionId).sabotageUnrestBonus;
+  h.unrest = Math.min(100, h.unrest + SABOTAGE_UNREST + bonusUnrest);
+  h.sabotagedUntilRound = world.round + SABOTAGE_ROUNDS - 1;
+  const obs = observeTerritoryForFaction(world, playerFactionId, territoryId);
+  appendRegionalHistory(world, 'economy_event', { factionId: playerFactionId, kind: 'sabotage', territoryId });
+  return { unrestAfter: h.unrest, observedForces: obs.observedForceIds.length };
+}
+
+/** Sync empire growth bonuses immediately after a human conquest so extra command points appear right away. */
+export function syncHumanEmpireScale(session: HumanPlaySession): void {
+  syncEmpireScale(session.world);
+}
+
+/** Adopt a 4-round quarterly national edict (commerce, granary, military, or espionage). */
+export function setHumanEdict(session: HumanPlaySession, edictId: NationalEdictId): { id: NationalEdictId; untilRound: number } {
+  playerTreasury(session);
+  const { world, playerFactionId } = session;
+  if (!EDICT_IDS.includes(edictId)) throw new RegionalCommandError('invalid edict');
+  const eco = world.economy!;
+  const current = eco.edicts?.[playerFactionId];
+  if (current && current.untilRound >= world.round && current.id === edictId) {
+    throw new RegionalCommandError('already enacting this edict');
+  }
+  const entry = { id: edictId, untilRound: world.round + EDICT_DURATION_ROUNDS - 1 };
+  (eco.edicts ??= {})[playerFactionId] = entry;
+  appendRegionalHistory(world, 'edict_set', { factionId: playerFactionId, edictId, untilRound: entry.untilRound });
+  return entry;
+}
+
+/** Appoint (or dismiss with null) a native/recruited officer to one of the 3 court offices. */
+export function appointHumanCourtOffice(
+  session: HumanPlaySession,
+  office: CourtOfficeId,
+  officerId: string | null,
+): void {
+  playerTreasury(session);
+  const { world, playerFactionId } = session;
+  if (!COURT_OFFICE_IDS.includes(office)) throw new RegionalCommandError('invalid court office');
+  const eco = world.economy!;
+  const map = ((eco.courtOffices ??= {})[playerFactionId] ??= {});
+  if (!officerId) {
+    delete map[office];
+    return;
+  }
+  const valid = courtCandidatesFor(world, playerFactionId).some(o => o.id === officerId);
+  if (!valid) throw new RegionalCommandError('unknown court officer');
+  // An officer holds at most one court office at a time; swap cleanly if moved.
+  for (const k of COURT_OFFICE_IDS) {
+    if (k !== office && map[k] === officerId) delete map[k];
+  }
+  map[office] = officerId;
+  appendRegionalHistory(world, 'court_appointed', { factionId: playerFactionId, office, officerId });
+}
+
+/** Assign a strategic specialization focus to an owned territory (requires developed >= 1). */
+export function setHumanTerritoryFocus(
+  session: HumanPlaySession,
+  territoryId: TerritoryId,
+  focus: TerritoryFocusId | null,
+): void {
+  playerTreasury(session);
+  const { world, playerFactionId } = session;
+  const territory = world.territories[territoryId];
+  if (!territory || territory.ownerFactionId !== playerFactionId) throw new RegionalCommandError('focus only your own territory');
+  const h = world.economy!.territories[territoryId];
+  if (focus && h.developed < 1) throw new RegionalCommandError('develop territory before setting focus');
+  if (focus && !TERRITORY_FOCUS_IDS.includes(focus)) throw new RegionalCommandError('invalid territory focus');
+  if (focus) h.focus = focus;
+  else delete h.focus;
+  appendRegionalHistory(world, 'territory_focus', { factionId: playerFactionId, territoryId, focus: focus ?? 'none' });
+}
+
+/** Recruit a currently visiting unique wandering hero into battle staff & court offices. */
+export function recruitHumanWanderingHero(session: HumanPlaySession, heroId: string): WanderingHero {
+  const t = playerTreasury(session);
+  const { world, playerFactionId } = session;
+  const eco = world.economy!;
+  const visiting = visitingWanderingHeroes(world, playerFactionId);
+  const hero = visiting.find(h => h.id === heroId) ?? wanderingHeroById(heroId);
+  if (!hero || !visiting.some(h => h.id === hero.id)) throw new RegionalCommandError('hero not visiting now');
+  if (eco.recruitedWanderers?.includes(hero.id)) throw new RegionalCommandError('hero already recruited');
+  if (t.gold < hero.recruitGold) throw new RegionalCommandError('not enough gold');
+  t.gold -= hero.recruitGold;
+  (eco.recruitedWanderers ??= []).push(hero.id);
+  const roster = ((eco.recruitedOfficers ??= {})[playerFactionId] ??= []);
+  roster.push(toCommander(hero));
+  appendRegionalHistory(world, 'wandering_hero_recruited', { factionId: playerFactionId, heroId: hero.id, name: hero.name });
+  return hero;
+}
+
+/** Pay gold once per round to scout a fresh set of visiting wandering heroes. */
+export function scoutHumanWanderingHeroes(session: HumanPlaySession): WanderingHero[] {
+  const t = playerTreasury(session);
+  const { world, playerFactionId } = session;
+  const eco = world.economy!;
+  if (eco.scoutedHeroThisRound?.includes(playerFactionId)) throw new RegionalCommandError('already scouted heroes this round');
+  if (t.gold < HERO_SCOUT_COST) throw new RegionalCommandError('not enough gold');
+  t.gold -= HERO_SCOUT_COST;
+  (eco.scoutedHeroThisRound ??= []).push(playerFactionId);
+  const offsets = (eco.scoutedHeroOffset ??= {});
+  offsets[playerFactionId] = (offsets[playerFactionId] ?? 0) + 1;
+  return visitingWanderingHeroes(world, playerFactionId);
+}
+
+/** Persuade a captured enemy officer to join your battle advisor roster permanently. */
+export function recruitCaptiveOfficer(session: HumanPlaySession, captiveId: string): CaptiveOfficer {
+  const t = playerTreasury(session);
+  const { world, playerFactionId } = session;
+  const eco = world.economy!;
+  const captive = (eco.captives ?? []).find(c => c.id === captiveId);
+  if (!captive) throw new RegionalCommandError('no such captive');
+  const cost = captiveRecruitCostFor(world, playerFactionId, captive);
+  if (t.gold < cost) throw new RegionalCommandError('not enough gold');
+  t.gold -= cost;
+  eco.captives = (eco.captives ?? []).filter(c => c.id !== captiveId);
+  eco.recruitedOfficers ??= {};
+  const list = (eco.recruitedOfficers[playerFactionId] ??= []);
+  if (!list.some(o => o.id === captive.officer.id)) list.push(captive.officer);
+  appendRegionalHistory(world, 'economy_event', {
+    factionId: playerFactionId,
+    kind: 'officer_recruited',
+    partner: captive.originFactionId,
+    officer: captive.officer.name,
+  });
+  return captive;
+}
+
+/** Ransom a captured enemy officer back for gold (origin treasury pays, with merchant guild minimum guarantee). */
+export function ransomCaptiveOfficer(session: HumanPlaySession, captiveId: string): { captive: CaptiveOfficer; goldReceived: number } {
+  const t = playerTreasury(session);
+  const { world, playerFactionId } = session;
+  const eco = world.economy!;
+  const captive = (eco.captives ?? []).find(c => c.id === captiveId);
+  if (!captive) throw new RegionalCommandError('no such captive');
+  eco.captives = (eco.captives ?? []).filter(c => c.id !== captiveId);
+  const originTreasury = eco.factions[captive.originFactionId];
+  const fromOrigin = originTreasury ? Math.min(originTreasury.gold, captive.ransomGold) : 0;
+  if (originTreasury) originTreasury.gold -= fromOrigin;
+  const goldReceived = Math.max(CAPTIVE_RANSOM_MIN, fromOrigin);
+  t.gold += goldReceived;
+  appendRegionalHistory(world, 'economy_event', {
+    factionId: playerFactionId,
+    kind: 'officer_ransomed',
+    partner: captive.originFactionId,
+    officer: captive.officer.name,
+    gold: goldReceived,
+  });
+  return { captive, goldReceived };
+}
+
+/** Release a captured enemy officer unconditionally for diplomatic goodwill (+1) and infamy reduction (-2). */
+export function releaseCaptiveOfficer(session: HumanPlaySession, captiveId: string): { captive: CaptiveOfficer; goodwillAfter: number; infamyAfter: number } {
+  playerTreasury(session);
+  const { world, playerFactionId } = session;
+  const eco = world.economy!;
+  const captive = (eco.captives ?? []).find(c => c.id === captiveId);
+  if (!captive) throw new RegionalCommandError('no such captive');
+  eco.captives = (eco.captives ?? []).filter(c => c.id !== captiveId);
+  const key = `${playerFactionId}>${captive.originFactionId}`;
+  const goodwillAfter = Math.min(MAX_GOODWILL, (eco.goodwill?.[key] ?? 0) + 1);
+  (eco.goodwill ??= {})[key] = goodwillAfter;
+  let infamyAfter = 0;
+  if (eco.infamy?.[playerFactionId]) {
+    infamyAfter = Math.max(0, eco.infamy[playerFactionId] - CAPTIVE_RELEASE_INFAMY);
+    if (infamyAfter === 0) delete eco.infamy[playerFactionId];
+    else eco.infamy[playerFactionId] = infamyAfter;
+  }
+  appendRegionalHistory(world, 'economy_event', {
+    factionId: playerFactionId,
+    kind: 'officer_released',
+    partner: captive.originFactionId,
+    officer: captive.officer.name,
+  });
+  return { captive, goodwillAfter, infamyAfter };
+}
+
+export function pendingHumanRebellions(session: HumanPlaySession): PendingRebellion[] {
+  return pendingRebellionsFor(session.world, session.playerFactionId);
+}
+
+export function appeaseHumanRebellion(session: HumanPlaySession, rebellionId: string) {
+  playerTreasury(session);
+  const res = appeaseRebellion(session.world, session.playerFactionId, rebellionId);
+  appendRegionalHistory(session.world, 'economy_event', {
+    factionId: session.playerFactionId,
+    kind: 'rebellion_appeased',
+    territoryId: res.territoryId,
+  });
+  return res;
+}
+
+export function resolveHumanRebellionBattle(
+  session: HumanPlaySession,
+  rebellionId: string,
+  won: boolean,
+  playerLossRate: number,
+  respondingForceId?: string,
+) {
+  playerTreasury(session);
+  const res = resolveRebellionOutcome(
+    session.world,
+    session.playerFactionId,
+    rebellionId,
+    won,
+    playerLossRate,
+    respondingForceId,
+  );
+  syncHumanEmpireScale(session);
+  appendRegionalHistory(session.world, 'economy_event', {
+    factionId: session.playerFactionId,
+    kind: res.won ? 'rebellion_crushed' : 'rebellion_failed',
+    territoryId: res.territoryId,
+    ...(res.defectedTo ? { partner: res.defectedTo } : {}),
+  });
+  return res;
+}
+
+export function abandonHumanRebellion(session: HumanPlaySession, rebellionId: string) {
+  return resolveHumanRebellionBattle(session, rebellionId, false, 0);
 }
 
 /**

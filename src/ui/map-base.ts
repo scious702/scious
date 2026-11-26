@@ -6,14 +6,20 @@
 // the land around it. Everything is SVG drawn here; no image assets.
 
 import { landRects } from '../graphics/western-land-mask.ts';
-import { MAZE_CITY_TERRITORY } from '../regional/maze-city.ts';
 
 type P = [number, number];
 
-/** Where the pit sits on the western board (the gap the territories leave around it). */
-export const PIT = { x: 452, y: 467 };
-/** The maze city's ground: a ring only a little wider than the pit. */
-export const CITY_R = 14;
+/** Where the pit sits on the western board (center of the painted stone hollow). */
+export const PIT = { x: 489, y: 447 };
+/** The maze city's ground: matches the painted circular stone hollow. */
+export const CITY_RX = 49;
+export const CITY_RY = 29;
+export const CITY_R = CITY_RX;
+const inCityEllipse = (x: number, y: number): boolean => {
+  const dx = (x - PIT.x) / CITY_RX;
+  const dy = (y - PIT.y) / CITY_RY;
+  return dx * dx + dy * dy <= 1;
+};
 
 const parse = (points: string): P[] => points.trim().split(/\s+/).map(s => s.split(',').map(Number) as P);
 
@@ -91,46 +97,8 @@ const river = (poly: P[], r: () => number): string => {
   return `<polyline class="t-river" points="${keep.map(p => p.map(v => v.toFixed(1)).join(',')).join(' ')}"/>`;
 };
 
-/**
- * Cracks: jagged lines running out from the pit, splitting as they go. One
- * main crack runs into every territory around the pit: that is how each realm
- * reaches the maze (LORE 15-2, 15-4: hoists on the cracks, cave mouths).
- */
-const cracks = (angles: number[]): string => {
-  const r = rng(0xabcdef);
-  const out: string[] = [];
-  const branch = (x: number, y: number, angle: number, length: number, width: number, depth: number): void => {
-    const pts: P[] = [[x, y]];
-    let cx = x;
-    let cy = y;
-    let a = angle;
-    const seg = 9;
-    for (let d = 0; d < length; d += seg) {
-      a += (r() - 0.5) * 0.7;
-      cx += Math.cos(a) * seg;
-      cy += Math.sin(a) * seg;
-      pts.push([cx, cy]);
-      if (depth < 2 && r() < 0.16) branch(cx, cy, a + (r() < 0.5 ? -1 : 1) * (0.5 + r() * 0.6), length * (0.3 + r() * 0.3), width * 0.6, depth + 1);
-    }
-    out.push(`<polyline class="crack" style="stroke-width:${width.toFixed(2)}" points="${pts.map(p => p.map(v => v.toFixed(1)).join(',')).join(' ')}"/>`);
-  };
-  for (const angle of angles) {
-    branch(PIT.x + Math.cos(angle) * CITY_R, PIT.y + Math.sin(angle) * CITY_R, angle, 80 + r() * 60, 2.4, 0);
-  }
-  // Hairline cracks in between.
-  for (let i = 0; i < 6; i++) {
-    const angle = r() * Math.PI * 2;
-    branch(PIT.x + Math.cos(angle) * CITY_R, PIT.y + Math.sin(angle) * CITY_R, angle, 25 + r() * 35, 1.2, 1);
-  }
-  return out.join('');
-};
-
-/** The pit itself: small, dark, with a ragged rim and a town clinging to its edge. */
-const pit = (): string => `
-  <ellipse class="pit-glow" cx="${PIT.x}" cy="${PIT.y}" rx="22" ry="18"/>
-  <ellipse class="pit-rim" cx="${PIT.x}" cy="${PIT.y}" rx="9.5" ry="8"/>
-  <ellipse class="pit-hole" cx="${PIT.x}" cy="${PIT.y + 0.6}" rx="7.2" ry="5.8"/>
-  <text class="pit-label" x="${PIT.x}" y="${PIT.y + 24}">대마궁</text>`;
+/** The pit itself is painted subtly onto the base map; only a quiet zoom-in label sits below its rim. */
+const pit = (): string => `<text class="pit-label" x="${PIT.x}" y="${PIT.y + CITY_RY + 13}">대마궁</text>`;
 
 /** Convex hull (monotone chain) of a point set. */
 const hull = (pts: P[]): P[] => {
@@ -190,20 +158,13 @@ export const baseMapSvg = (width: number, height: number, polygons: Record<strin
     <g class="base-shallows ${withPit ? 'masked' : ''}">${shapes.map(s => `<polygon points="${s}"/>`).join('')}${basin ? `<polygon points="${basin}"/>` : ''}</g>
     <g class="base-land">${shapes.map(s => `<polygon points="${s}"/>`).join('')}${basin ? `<polygon class="basin" points="${basin}"/><circle class="maze-zone" cx="${PIT.x}" cy="${PIT.y}" r="95"/>` : ''}</g>
     <g class="base-terrain">${terrain}</g>
-    ${withPit ? `<image class="base-painting" href="/assets/western/world-geography-v08.png" width="1536" height="1024" filter="url(#map-tone)" mask="url(#painting-mask)"/>` : ''}
-    ${withPit ? `<g class="base-maze">${cracks(rimOf(polygons, MAZE_CITY_TERRITORY).map(x => x.angle))}${pit()}</g>` : ''}`;
+    ${withPit ? `<image class="base-painting" href="/assets/western/world-geography-v09.jpg" width="1536" height="1024" preserveAspectRatio="none" filter="url(#map-tone)"/>` : ''}
+    ${withPit ? `<g class="base-maze">${pit()}</g>` : ''}`;
   cache = { key, svg };
   return svg;
 };
 
 export const BASE_DEFS = `
-  <radialGradient id="pit-fade" cx="${PIT.x}" cy="${PIT.y}" r="125" gradientUnits="userSpaceOnUse">
-    <stop offset="0" stop-color="#000"/><stop offset=".55" stop-color="#000"/><stop offset="1" stop-color="#fff"/>
-  </radialGradient>
-  <mask id="painting-mask" maskUnits="userSpaceOnUse" x="0" y="0" width="1536" height="1024">
-    <rect width="1536" height="1024" fill="#fff"/>
-    <circle cx="${PIT.x}" cy="${PIT.y}" r="125" fill="url(#pit-fade)"/>
-  </mask>
   <filter id="coast-soft" x="-5%" y="-5%" width="110%" height="110%">
     <feGaussianBlur stdDeviation="5"/>
     <feComponentTransfer><feFuncA type="table" tableValues="0 0 0 1 1 1"/></feComponentTransfer>
@@ -291,30 +252,21 @@ export const basinShares = (polygons: Record<string, string>, city?: string): Re
         if (diff > Math.PI) diff = 2 * Math.PI - diff;
         if (diff < d) { d = diff; owner = r.id; }
       }
-      // The city's ground is a ring just bigger than the pit, drawn on its own below.
-      if (city && Math.hypot(cx - PIT.x, cy - PIT.y) < CITY_R + 4) continue;
+      // The city's ground is its full painted oval polygon, drawn directly in regionsSvg.
+      if (city && inCityEllipse(cx, cy)) continue;
       if (!owner) continue;
       (cells[owner] ??= []).push(`M${x - 0.5},${y - 0.5}h${cell + 1}v${cell + 1}h${-cell - 1}Z`);
       const toPit = Math.hypot(cx - PIT.x, cy - PIT.y);
-      if (toPit > 26 && (!best[owner] || toPit < best[owner].d)) best[owner] = { d: toPit, p: [cx, cy] };
+      if (toPit > CITY_RX + 6 && (!best[owner] || toPit < best[owner].d)) best[owner] = { d: toPit, p: [cx, cy] };
     }
   }
   shareCache = Object.fromEntries(Object.entries(cells).map(([id, c]) => {
     // A town a little way out from the rim, toward the territory's own land.
     const b = best[id]?.p ?? [PIT.x, PIT.y];
     const ang = Math.atan2(b[1] - PIT.y, b[0] - PIT.x);
-    const town: P = [PIT.x + Math.cos(ang) * 44, PIT.y + Math.sin(ang) * 40];
+    const town: P = [PIT.x + Math.cos(ang) * (CITY_RX + 14), PIT.y + Math.sin(ang) * (CITY_RY + 14)];
     return [id, { path: c.join(''), town, reach: best[id]?.d ?? Infinity }];
   }));
-  if (city) {
-    const r = CITY_R + 4;
-    // A ring: the pit stays open in the middle.
-    const h = 9.5;
-    shareCache[city] = {
-      path: `M${PIT.x - r},${PIT.y} a${r},${r} 0 1,0 ${2 * r},0 a${r},${r} 0 1,0 ${-2 * r},0 Z M${PIT.x - h},${PIT.y} a${h},${h} 0 1,1 ${2 * h},0 a${h},${h} 0 1,1 ${-2 * h},0 Z`,
-      town: [PIT.x, PIT.y - r], reach: 0,
-    };
-  }
   return shareCache;
 };
 
@@ -328,7 +280,7 @@ export const basinOwnerAt = (polygons: Record<string, string>, city?: string) =>
   const rim = rimOf(polygons, city);
   return (x: number, y: number): string => {
     if (!inside(x, y, basin) || lands.some(l => inside(x, y, l.poly))) return '';
-    if (city && Math.hypot(x - PIT.x, y - PIT.y) < CITY_R + 4) return city;
+    if (city && inCityEllipse(x, y)) return city;
     const ang = Math.atan2(y - PIT.y, x - PIT.x);
     let owner = '';
     let d = Infinity;
@@ -392,7 +344,7 @@ export const borderSegments = (polygons: Record<string, string>, city?: string, 
     const r2 = rim[(k + 1) % rim.length];
     let mid = (r1.angle + r2.angle) / 2;
     if (k === rim.length - 1) mid += Math.PI;
-    const start = CITY_R + 4;
+    const start = 1 / Math.hypot(Math.cos(mid) / CITY_RX, Math.sin(mid) / CITY_RY);
     let end = start;
     for (let d = start; d < 260; d += 2) {
       if (openOwner(PIT.x + Math.cos(mid) * d, PIT.y + Math.sin(mid) * d) === '') break;

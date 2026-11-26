@@ -1,23 +1,43 @@
 // Unified Full-Screen Strategy HUD: 100% live map stage with sleek floating glass
 // controls layered directly on top — matching the Grand Battle HUD aesthetic.
 import {
-  DEVELOP_COST,
   FEAST_COST,
   MAX_DEVELOPED,
-  RATION_FOOD_COST,
+  MAX_FORTIFIED,
+  OCCUPIED_UNREST_DRIFT,
+  PACIFY_UNREST_AT,
+  PINCER_ATTACK_BONUS,
   RELIEF_FOOD_COST,
+  SABOTAGE_DEFENSE_PENALTY,
+  SABOTAGE_UNREST,
+  TERRITORY_FOCUSES,
+  TERRITORY_FOCUS_IDS,
+  atPeace,
   buildWesternRecruitmentView,
+  commanderPerkOf,
+  commanderWhisper,
+  developCostFor,
+  effectiveTerritoryDefense,
+  fortificationOf,
+  fortifyCostFor,
+  isSabotaged,
   listWesternRecruitmentCandidates,
   mercenaries,
   officerDossier,
+  pincerSupport,
+  rationCostFor,
   reinforcement,
+  sabotageCostFor,
+  terrainForTerritory,
   territoryYield,
 } from '../../regional/index.ts';
+import { GRAND_TERRAIN_META } from '../../arena/grand-battle.ts';
 import type { HumanLegalCommand, HumanPlayView, TerritoryId } from '../../regional/index.ts';
 import { emblem, pips, portrait } from '../art.ts';
 import type { Game } from '../game.ts';
 import type { Frame } from '../layout.ts';
 import { STANCE_COLOR, STANCE_NAME, mapStage, stancesOf, type Stance } from '../map.ts';
+import { tutorialOverlayHtml } from '../tutorial.ts';
 import {
   commandCost,
   commandName,
@@ -85,10 +105,11 @@ const floatingForces = (game: Game, view: HumanPlayView, legal: HumanLegalComman
     const selected = game.selectedForceId === force.id;
     const pillText = state === 'routed' ? '패주' : post && ready ? '위임' : ready ? '대기' : '완료';
     const place = territoryName(view, force.territoryId).split(' · ').at(-1)!;
-    return `<button class="sh-force ${state} ${selected ? 'selected' : ''}" data-act="force" data-id="${force.id}">
+    const perk = commanderPerkOf(force.commanderId, force.doctrine);
+    return `<button class="sh-force ${state} ${selected ? 'selected' : ''}" data-act="force" data-id="${force.id}" title="${esc(`${perk.glyph} ${perk.name}: ${perk.summary}`)}">
       ${portrait(view.playerFactionId, force.commanderId, name, 'sm')}
       <span class="sh-force-body">
-        <span class="sh-force-head"><b>${esc(name)}</b><small>${forceRole(force.id)}</small></span>
+        <span class="sh-force-head"><b>${esc(name)}</b><small>${forceRole(force.id)} · ${perk.glyph}${esc(perk.name)}</small></span>
         <span class="sh-force-sub">${esc(place)} · <em class="${where.cls}">${esc(where.text)}</em>${post ? ' · <em class="auto">자동</em>' : ''}</span>
         <span class="strength-bar ${pct < 50 ? 'low' : ''}"><i style="width:${pct}%"></i></span>
       </span>
@@ -124,17 +145,32 @@ const inlineDomestic = (game: Game, territoryId: TerritoryId): string => {
   const f = eco.factions[me];
   if (!h || !f) return '';
   const y = territoryYield(world, territoryId);
-  const cost = h.developed < MAX_DEVELOPED ? DEVELOP_COST[h.developed] : 0;
+  const cost = h.developed < MAX_DEVELOPED ? developCostFor(me, h.developed, world.round, world) : 0;
   const canDev = cost > 0 && f.gold >= cost && h.unrest < 60 && !eco.developedThisRound.includes(territoryId);
+  const fort = fortificationOf(world, territoryId);
+  const fortCost = fort < MAX_FORTIFIED ? fortifyCostFor(me, fort) : 0;
+  const hasFront = Boolean(world.territories[territoryId]?.activeFront);
+  const canFort = fortCost > 0 && !hasFront && f.gold >= fortCost && !eco.fortifiedThisRound?.includes(territoryId);
   const canFeast = f.gold >= FEAST_COST && h.unrest >= 15 && !eco.feastedThisRound?.includes(territoryId);
   const canRelief = f.food >= RELIEF_FOOD_COST && h.unrest >= 15 && !eco.relievedThisRound?.includes(territoryId);
+  const focusBar = h.developed >= 1
+    ? `<div class="sh-focus-row"><small class="muted">영지 특화</small><span class="focus-pills">${TERRITORY_FOCUS_IDS.map(fid => {
+        const fm = TERRITORY_FOCUSES[fid];
+        const active = h.focus === fid;
+        return `<button class="focus-pill ${active ? 'selected' : ''}" data-act="territory-focus" data-id="${territoryId}" data-focus="${active ? '' : fid}" title="${esc(fm.summary)}">${fm.glyph} ${esc(fm.name)}</button>`;
+      }).join('')}</span></div>`
+    : '';
+  const occWarning = h.occupied
+    ? `<div class="sh-occupied-note">⚠ 점령지 미안정 · 주둔 없을 시 매턴 민심 +${OCCUPIED_UNREST_DRIFT} · 민심 ${PACIFY_UNREST_AT} 이하(주둔·구호·잔치) 시 통치 안정화</div>`
+    : '';
   return `<div class="sh-domestic">
-    <span>금 +${y.gold} · 식량 +${y.food} · <em class="${h.unrest >= 50 ? 'hot' : ''}">${unrestWord(h.unrest)}</em> · ${'◆'.repeat(h.developed)}${'◇'.repeat(MAX_DEVELOPED - h.developed)}</span>
+    <span>금 +${y.gold} · 식량 +${y.food} · <em class="${h.unrest >= 50 || h.occupied ? 'hot' : ''}">${unrestWord(h.unrest)} (${h.unrest})</em> · ${'◆'.repeat(h.developed)}${'◇'.repeat(MAX_DEVELOPED - h.developed)} · ${'▲'.repeat(fort)}${'△'.repeat(MAX_FORTIFIED - fort)}</span>
     <span class="sh-domestic-btns">
       ${cost ? `<button class="sh-mini-pill" data-act="develop" data-id="${territoryId}" ${canDev ? '' : 'disabled'}>투자 ${cost}</button>` : '<small class="muted">개발 완성</small>'}
+      ${fortCost ? `<button class="sh-mini-pill" data-act="fortify" data-id="${territoryId}" ${canFort ? '' : 'disabled'} title="성벽 축성 (방어력 +8%)">🛡 축성 ${fortCost}</button>` : '<small class="muted">축성 완성</small>'}
       ${h.unrest >= 15 ? `<button class="sh-mini-pill" data-act="relief" data-id="${territoryId}" ${canRelief ? '' : 'disabled'} title="식량으로 민심 안정">구호 ${RELIEF_FOOD_COST}</button><button class="sh-mini-pill" data-act="feast" data-id="${territoryId}" ${canFeast ? '' : 'disabled'}>잔치 ${FEAST_COST}</button>` : ''}
     </span>
-  </div>`;
+  </div>${focusBar}${occWarning}`;
 };
 
 /** Compact floating context card: either selected territory OR selected force's commander/delegation. */
@@ -169,11 +205,12 @@ const floatingContext = (game: Game, view: HumanPlayView, stances: Record<string
     const dossier = items.length > 0
       ? `<details class="sh-dossier"><summary>인물 기록 (${items.length})</summary><ul>${[...items].reverse().slice(0, 4).map(i => `<li>${esc(i.text)}</li>`).join('')}</ul></details>`
       : '';
+    const perk = commanderPerkOf(force.commanderId, force.doctrine);
     return `<div class="sh-context">
       <div class="sh-ctx-head">
         <div class="sh-ctx-title">${portrait(view.playerFactionId, force.commanderId, name, 'sm')}
-          <div><b>${esc(name)}</b> <small>${forceRole(force.id)} · ${num(force.strength)}명</small>
-          ${commander?.oneLine ? `<div class="sh-flavor">${esc(commander.oneLine)}</div>` : ''}</div>
+          <div><b>${esc(name)}</b> <small>${forceRole(force.id)} · ${num(force.strength)}명 · ${perk.glyph} ${esc(perk.name)}</small>
+          <div class="sh-flavor">${esc(perk.summary)}${commander?.oneLine ? ` · “${esc(commander.oneLine)}”` : ''}</div></div>
         </div>
         <div class="sh-ctx-right">${tabToggle}<button class="sh-ctx-close" data-act="clear-selection" aria-label="닫기" title="지도로 돌아가기 (ESC)">✕</button></div>
       </div>
@@ -188,8 +225,11 @@ const floatingContext = (game: Game, view: HumanPlayView, stances: Record<string
   const content = territoryContent(selected);
   const reports = view.enemyReports.filter(r => r.believedTerritoryId === selected);
   const empty = view.emptyTerritoryObservations.find(o => o.territoryId === selected);
+  const world = game.session?.world;
   const depth = t.activeFront?.depth ?? 0;
-  const defense = Math.round(t.defense * 100);
+  const effDefense = Math.round((world ? effectiveTerritoryDefense(world, selected) : t.defense) * 100);
+  const fortLvl = world ? fortificationOf(world, selected) : 0;
+  const sabotaged = world ? isSabotaged(world, selected) : false;
   const cpDots = t.controlPoints.map((p, i) => {
     const cls = t.activeFront ? (i < depth ? 'breached' : i === depth ? 'next' : '') : '';
     return `<span class="sh-cp ${cls}" title="${esc(p.name)}">${p.kind === 'castle' ? '城' : '◆'}</span>`;
@@ -205,6 +245,26 @@ const floatingContext = (game: Game, view: HumanPlayView, stances: Record<string
         ? ''
         : '적 정보 없음 · 정찰 시 전투 유리';
 
+  let sabotageRow = '';
+  if (world?.economy && t.ownerFactionId !== view.playerFactionId && !atPeace(world, view.playerFactionId, t.ownerFactionId)) {
+    const borders = t.adjacentTerritoryIds.some(adj => world.territories[adj]?.ownerFactionId === view.playerFactionId);
+    if (borders) {
+      const gold = world.economy.factions[view.playerFactionId]?.gold ?? 0;
+      const used = Boolean(world.economy.sabotagedThisRound?.includes(view.playerFactionId));
+      const enemyUnrest = world.economy.territories[selected]?.unrest ?? 0;
+      const pen = Math.round(SABOTAGE_DEFENSE_PENALTY * 100);
+      const sabCost = sabotageCostFor(view.playerFactionId);
+      sabotageRow = `<div class="sh-domestic">
+        <span>${sabotaged ? `<em class="hot">🔥 공작 약화 중 (방어 -${pen}%)</em>` : '접경 적 영지'} · 민심 ${unrestWord(enemyUnrest)}</span>
+        <span class="sh-domestic-btns">
+          <button class="sh-mini-pill" data-act="sabotage" data-id="${selected}" ${used || gold < sabCost ? 'disabled' : ''} title="적 후방 민심 +${SABOTAGE_UNREST}, 2라운드 방어 -${pen}%, 병력 정찰">🕵 첩보 공작 ${sabCost}</button>
+        </span>
+      </div>`;
+    }
+  }
+
+  const terMeta = GRAND_TERRAIN_META[terrainForTerritory(t.name, selected)];
+
   return `<div class="sh-context">
     <div class="sh-ctx-head">
       <div class="sh-ctx-title">
@@ -212,7 +272,7 @@ const floatingContext = (game: Game, view: HumanPlayView, stances: Record<string
         <div>
           <b>${esc(t.name.split(' · ').at(-1)!)}</b>
           <span class="stance-chip" style="--c:${STANCE_COLOR[stances[t.ownerFactionId] ?? 'neutral']}">${STANCE_NAME[stances[t.ownerFactionId] ?? 'neutral']}</span>
-          <small>${esc(factionName(t.ownerFactionId))}${defense > 0 ? ` · 방어 +${defense}%` : ''}${content?.shortRole ? ` · ${esc(content.shortRole)}` : ''}</small>
+          <small>${esc(factionName(t.ownerFactionId))} · <span title="${esc(terMeta.effect)}">${terMeta.glyph}${terMeta.name}</span>${effDefense > 0 ? ` · 방어 +${effDefense}%` : ''}${fortLvl > 0 ? ` (축성 ${'▲'.repeat(fortLvl)})` : ''}${sabotaged ? ' · 🔥공작 약화' : ''}${content?.shortRole ? ` · ${esc(content.shortRole)}` : ''}</small>
         </div>
       </div>
       <div class="sh-ctx-right">
@@ -222,6 +282,7 @@ const floatingContext = (game: Game, view: HumanPlayView, stances: Record<string
       </div>
     </div>
     ${inlineDomestic(game, selected)}
+    ${sabotageRow}
     ${intel ? `<div class="sh-intel">${intel}</div>` : ''}
   </div>`;
 };
@@ -231,7 +292,11 @@ const floatingOrderBtn = (game: Game, view: HumanPlayView, legal: HumanLegalComm
   const shortPlace = territoryName(view, c.targetTerritoryId).split(' · ').at(-1)!;
   const foe = view.enemyReports.filter(r => r.believedTerritoryId === c.targetTerritoryId).reduce((a, r) => a + r.estimatedStrength, 0);
   let sub = `명령 ${commandCost(c)}`;
-  if (c.kind === 'ATTACK') sub = foe ? `적 ~${num(foe)} · 명령 ${commandCost(c)}` : `미정찰 · 명령 ${commandCost(c)}`;
+  if (c.kind === 'ATTACK') {
+    const pincer = game.session ? pincerSupport(game.session.world, c.forceId, c.targetTerritoryId) : false;
+    const pincerTag = pincer ? ` · ⚡협공 +${Math.round(PINCER_ATTACK_BONUS * 100)}%` : '';
+    sub = `${foe ? `적 ~${num(foe)}` : '미정찰'}${pincerTag} · 명령 ${commandCost(c)}`;
+  }
   else if (c.kind === 'REST') sub = `병력 +10% · 명령 ${commandCost(c)}`;
   else if (c.kind === 'RECRUIT' && game.session && game.scenarioId === 'western_campaign') {
     const cand = listWesternRecruitmentCandidates(buildWesternRecruitmentView(game.session.world, view.playerFactionId))
@@ -281,12 +346,13 @@ const floatingBottom = (game: Game, view: HumanPlayView, legal: HumanLegalComman
   const offer = eco ? reinforcement(game.session!.world, force.id) : null;
   const merc = eco ? mercenaries(game.session!.world, force.id) : null;
 
+  const rationCost = game.session ? rationCostFor(view.playerFactionId, game.session.world) : 150;
   const upkeepBtns = [
     offer ? `<button class="sh-act kind-upkeep" data-act="reinforce" data-id="${force.id}" ${gold < offer.cost ? 'disabled' : ''}><span class="sha-top"><i class="sha-glyph">➕</i><b>보충</b></span><span class="sha-place">+${num(offer.men)}명</span><small>금 ${offer.cost}</small></button>` : '',
     eco && force.status === 'ready'
       ? rationed
         ? `<button class="sh-act kind-upkeep" disabled><span class="sha-top"><i class="sha-glyph">🍖</i><b>특식 완료</b></span><span class="sha-place">전투력 +10%</span><small>적용 중</small></button>`
-        : `<button class="sh-act kind-upkeep" data-act="ration" data-id="${force.id}" ${food < RATION_FOOD_COST ? 'disabled' : ''}><span class="sha-top"><i class="sha-glyph">🍖</i><b>특식</b></span><span class="sha-place">전투력 +10%</span><small>식량 ${RATION_FOOD_COST}</small></button>`
+        : `<button class="sh-act kind-upkeep" data-act="ration" data-id="${force.id}" ${food < rationCost ? 'disabled' : ''}><span class="sha-top"><i class="sha-glyph">🍖</i><b>특식</b></span><span class="sha-place">전투력 +10%</span><small>식량 ${rationCost}</small></button>`
       : '',
     merc ? `<button class="sh-act kind-upkeep" data-act="hire" data-id="${force.id}" ${gold < merc.cost ? 'disabled' : ''}><span class="sha-top"><i class="sha-glyph">💰</i><b>용병</b></span><span class="sha-place">+${num(merc.men)}명</span><small>금 ${merc.cost}</small></button>` : '',
   ].filter(Boolean);
@@ -352,13 +418,35 @@ const floatingEndTurn = (game: Game, view: HumanPlayView, legal: HumanLegalComma
   </div>`;
 };
 
+/** Subtle bottom-left NPC commander whisper (only shown when tutorial & selection docks are idle). */
+const commanderWhisperHtml = (game: Game, view: HumanPlayView): string => {
+  if (!game.session || game.tutorialStep !== null || game.modal) return '';
+  if (game.showForcesDock || game.selectedTerritoryId || game.selectedForceId || game.recruitingForceId) return '';
+  if (game.whisperDismissedRound === view.round) return '';
+  const w = commanderWhisper(game.session.world, view.playerFactionId);
+  if (!w) return '';
+  const pic = w.commanderId ? portrait(view.playerFactionId, w.commanderId, w.speakerName, 'sm') : '';
+  return `<aside class="sh-whisper-card tone-${w.tone}" aria-label="지휘관 조언">
+    ${pic ? `<div class="sh-whisper-pic">${pic}</div>` : ''}
+    <div class="sh-whisper-body">
+      <div class="sh-whisper-meta"><b>${esc(w.speakerName)}</b> · <span>${esc(w.speakerRole)}</span></div>
+      <p class="sh-whisper-text">“${esc(w.text)}”</p>
+    </div>
+    <button class="sh-whisper-close" data-act="whisper-dismiss" aria-label="조언 닫기" title="이번 라운드 조언 숨기기">✕</button>
+  </aside>`;
+};
+
 export const strategyFrame = (game: Game): Frame => {
   const view = game.view;
   const legal = game.legal;
   const stances = stancesOf(game, view);
+  const tutHtml = tutorialOverlayHtml(game);
+  const whisperHtml = tutHtml ? '' : commanderWhisperHtml(game, view);
   const hud = `<div class="sh-overlay">
     <header class="sh-top">${topBar(game)}</header>
     ${floatingForces(game, view, legal, stances)}
+    ${tutHtml}
+    ${whisperHtml}
     ${floatingBottom(game, view, legal, stances)}
     ${floatingEndTurn(game, view, legal)}
   </div>`;

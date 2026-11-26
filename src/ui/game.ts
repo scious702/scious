@@ -45,10 +45,11 @@ import { describeResult, factionName } from './text.ts';
 import type { MissionReport } from '../delegation/campaign.ts';
 import type { ArmyPlan } from '../arena/roster.ts';
 import {
-  TAX_NAME, TRUCE_ROUNDS, answerTributeDemand, pendingTributeDemands, appointFrontCommander, enableFullCampaign, OPENING_GRACE_ROUNDS, breakHumanAlliance, defaultFieldPlan, demandHumanTribute, payHumanTribute, proposeHumanAlliance, TRIBUTE_AMOUNT, TRIBUTE_ROUNDS, dismissFrontCommander, couriersOnTheRoad, markCourierRead, unreadCourierReports, delegateFieldBattle, officerLife, developHumanTerritory, reinforceHumanForce, hireHumanMercenaries, sendHumanGift, holdHumanFeast, reliefHumanTerritory, rationHumanForce, sellHumanFood, proposeHumanTruce, setHumanTax, type TaxLevel,
+  BETRAYAL_INFAMY, CAPTIVE_RELEASE_INFAMY, COURT_OFFICES, FORTIFY_DEFENSE_BONUS, JOINT_WAR_ROUNDS, NATIONAL_EDICTS, SABOTAGE_DEFENSE_PENALTY, SABOTAGE_ROUNDS, SABOTAGE_UNREST, TAX_NAME, TERRITORY_FOCUSES, TRUCE_ROUNDS, abandonHumanRebellion, answerDiplomaticOffer, answerTributeDemand, appeaseHumanRebellion, appointHumanCourtOffice, pendingDiplomaticOffers, pendingHumanRebellions, pendingTributeDemands, appointFrontCommander, enableFullCampaign, OPENING_GRACE_ROUNDS, breakHumanAlliance, defaultFieldPlan, demandHumanTribute, payHumanTribute, proposeHumanAlliance, requestHumanAllyAid, requestHumanJointWar, sendHumanAllyAid, TRIBUTE_AMOUNT, TRIBUTE_ROUNDS, dismissFrontCommander, couriersOnTheRoad, markCourierRead, unreadCourierReports, delegateFieldBattle, officerLife, developHumanTerritory, fortifyHumanTerritory, sabotageHumanTerritory, setHumanEdict, setHumanTerritoryFocus, syncHumanEmpireScale, reinforceHumanForce, hireHumanMercenaries, sendHumanGift, holdHumanFeast, reliefHumanTerritory, rationHumanForce, sellHumanFood, proposeHumanTruce, setHumanTax, recruitCaptiveOfficer, ransomCaptiveOfficer, releaseCaptiveOfficer, recruitHumanWanderingHero, scoutHumanWanderingHeroes, checkFactionStoryUnlock, resolveFactionStoryChoice, maybeTriggerCourtEvent, resolveCourtEventChoice, resolveHumanRebellionBattle, type CaptiveOfficer, type CourtEventOutcome, type CourtOfficeId, type DiplomaticOffer, type NationalEdictId, type PendingCourtEvent, type PendingRebellion, type StoryActNumber, type StoryChoiceOutcome, type TaxLevel, type TerritoryFocusId,
 } from '../regional/index.ts';
 import type { FrontAction } from '../regional/index.ts';
 import { CAMPAIGN_FACTION_CONTENT } from '../regional/campaign-content.ts';
+import { isTutorialDone, markTutorialDone, TUTORIAL_STEPS } from './tutorial.ts';
 
 const FRONT_VERB = { ATTACK: '공격', REST: '휴식', SCOUT: '정찰', HOLD: '대기' } as const;
 const frontSummary = (session: HumanPlaySession, actions: FrontAction[]): string => actions.length === 0 ? '' :
@@ -66,9 +67,18 @@ const statecraftError = (e: unknown): string => {
   if (/already relieved/.test(m)) return '이 영지는 이번 라운드에 이미 구호했습니다.';
   if (/already rationed/.test(m)) return '이 부대는 이미 특식을 지급받았습니다.';
   if (/already sold food/.test(m)) return '이번 라운드에는 이미 잉여 식량을 판매했습니다.';
+  if (/already scouted heroes/.test(m)) return '이번 라운드에는 이미 재야 인재를 탐색했습니다.';
+  if (/hero already recruited/.test(m)) return '이미 등용된 영웅입니다.';
+  if (/hero not visiting/.test(m)) return '현재 방문 중인 영웅이 아닙니다.';
   if (/too restless/.test(m)) return '민심이 들끓는 영지에는 투자할 수 없습니다.';
   if (/already developed/.test(m)) return '이 영지는 이번 라운드에 이미 투자했습니다.';
   if (/fully developed/.test(m)) return '더 개발할 수 없습니다.';
+  if (/already fortified/.test(m)) return '이 영지는 이번 라운드에 이미 축성했습니다.';
+  if (/fully fortified/.test(m)) return '성벽 축성이 이미 최대 단계입니다.';
+  if (/cannot fortify/.test(m)) return '교전 중인 전선 영지에는 축성할 수 없습니다.';
+  if (/already sabotaged/.test(m)) return '이번 라운드에는 이미 첩보 공작을 벌였습니다.';
+  if (/sabotage target must border/.test(m)) return '아군 영지와 접경한 적 영지에서만 첩보 공작을 벌일 수 있습니다.';
+  if (/cannot sabotage peace partner/.test(m)) return '동맹이나 휴전 중인 세력에는 공작을 벌일 수 없습니다.';
   if (/cannot reinforce/.test(m)) return '전선이 아닌 자기 영지에서, 라운드마다 한 번 보충할 수 있습니다.';
   if (/no mercenaries/.test(m)) return '이번 라운드에는 용병을 더 구할 수 없습니다.';
   if (/goodwill already full/.test(m)) return '호의가 이미 가득합니다. 휴전을 제안해 보세요.';
@@ -76,6 +86,11 @@ const statecraftError = (e: unknown): string => {
   if (/already allied/.test(m)) return '이미 동맹입니다.';
   if (/already demanded/.test(m)) return '이번 라운드에는 이미 요구했습니다.';
   if (/already at truce/.test(m)) return '이미 휴전 중입니다.';
+  if (/aid on cooldown/.test(m)) return '이 동맹국에는 아직 다시 원조를 요청할 수 없습니다.';
+  if (/ally is at peace with target/.test(m)) return '동맹국이 그 세력과 이미 평화 관계라 공격할 수 없습니다.';
+  if (/invalid joint war target/.test(m)) return '공동 공세 표적을 고를 수 없습니다.';
+  if (/no such captive/.test(m)) return '이미 처리된 포로입니다.';
+  if (/no such rebellion/.test(m)) return '이미 처리된 반란입니다.';
   if (/own phase/.test(m)) return '내 차례에만 할 수 있습니다.';
   return m;
 };
@@ -108,6 +123,8 @@ export interface BattleReport {
   territoryOwnerAfter?: FactionId;
   /** Field battles: who was wounded, who earned merit (names resolved). */
   aftermath?: { draw: boolean; wounded: string[]; leaderWounded: string | null; merit: { name: string; points: number }[]; seconds: number };
+  /** Enemy officer captured in this battle, if any. */
+  capturedOfficer?: { id: string; name: string; originFactionId: FactionId };
 }
 
 /** A field battle the player is about to fight: their own attack, or a defense against an enemy attack. */
@@ -118,7 +135,7 @@ export type FieldBattle =
 export type MapFlashKind = 'scout' | 'front' | 'capture' | 'hold' | 'move' | 'withdraw';
 export interface MapFlash { territoryId: TerritoryId; kind: MapFlashKind; label: string }
 
-export type Modal = 'menu' | 'factions' | 'chronicle' | 'pick-player' | 'statecraft' | 'general-report' | 'victory' | 'tribute' | 'help' | null;
+export type Modal = 'menu' | 'factions' | 'chronicle' | 'pick-player' | 'statecraft' | 'general-report' | 'victory' | 'tribute' | 'court-event' | 'rebellion' | 'prologue' | 'story-chapter' | 'help' | null;
 
 interface SaveFile {
   format: 'regional-control-graphics-v1' | 'regional-control-graphics-v2';
@@ -154,6 +171,10 @@ export class Game {
   field: FieldBattle | null = null;
   /** Set by the app: opens the battle screen for a field battle. */
   onField: ((field: FieldBattle) => void) | null = null;
+  /** Set by the app: launches the opening internal rebellion combat tutorial on first campaign start. */
+  onOpeningTutorial: ((factionId: FactionId) => void) | null = null;
+  /** Set by the app: launches a playable Grand Battle to crush a campaign rebellion. */
+  onRebellionBattle: ((rebellion: PendingRebellion) => void) | null = null;
   recruitingForceId: string | null = null;
   message = '지도를 보고 부대를 선택하세요.';
   winnerDismissed = false;
@@ -166,9 +187,19 @@ export class Game {
   /** What the middle of the command panel shows when a force is selected. */
   centerTab: 'territory' | 'officer' = 'territory';
   /** Active tab inside the statecraft modal. */
-  statecraftTab: 'domestic' | 'diplomacy' = 'domestic';
+  statecraftTab: 'domestic' | 'diplomacy' | 'officers' = 'domestic';
+  /** Selected enemy target per ally inside the diplomacy tab for joint war calls. */
+  jointWarTargets: Record<string, FactionId> = {};
   /** Whether the floating left force dock is open on the strategy map. */
   showForcesDock = false;
+  /** Active step of the interactive NPC commander tutorial, or null when finished/hidden. */
+  tutorialStep: number | null = null;
+  /** Epilogue reaction shown right after resolving a court dilemma event. */
+  courtEventOutcome: CourtEventOutcome | null = null;
+  /** Epilogue reaction shown right after resolving an Act 2 / Act 3 faction story chapter. */
+  storyOutcome: StoryChoiceOutcome | null = null;
+  /** Round in which the player dismissed the bottom-left commander whisper. */
+  whisperDismissedRound = -1;
   busy = false;
 
   private queuedFlash: MapFlash | null = null;
@@ -208,13 +239,17 @@ export class Game {
       ? `전쟁이 시작되었습니다. 첫 차례 전에 다른 세력 ${opening.aiPhasesResolved}곳이 움직였습니다.`
       : '전쟁이 시작되었습니다. 지도를 보고 첫 명령을 정하세요.';
     this.message += ` 처음 ${OPENING_GRACE_ROUNDS}라운드 동안은 이웃 나라들이 먼저 치지 않습니다. 우리가 먼저 치면 그 나라는 바로 반격해 옵니다.`;
-    // Open cleanly with just the map; clicking a territory or "부대" opens contextual menus.
-    // The first war ever opens with the help page.
-    try {
-      if (!localStorage.getItem('gp2-help-seen')) { this.modal = 'help'; localStorage.setItem('gp2-help-seen', '1'); }
-    } catch { /* no storage: skip */ }
     // Open on our own land.
     this.focusTerritoryId = Object.values(this.session.world.territories).find(t => t.ownerFactionId === playerFactionId)?.id ?? null;
+    // Show the faction's Chapter 1 opening prologue when entering the strategy map.
+    if (scenarioId === 'western_campaign') {
+      this.modal = 'prologue';
+    }
+    // Every new campaign opens directly with the internal rebellion battle tutorial, then transitions to the strategy map!
+    if (!isTutorialDone()) {
+      this.tutorialStep = 0;
+    }
+    this.onOpeningTutorial?.(playerFactionId);
     this.onChange();
   }
 
@@ -277,13 +312,13 @@ export class Game {
     this.onChange();
   }
 
-  setModal(modal: Modal, tab?: 'domestic' | 'diplomacy'): void {
+  setModal(modal: Modal, tab?: 'domestic' | 'diplomacy' | 'officers'): void {
     this.modal = modal;
     if (tab) this.statecraftTab = tab;
     this.onChange();
   }
 
-  setStatecraftTab(tab: 'domestic' | 'diplomacy'): void {
+  setStatecraftTab(tab: 'domestic' | 'diplomacy' | 'officers'): void {
     this.statecraftTab = tab;
     this.onChange();
   }
@@ -332,9 +367,197 @@ export class Game {
   }
 
   closeModal(): void {
+    if (this.modal === 'rebellion') {
+      this.setModal(null);
+      return;
+    }
+    if (this.modal === 'story-chapter') {
+      this.storyOutcome = null;
+      if (this.pendingCourtEvent) { this.modal = 'court-event'; this.onChange(); return; }
+      if (this.envoyCount > 0) { this.modal = 'tribute'; this.onChange(); return; }
+      this.setModal(null);
+      return;
+    }
+    if (this.modal === 'court-event') {
+      this.courtEventOutcome = null;
+      if (this.pendingRebellions.length > 0) { this.modal = 'rebellion'; this.onChange(); return; }
+      if (this.envoyCount > 0 && !this.pendingCourtEvent) { this.modal = 'tribute'; this.onChange(); return; }
+      this.setModal(null);
+      return;
+    }
     if (this.modal === 'general-report' && this.openNextCourier()) { this.onChange(); return; }
-    if (this.modal === 'general-report' && this.tributeDemands.length > 0) { this.modal = 'tribute'; this.onChange(); return; }
+    if (this.modal === 'general-report' && this.pendingRebellions.length > 0) { this.modal = 'rebellion'; this.onChange(); return; }
+    if (this.modal === 'general-report' && this.pendingCourtEvent) { this.modal = 'court-event'; this.onChange(); return; }
+    if (this.modal === 'general-report' && this.envoyCount > 0) { this.modal = 'tribute'; this.onChange(); return; }
     this.setModal(null);
+  }
+
+  // ---- tutorial, court events & NPC whispers ----
+
+  get pendingCourtEvent(): PendingCourtEvent | null {
+    return this.session?.world.economy?.pendingCourtEvent ?? null;
+  }
+
+  get pendingStoryAct(): { factionId: FactionId; act: StoryActNumber } | null {
+    const p = this.session?.world.economy?.pendingStoryAct;
+    return p && p.factionId === this.session?.playerFactionId ? p : null;
+  }
+
+  chooseStoryChoice(choiceId: 'a' | 'b'): void {
+    if (!this.session || this.battleLocked) return;
+    const pending = this.pendingStoryAct;
+    if (!pending) return;
+    try {
+      const outcome = resolveFactionStoryChoice(this.session.world, pending.factionId, pending.act, choiceId);
+      this.storyOutcome = outcome;
+      this.message = `${outcome.chapterTitle}: ${outcome.summary}`;
+    } catch (e) {
+      this.message = statecraftError(e);
+    }
+    this.onChange();
+  }
+
+  startTutorial(): void {
+    this.modal = null;
+    this.tutorialStep = 0;
+    this.onChange();
+  }
+
+  nextTutorialStep(): void {
+    if (this.tutorialStep === null) return;
+    const next = this.tutorialStep + 1;
+    if (next >= TUTORIAL_STEPS.length) {
+      this.tutorialStep = null;
+      markTutorialDone();
+      this.message = '브리핑을 마쳤습니다. 지도의 영지나 부대를 눌러 명령을 내려 보십시오.';
+    } else {
+      this.tutorialStep = next;
+      // Step 2: open forces dock and focus on an owned territory so the player sees how it works
+      if (next === 1 && this.session) {
+        this.showForcesDock = true;
+        const firstForce = this.view.ownForces[0];
+        if (firstForce) {
+          this.selectedForceId = firstForce.id;
+          this.selectedTerritoryId = firstForce.territoryId;
+          this.focusTerritoryId = firstForce.territoryId;
+        }
+      }
+    }
+    this.onChange();
+  }
+
+  prevTutorialStep(): void {
+    if (this.tutorialStep === null || this.tutorialStep <= 0) return;
+    this.tutorialStep -= 1;
+    this.onChange();
+  }
+
+  skipTutorial(): void {
+    this.tutorialStep = null;
+    markTutorialDone();
+    this.onChange();
+  }
+
+  dismissWhisper(): void {
+    if (!this.session) return;
+    this.whisperDismissedRound = this.session.world.round;
+    this.onChange();
+  }
+
+  chooseCourtEvent(choiceId: string): void {
+    if (!this.session || this.battleLocked) return;
+    try {
+      const outcome = resolveCourtEventChoice(this.session.world, this.session.playerFactionId, choiceId);
+      this.courtEventOutcome = outcome;
+      this.message = `${outcome.eventTitle}: ${outcome.summary}`;
+      this.modal = 'court-event';
+    } catch (error) {
+      this.message = statecraftError(error);
+    }
+    this.onChange();
+  }
+
+  dismissCourtOutcome(): void {
+    this.courtEventOutcome = null;
+    if (this.pendingRebellions.length > 0) {
+      this.modal = 'rebellion';
+    } else if (this.envoyCount > 0) {
+      this.modal = 'tribute';
+    } else {
+      this.modal = null;
+    }
+    this.onChange();
+  }
+
+  /** Active rebellions in player-owned territories waiting for suppression, appeasement, or abandonment. */
+  get pendingRebellions(): PendingRebellion[] {
+    return this.session?.world.economy ? pendingHumanRebellions(this.session) : [];
+  }
+
+  /** Called when the opening internal rebellion tutorial finishes or is skipped. */
+  completeOpeningRebellion(won: boolean): void {
+    if (!this.session) return;
+    if (won && this.session.world.economy) {
+      const cap = Object.values(this.session.world.territories).find(t => t.ownerFactionId === this.session!.playerFactionId);
+      if (cap && this.session.world.economy.territories[cap.id]) {
+        this.session.world.economy.territories[cap.id].unrest = 5;
+      }
+      this.message = '내부 반란군을 격파하고 수도를 안정시켰습니다! 이제 전략 지도에서 첫 명령을 내려 보십시오.';
+    } else {
+      this.message = '전략 지도로 이동했습니다. 점령한 영지를 방치하면 반란이 일어나니 치안을 잘 다스리십시오.';
+    }
+    this.onChange();
+  }
+
+  startRebellionBattle(rebellionId: string): void {
+    if (!this.session || this.battleLocked) return;
+    const reb = this.pendingRebellions.find(r => r.id === rebellionId);
+    if (!reb) return;
+    this.modal = null;
+    this.onRebellionBattle?.(reb);
+    this.onChange();
+  }
+
+  finishRebellionBattle(rebellionId: string, forceId: string | undefined, won: boolean, playerLossRate: number): void {
+    if (!this.session) return;
+    try {
+      const res = resolveHumanRebellionBattle(this.session, rebellionId, won, playerLossRate, forceId);
+      const place = this.session.world.territories[res.territoryId]?.name.split(' · ').at(-1) ?? res.territoryId;
+      this.focusTerritoryId = res.territoryId;
+      this.selectedTerritoryId = res.territoryId;
+      if (res.won) {
+        this.message = `${place}의 반란을 진압했습니다! 통치가 안정되고 반란군 군자금 +${res.goldReward}금을 노획했습니다.`;
+      } else if (res.defectedTo) {
+        this.message = `${place} 반란 진압에 실패해 영지가 ${factionName(res.defectedTo)} 측으로 넘어갔습니다!`;
+      } else {
+        this.message = `${place} 반란 진압에 실패했습니다. 영지가 크게 황폐화되었습니다.`;
+      }
+      if (this.pendingRebellions.length > 0) this.modal = 'rebellion';
+    } catch (error) {
+      this.message = statecraftError(error);
+    }
+    this.onChange();
+  }
+
+  appeasePendingRebellion(rebellionId: string): void {
+    this.statecraft(() => {
+      const res = appeaseHumanRebellion(this.session!, rebellionId);
+      const place = this.session!.world.territories[res.territoryId]?.name.split(' · ').at(-1) ?? res.territoryId;
+      return `${place} 반란군에 군자금과 식량을 풀어 회유했습니다. 영지 민심이 가라앉습니다.`;
+    });
+    if (this.pendingRebellions.length === 0 && this.modal === 'rebellion') this.setModal(null);
+  }
+
+  abandonPendingRebellion(rebellionId: string): void {
+    this.statecraft(() => {
+      const res = abandonHumanRebellion(this.session!, rebellionId);
+      const place = this.session!.world.territories[res.territoryId]?.name.split(' · ').at(-1) ?? res.territoryId;
+      this.focusTerritoryId = res.territoryId;
+      return res.defectedTo
+        ? `${place} 진압을 포기했습니다. 점령지가 ${factionName(res.defectedTo)}(으)로 이탈했습니다!`
+        : `${place} 진압을 포기했습니다. 영지 개발이 파괴되고 치안이 무너졌습니다.`;
+    });
+    if (this.pendingRebellions.length === 0 && this.modal === 'rebellion') this.setModal(null);
   }
 
   appoint(forceId: string, autonomy: 'limited' | 'full' | null): void {
@@ -362,10 +585,71 @@ export class Game {
     this.statecraft(() => { setHumanTax(this.session!, level); return `세율을 ${TAX_NAME[level]}(으)로 정했습니다. 다음 라운드부터 걷힙니다.`; });
   }
 
+  setEdict(edictId: NationalEdictId): void {
+    this.statecraft(() => {
+      const e = setHumanEdict(this.session!, edictId);
+      const m = NATIONAL_EDICTS[e.id];
+      return `국책 「${m.glyph} ${m.name}」을(를) 선포했습니다 (R${e.untilRound}까지 · ${m.summary}).`;
+    });
+  }
+
+  appointCourtOffice(office: CourtOfficeId, officerId: string | null): void {
+    this.statecraft(() => {
+      appointHumanCourtOffice(this.session!, office, officerId);
+      const meta = COURT_OFFICES[office];
+      return officerId
+        ? `${meta.glyph} ${meta.name} 직책에 인물을 임명했습니다.`
+        : `${meta.glyph} ${meta.name} 직책을 비웠습니다.`;
+    });
+  }
+
+  setTerritoryFocus(territoryId: TerritoryId, focus: TerritoryFocusId | null): void {
+    this.statecraft(() => {
+      setHumanTerritoryFocus(this.session!, territoryId, focus);
+      const place = this.session!.world.territories[territoryId]?.name.split(' · ').at(-1) ?? '';
+      return focus
+        ? `${place}의 특화를 「${TERRITORY_FOCUSES[focus].glyph} ${TERRITORY_FOCUSES[focus].name}」(으)로 지정했습니다.`
+        : `${place}의 특화를 해제했습니다.`;
+    });
+  }
+
+  recruitWanderingHero(heroId: string): void {
+    this.statecraft(() => {
+      const hero = recruitHumanWanderingHero(this.session!, heroId);
+      return `★ ${hero.name}(${hero.epithet})을(를) 영입했습니다! “${hero.recruitQuote}” — 궁정 3직책과 야전 참모진에 바로 배치할 수 있습니다.`;
+    });
+  }
+
+  scoutWanderingHeroes(): void {
+    this.statecraft(() => {
+      const list = scoutHumanWanderingHeroes(this.session!);
+      return list.length > 0
+        ? `새로운 재야 인재 ${list.length}명의 소식을 찾아냈습니다.`
+        : '더 이상 찾아낼 재야 영웅이 남아 있지 않습니다.';
+    });
+  }
+
   develop(territoryId: TerritoryId): void {
     this.statecraft(() => {
       const level = developHumanTerritory(this.session!, territoryId);
       return `${this.session!.world.territories[territoryId].name.split(' · ').at(-1)}에 투자했습니다. 개발 ${level}단계.`;
+    });
+  }
+
+  fortify(territoryId: TerritoryId): void {
+    this.statecraft(() => {
+      const level = fortifyHumanTerritory(this.session!, territoryId);
+      const bonus = Math.round(level * FORTIFY_DEFENSE_BONUS * 100);
+      return `${this.session!.world.territories[territoryId].name.split(' · ').at(-1)}의 성벽을 보강했습니다. 축성 ${level}단계 (방어 +${bonus}%).`;
+    });
+  }
+
+  sabotage(territoryId: TerritoryId): void {
+    this.statecraft(() => {
+      const res = sabotageHumanTerritory(this.session!, territoryId);
+      const name = this.session!.world.territories[territoryId].name.split(' · ').at(-1);
+      const pen = Math.round(SABOTAGE_DEFENSE_PENALTY * 100);
+      return `${name}에 첩자를 침투시켰습니다! 민심 +${SABOTAGE_UNREST} (현재 ${res.unrestAfter}), ${SABOTAGE_ROUNDS}라운드 방어 -${pen}% · 적 부대 ${res.observedForces}개 확인.`;
     });
   }
 
@@ -383,15 +667,21 @@ export class Game {
 
   feast(territoryId: TerritoryId): void {
     this.statecraft(() => {
-      holdHumanFeast(this.session!, territoryId);
-      return `${this.session!.world.territories[territoryId].name.split(' · ').at(-1)}에서 잔치를 열었습니다. 민심이 가라앉습니다.`;
+      const pacified = holdHumanFeast(this.session!, territoryId);
+      const place = this.session!.world.territories[territoryId].name.split(' · ').at(-1);
+      return pacified
+        ? `${place}에서 잔치를 열었습니다. 점령지 통치가 완전히 안정되었습니다!`
+        : `${place}에서 잔치를 열었습니다. 민심이 가라앉습니다.`;
     });
   }
 
   relief(territoryId: TerritoryId): void {
     this.statecraft(() => {
-      reliefHumanTerritory(this.session!, territoryId);
-      return `${this.session!.world.territories[territoryId].name.split(' · ').at(-1)}에 구호 식량을 풀었습니다. 민심이 안정됩니다.`;
+      const pacified = reliefHumanTerritory(this.session!, territoryId);
+      const place = this.session!.world.territories[territoryId].name.split(' · ').at(-1);
+      return pacified
+        ? `${place}에 구호 식량을 풀었습니다. 점령지 통치가 완전히 안정되었습니다!`
+        : `${place}에 구호 식량을 풀었습니다. 민심이 안정됩니다.`;
     });
   }
 
@@ -415,7 +705,7 @@ export class Game {
       if (kind === 'ally') return proposeHumanAlliance(this.session!, factionId)
         ? `${name}과(와) 동맹을 맺었습니다. 서로 공격하지 않고, 그들이 가진 땅 주변을 함께 봅니다.`
         : `${name}이(가) 동맹을 거절했습니다. 호의가 더 필요하거나, 아직 우리가 필요하지 않다고 봅니다.`;
-      if (kind === 'break') { breakHumanAlliance(this.session!, factionId); return `${name}과(와)의 동맹을 깼습니다. 다른 나라들도 이 일을 들었습니다.`; }
+      if (kind === 'break') { breakHumanAlliance(this.session!, factionId); return `${name}과(와)의 동맹을 깼습니다. 배신자 낙인(${BETRAYAL_INFAMY}라운드)이 찍혀 당분간 새 동맹을 맺기 어렵습니다.`; }
       if (kind === 'demand') return demandHumanTribute(this.session!, factionId)
         ? `${name}이(가) 조공을 바치기로 했습니다. ${TRIBUTE_ROUNDS}라운드 동안 매 라운드 금 ${TRIBUTE_AMOUNT}, 그동안 서로 공격하지 않습니다.`
         : `${name}이(가) 조공 요구를 거절했습니다. 그들의 호의도 사라졌습니다.`;
@@ -424,8 +714,58 @@ export class Game {
     });
   }
 
+  requestJointWar(allyId: FactionId, targetId: FactionId): void {
+    this.statecraft(() => {
+      requestHumanJointWar(this.session!, allyId, targetId);
+      return `동맹 ${factionName(allyId)}이(가) ${JOINT_WAR_ROUNDS}라운드 동안 ${factionName(targetId)}을(를) 향해 공동 공세를 펼칩니다!`;
+    });
+  }
+
+  requestAllyAid(allyId: FactionId, resource: 'gold' | 'food'): void {
+    const label = resource === 'gold' ? '금' : '식량';
+    this.statecraft(() => {
+      const got = requestHumanAllyAid(this.session!, allyId, resource);
+      return got > 0
+        ? `동맹 ${factionName(allyId)}에서 ${label} ${got}을(를) 지원받았습니다.`
+        : `동맹 ${factionName(allyId)}의 ${label} 여유가 부족해 원조를 거절했습니다.`;
+    });
+  }
+
+  sendAllyAid(allyId: FactionId, resource: 'gold' | 'food'): void {
+    const label = resource === 'gold' ? '금' : '식량';
+    this.statecraft(() => {
+      const sent = sendHumanAllyAid(this.session!, allyId, resource);
+      return `동맹 ${factionName(allyId)}에 ${label} ${sent}을(를) 원조했습니다. 결속과 호의가 깊어집니다.`;
+    });
+  }
+
   /** AI realms that asked for tribute this round and still wait for an answer. */
   get tributeDemands(): FactionId[] { return this.session && this.session.world.economy ? pendingTributeDemands(this.session) : []; }
+
+  /** Proactive peace, alliance, and joint-war offers waiting for the player. */
+  get diplomaticOffers(): DiplomaticOffer[] { return this.session && this.session.world.economy ? pendingDiplomaticOffers(this.session) : []; }
+
+  /** Captured enemy officers currently held by the player. */
+  get captives(): CaptiveOfficer[] { return this.session?.world.economy?.captives ?? []; }
+
+  handleCaptive(captiveId: string, action: 'recruit' | 'ransom' | 'release'): void {
+    this.statecraft(() => {
+      if (action === 'recruit') {
+        const cap = recruitCaptiveOfficer(this.session!, captiveId);
+        return `${factionName(cap.originFactionId)} 출신 장수 ${cap.officer.name}을(를) 등용했습니다! 이제 야전 참모로 기용할 수 있습니다.`;
+      }
+      if (action === 'ransom') {
+        const { captive, goldReceived } = ransomCaptiveOfficer(this.session!, captiveId);
+        return `${captive.officer.name}의 몸값으로 금 ${goldReceived}을(를) 받아냈습니다.`;
+      }
+      const { captive, goodwillAfter, infamyAfter } = releaseCaptiveOfficer(this.session!, captiveId);
+      const infamyNote = infamyAfter > 0 ? ` · 배신자 낙인 ${infamyAfter}R 남음` : ` · 배신자 낙인 ${CAPTIVE_RELEASE_INFAMY} 경감`;
+      return `${captive.officer.name}을(를) 조건 없이 석방했습니다. ${factionName(captive.originFactionId)} 호의 ${goodwillAfter}/3${infamyNote}.`;
+    });
+  }
+
+  /** Total unanswered diplomatic inbox items (demands + offers). */
+  get envoyCount(): number { return this.tributeDemands.length + this.diplomaticOffers.length; }
 
   answerDemand(from: FactionId, pay: boolean): void {
     const name = factionName(from);
@@ -435,7 +775,19 @@ export class Game {
         ? `${name}에 조공을 바치기로 했습니다. ${TRIBUTE_ROUNDS}라운드 동안 매 라운드 금 ${TRIBUTE_AMOUNT}, 그동안 서로 공격하지 않습니다.`
         : `${name}의 요구를 거절했습니다. 그들은 이 일을 잊지 않을 것입니다.`;
     });
-    if (this.tributeDemands.length === 0 && this.modal === 'tribute') this.setModal(null);
+    if (this.envoyCount === 0 && this.modal === 'tribute') this.setModal(null);
+  }
+
+  answerOffer(offerId: string, accept: boolean): void {
+    this.statecraft(() => {
+      const o = answerDiplomaticOffer(this.session!, offerId, accept);
+      const name = factionName(o.from);
+      if (!accept) return `${name}의 제안을 정중히 거절했습니다.`;
+      if (o.kind === 'peace_offer') return `${name}의 강화를 받아들였습니다. 배상금 ${o.gold ?? 0}을(를) 받고 ${TRUCE_ROUNDS}라운드 휴전합니다.`;
+      if (o.kind === 'alliance_offer') return `${name}과(와) 동맹을 맺었습니다!`;
+      return `동맹 ${name}의 공동 참전 요청에 응했습니다. 군자금 ${o.gold ?? 0}을(를) 받았습니다!`;
+    });
+    if (this.envoyCount === 0 && this.modal === 'tribute') this.setModal(null);
   }
 
   proposeTruce(factionId: FactionId): void {
@@ -494,12 +846,17 @@ export class Game {
     const contact = this.session.pendingBattleContact;
     const roster = this.field?.setup.roster ?? [];
     try {
+      const prevMaxBudget = this.session.world.factions[this.session.playerFactionId]?.maxCommandBudget ?? 2;
       const result = executeHumanCommand(this.session, command);
+      syncHumanEmpireScale(this.session);
+      const nextMaxBudget = this.session.world.factions[this.session.playerFactionId]?.maxCommandBudget ?? prevMaxBudget;
       if (command.kind === 'ATTACK') this.clearBattleCommitment();
       const developments = buildHumanPublicDevelopments(this.session, historyStart);
       if (developments.length > 0) this.lastDevelopments = developments;
       const after = this.view;
-      this.message = describeResult(result, before, after, beforeStrength);
+      this.message = describeResult(result, before, after, beforeStrength)
+        + (result.capturedOfficer ? ` ⛓ 적장 ${result.capturedOfficer.name}(${factionName(result.capturedOfficer.originFactionId)}) 생포!` : '')
+        + (nextMaxBudget > prevMaxBudget ? ` 대국 승격! 최대 명령력이 ${nextMaxBudget}(으)로 늘고 부대 정원이 확대되었습니다!` : '');
       this.pendingAttack = null;
       this.field = null;
       this.battleReports = command.kind === 'ATTACK' ? [reportFromAttack(before, result, contact, roster)] : [];
@@ -534,7 +891,20 @@ export class Game {
       this.message = advanced.winnerFactionId
         ? `${factionName(advanced.winnerFactionId)}이(가) 캠페인 승리 조건을 달성했습니다.`
         : `${frontSummary(this.session, front)}다른 세력 ${advanced.aiPhasesResolved}곳의 차례가 끝났습니다. 다시 당신의 차례입니다.`;
-      if (!this.openNextCourier() && this.tributeDemands.length > 0) this.modal = 'tribute';
+      this.courtEventOutcome = null;
+      this.storyOutcome = null;
+      const storyUnlock = !advanced.winnerFactionId && !this.view.defeatReason
+        ? checkFactionStoryUnlock(this.session.world, this.session.playerFactionId)
+        : null;
+      const courtEv = !advanced.winnerFactionId && !this.view.defeatReason
+        ? maybeTriggerCourtEvent(this.session.world, this.session.playerFactionId)
+        : null;
+      if (!this.openNextCourier()) {
+        if (this.pendingRebellions.length > 0) this.modal = 'rebellion';
+        else if (storyUnlock) this.modal = 'story-chapter';
+        else if (courtEv) this.modal = 'court-event';
+        else if (this.envoyCount > 0) this.modal = 'tribute';
+      }
     } catch (error) {
       this.message = `턴 진행 실패: ${errorText(error)}`;
     }
@@ -615,16 +985,26 @@ export class Game {
           merit: Object.entries(result.merit).sort((a, b) => b[1] - a[1]).map(([id, points]) => ({ name: nameOf(id), points })),
           seconds: Math.round(result.lengthTicks / 15),
         };
+        if (result.capturedOfficer) own.capturedOfficer = result.capturedOfficer;
       }
       this.battleReports = reports;
       this.takeGeneralReport();
       this.queueReactions(developments, this.view);
-      this.message = result.held ? '방어에 성공했습니다.' : '방어선이 뚫렸습니다.';
+      this.message = (result.held ? '방어에 성공했습니다.' : '방어선이 뚫렸습니다.')
+        + (result.capturedOfficer ? ` ⛓ 적장 ${result.capturedOfficer.name}(${factionName(result.capturedOfficer.originFactionId)}) 생포!` : '');
       if (this.awaitDefense(result.advance, this.view)) { this.onChange(); return; }
       if (result.advance.winnerFactionId) this.message += ` ${factionName(result.advance.winnerFactionId)}이(가) 캠페인 승리 조건을 달성했습니다.`;
       else if (result.advance.playerTurnReady) this.message += ' 다시 당신의 차례입니다.';
       this.selectFirstReadyForce();
-      if (!this.generalReport || this.modal !== 'general-report') this.openNextCourier();
+      const courtEv = !result.advance.winnerFactionId && !this.view.defeatReason && result.advance.playerTurnReady
+        ? maybeTriggerCourtEvent(this.session.world, this.session.playerFactionId)
+        : null;
+      if (!this.generalReport || this.modal !== 'general-report') {
+        if (!this.openNextCourier()) {
+          if (this.pendingRebellions.length > 0) this.modal = 'rebellion';
+          else if (courtEv) this.modal = 'court-event';
+        }
+      }
     } catch (error) {
       this.message = `방어전 처리 실패: ${errorText(error)}`;
     }
@@ -808,6 +1188,9 @@ export class Game {
     this.field = null;
     this.recruitingForceId = null;
     this.showForcesDock = false;
+    this.tutorialStep = null;
+    this.courtEventOutcome = null;
+    this.whisperDismissedRound = -1;
     this.winnerDismissed = false;
     this.modal = null;
     this.focusTerritoryId = null;
@@ -951,6 +1334,7 @@ const reportFromAttack = (
         seconds: Math.round(field.lengthTicks / 15),
       },
     } : {}),
+    ...(result.capturedOfficer ? { capturedOfficer: result.capturedOfficer } : {}),
   };
 };
 

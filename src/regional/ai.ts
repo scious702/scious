@@ -1,4 +1,4 @@
-import { coalitionTarget, peacePartners } from './economy.ts';
+import { coalitionTarget, jointWarTarget, peacePartners } from './economy.ts';
 import type { BattlePowerModifiers } from './battle.ts';
 import type {
   CommanderDoctrine,
@@ -166,7 +166,9 @@ export function buildFactionAiView(
     factionId,
     commandBudget: world.factions[factionId].commandBudget,
     ...(world.economy ? { gold: world.economy.factions[factionId]?.gold ?? 0 } : {}),
-    ...(world.economy && coalitionTarget(world, factionId) ? { coalitionTarget: coalitionTarget(world, factionId) } : {}),
+    ...(world.economy && (coalitionTarget(world, factionId) ?? jointWarTarget(world, factionId))
+      ? { coalitionTarget: coalitionTarget(world, factionId) ?? jointWarTarget(world, factionId) }
+      : {}),
     ...(world.economy && peacePartners(world, factionId).length ? { peaceWith: peacePartners(world, factionId) } : {}),
     ...(world.mazeCity ? { mazeCity: world.mazeCity } : {}),
     ownForces,

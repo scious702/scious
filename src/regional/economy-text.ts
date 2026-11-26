@@ -41,17 +41,32 @@ export const EVENT_TEXT: Record<string, string[]> = {
   coalition: ['{partner}과(와) 손을 잡았다. {against}의 팽창을 함께 막기로 했다.'],
   tribute_demanded: ['{partner}의 사신이 와서 조공을 요구했다.'],
   became_tributary: ['{partner}의 위세에 눌려 조공을 바치기로 했다.'],
+  peace_offer: ['{partner}의 사신이 배상금을 들고 강화를 청해 왔다.'],
+  alliance_offer: ['{partner}의 사신이 손을 잡자며 동맹을 제안해 왔다.'],
+  joint_war_offer: ['동맹 {partner}이(가) {against}에 맞설 공동 참전을 요청해 왔다.'],
+  joint_war_called: ['동맹 {partner}이(가) {against}을(를) 향해 공동 공세를 개시하기로 했다.'],
+  shared_war_bond: ['{against}에 맞서 싸우는 {partner}과의 사이에 전우애가 싹텄다(호의 상승).'],
+  sabotage: ['{territory}에 첩자를 침투시켜 성문을 교란하고 민심을 들끓게 했다.'],
+  fortify: ['{territory}의 성벽과 방어선을 보강해 방어력을 높였다.'],
+  officer_captured: ['{territory} 전투에서 {partner}의 장수 {officer}을(를) 포로로 생포했다.'],
+  officer_recruited: ['{partner} 출신 포로 장수 {officer}이(가) 아군 참모진에 귀순했다.'],
+  officer_ransomed: ['{partner}에 포로 장수 {officer}을(를) 돌려보내고 몸값을 받아냈다.'],
+  officer_released: ['포로 장수 {officer}을(를) 조건 없이 석방해 {partner}의 호의와 명망을 얻었다.'],
   prosperity_rumor: ['금고가 넘치고 영지마다 개발이 끝났다는 소문이 서부 전역에 퍼졌다. 이웃 나라들이 경계하기 시작했다.'],
   revolt: [
     '{territory}에서 반란이 일어나 세금이 불타고 수비대가 손실을 입었다.',
     '{territory}에서 주민들이 봉기해 세금이 불타고 수비병이 쓰러졌다.',
     '{territory}은(는) 반란으로 세금이 불타고 수비대가 큰 손실을 봤다.'
-  ]
+  ],
+  pacified: ['{territory}의 민심이 안정되어 점령지 통치가 완전히 자리 잡았다.'],
+  rebellion_crushed: ['{territory}에서 봉기한 반란군을 친정으로 진압하고 치안을 확립했다.'],
+  rebellion_appeased: ['{territory} 반란 세력을 자금과 식량으로 회유해 유혈을 막았다.'],
+  rebellion_failed: ['{territory}의 반란 진압에 실패해 영지가 크게 흔들렸다.'],
 };
 /** One line for an economy event, picked by a stable index so replays read the same. */
-export const eventLine = (kind: string, territory: string, pick: number, names: { partner?: string; against?: string } = {}): string => {
+export const eventLine = (kind: string, territory: string, pick: number, names: { partner?: string; against?: string; officer?: string } = {}): string => {
   const lines = EVENT_TEXT[kind];
   if (!lines?.length) return kind;
   return lines[Math.abs(pick) % lines.length].replace('{territory}', territory)
-    .replace('{partner}', names.partner ?? '').replace('{against}', names.against ?? '');
+    .replace('{partner}', names.partner ?? '').replace('{against}', names.against ?? '').replace('{officer}', names.officer ?? '');
 };
